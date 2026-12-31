@@ -4,7 +4,8 @@
 routes; experience-design builds Set up, the strip's live update and the shared pieces; the module agents of Goals, Project,
 Itinerary, To-do, Timesheets, Calendar and Budget each build their own step.
 
-**Status:** Decided by Thomas 2026-12-31 (four decisions); build waits for his go. Nothing is built and the build kind is not named.
+**Status:** Decided by Thomas 2026-12-31 (four decisions); build waits for his go. The plan's two open questions were taken at the
+planner's lean by the project manager, 2026-12-31 (small choices 6 and 7); Thomas may change them. Nothing is built and the build kind is not named.
 Issue #2192, "Settings: a space sets its own phases, and can hide them". Thomas, 2026-12-31: "a space should be able to set its own
 phases. is there a reason it can't?" and "Add a question about if it should be able to be not showed." Every fact below was read as
 code on `main` at `3b65baaf`; nothing was run.
@@ -103,7 +104,7 @@ The set in force is an empty list, so each reader behaves as in a space whose te
 | The strip | No label, track or pace. It still shows for the "needs you" count, as in a space without phases |
 | Home, Today and the Dashboard | No phase words, track, pace or next phase for this space |
 | Goals, Project, To-do, Timesheets | No Phase field or filter. The stored phase is kept |
-| Itinerary | No rails or caps. Its days are its own (question 2) |
+| Itinerary | No rails or caps. Its days are its own (small choice 7) |
 | Calendar | No wash and no phase names |
 | Budget | The burndown has no bands and does not take its range from the phases' dates |
 | Weather | As in a space without phases |
@@ -128,7 +129,7 @@ Dates and Done switches are kept and cannot be edited while hidden. New work nam
 | Person | May |
 |---|---|
 | Admin, owner | Change the set, the measure and the switch; choose what a template change does |
-| Moderator of the space | Change the set, the measure and the switch (planner's lean, question 1). Not the template |
+| Moderator of the space | Change the set, the measure and the switch (small choice 6). Not the template |
 | Member, guest | See the phases as today; change nothing |
 | Agent | Read the phases in force. Never the set or the switch (planner's lean) |
 | Set-up agent | Nothing new |
@@ -225,7 +226,7 @@ The tab always shows for owners, the admin and moderators, so a space whose temp
 | Template offer's line | "Words already follow the template, in every {space}. Phases do too, except where a {space} has its own." |
 | A removed phase on work | "Booking (removed)" |
 
-The Itinerary's name in these words is the one the space shows. The "Turning off" question follows question 2.
+The Itinerary's name in these words is the one the space shows. The "Turning off" question follows small choice 7.
 
 ## Every reader that moves to the space's set
 
@@ -291,6 +292,13 @@ Say so if any is wrong; none blocks the build.
 3. **A space with its own set is not told when its template's phases are edited.**
 4. **Agents can't change the set or the switch.**
 5. **No migration.** The product is not released, and an absent key already means today's behaviour.
+6. **Owners, the admin and the space's moderators may change a space's phases and hide them.** Moderators already set the dates, skips
+   and Done switches on this tab. The other way: owners and the admin only, with moderators keeping the dates. Taken at the planner's
+   lean by the project manager, 2026-12-31; Thomas may change it.
+7. **With phases hidden, the Itinerary shows its first entry to its last, or the dates typed in the plan**, as a space without phases
+   does. Hidden then means the same everywhere; empty days at either end go until phases are back. The other way: the main phase's
+   dates still set the days, though nobody sees or can change them. Taken at the planner's lean by the project manager, 2026-12-31;
+   Thomas may change it.
 
 ## Risks
 
@@ -338,12 +346,4 @@ Not checkable locally: nothing here needs a LiveKit call. Pop-out windows during
 
 ## Open questions
 
-Neither stops step 1 from starting. Question 1 is one line in step 1; question 2 is needed before step 7.
-
-1. **Who may change a space's phases and hide them?**
-   - (a) Owners, the admin and the space's moderators. **Planner's lean:** moderators already set the dates, skips and Done switches on this tab.
-   - (b) Owners and the admin only. Moderators keep the dates, as today.
-2. **With phases hidden, which days does the Itinerary show?** Today they come from the main phase.
-   - (a) From its first entry to its last, or the dates typed in the plan, as in a space without phases. Empty days at either end go until phases
-     are back. **Planner's lean:** hidden then means the same everywhere.
-   - (b) The main phase's dates still set the days, though nobody sees or can change them until phases are shown again.
+None. The two there were are small choices 6 and 7.
