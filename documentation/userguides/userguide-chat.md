@@ -87,7 +87,7 @@ A question is 3 to 1,000 characters. A longer one is refused, not cut, with "A q
 
 ## Messages from an agent
 
-An assistant that an owner has added as an [agent](userguide-agents.md) can read the public messages here and, if its owner allows it, post. Its messages show its name and a small **agent** mark after it. It never sees or sends a private message, and it can't delete or change a message. The AI Assistant reads its messages as "<name> (agent)".
+An assistant that someone has added as an [agent](userguide-agents.md) can read the public messages here and, if its owner allows it, post. Its messages show its name and a small mark saying whose it is, such as **Thomas's agent**. It never sees or sends a private message, and it can't delete or change a message. The AI Assistant reads its messages as "<name> (agent)".
 
 ## Private, public and shared
 

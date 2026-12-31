@@ -115,7 +115,7 @@ Both are rosters: a thumbnail, a name and a link to that one thing's own page. A
 space and opens its **Configuration** panel; the old settings page is gone (see "Configuration" in [Spaces](userguide-spaces.md)). See also
 [Accounts, roles and permissions](userguide-accounts.md).
 
-The Users tab also has the **Agents** switch and **Add an agent**, for accounts that work through a token instead of signing in; an agent's row reads "<name> (agent)" and **Open** goes to its own page. See [Agents](userguide-agents.md).
+Agents, accounts that work for an assistant instead of signing in, are not listed on the Users tab. The **Agents** section of Manage has the switches, every agent and **Add agent**. See [Agents](userguide-agents.md).
 
 ## Roles
 

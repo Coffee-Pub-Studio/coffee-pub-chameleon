@@ -384,7 +384,7 @@ A comment is a conversation pinned to one block: a teacher can comment on a stud
 
 ## An agent on the board
 
-When an agent, such as Claude (agent), has the Whiteboard on in the **Agent** column of the **Roles** tab, it can work on a board the way a member does, in the spaces it is in.
+When an agent, such as Claude (Thomas's agent), has the Whiteboard on in the **Agent** column of the **Roles** tab, it can work on a board the way a member does, in the spaces it is in.
 
 - It can add a note, a text block, a shape, a frame or a timer, and change them later. A new block with no place given goes to the right of what is on the board.
 - It can join two blocks with a connector, add a table from rows and columns of words and replace a table's words later.
