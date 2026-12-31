@@ -19,7 +19,25 @@ Who can use it: anyone allowed to send messages in the space (set per role on th
 - **The time** is beside the name, on the first message of a run. The others show their own time when you hover over them. **More** has the full date and time at the top.
 - **Reply and More** appear when you hover over a message or move to it with the keyboard. On a touch screen, tap a message once to show them; each is 44px tall. Tap another message, and the first one's buttons go.
 - **Wide chat.** The messages keep to 680px, in the middle. In a narrow chat the face moves up beside the name and the words take the whole width.
-- **React to a message.** Open **More** on a message, then **React**, and pick one. A reaction shows under the message with a count; press it to add yours or take it off. You can give a message 5 reactions at most.
+- **Reactions.** See "React to a message" below.
+
+## React to a message
+
+1. Open **More** on a message, then **React**.
+2. Pick one of the first six reactions. For the rest, choose **More reactions...**, which opens the picker with a search by name.
+3. To take yours off, pick it again in **React** (it has a tick), or press its chip under the message.
+
+A reaction shows under the words as a small chip with the emoji and a count. Yours is filled in. Press a chip to add yours or take it off; when the last one goes, so does the chip. Hover over a chip, or move to it with the keyboard, to see who gave it, for example "Thumbs up: Ana, Ben and you". Past ten names it says "and 4 more". On a touch screen, hold the chip to see the names.
+
+- **Who sees them.** Everyone who can read the chat sees the chips and the names, guests included. Nobody is told when someone reacts to their message, and a reaction doesn't change the unread count.
+- **The limit.** You can give one message 5 reactions at most. A message holds 20 different reactions and 200 in all.
+- **Who may react.** Anyone whose role has **Use reactions** (moderators, members and guests, unless an owner changed it) while **Allow reactions** is on (see [Environment settings](userguide-environment-settings.md)). You may react without being allowed to post. If you can read but not react, you see the chips and who gave them, and there is no **React**. If an owner turns reactions off, the chips stay.
+- **Which messages.** Ordinary messages, pictures, shared AI answers and an agent's posts. A private message has no **React**; if you make a message private its reactions are hidden, and they come back when you share it again.
+- **When a message goes.** A reaction goes with its message when it is deleted, cleared or older than 30 days. **Clear yours** removes your messages with everyone's reactions on them, and leaves yours on other people's messages.
+- **If the list changes.** A reaction an owner takes off the list keeps its chip on old messages, and you can take yours off, but nobody can add to it.
+- **Agents** don't react, and they don't read reactions. **Save the chat** leaves them out.
+- A picture's reactions are kept only as long as the picture is, in memory.
+- A refused reaction says why in the line under the chat, for example "Reactions are turned off here." or "You can give a message 5 reactions at most."
 
 ## Commands
 

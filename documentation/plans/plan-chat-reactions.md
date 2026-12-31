@@ -2,8 +2,7 @@
 
 **Audience:** Thomas decides; server-development and experience-design build; content-manager documents.
 
-**Status:** Decided by Thomas 2026-12-31 (reactions list; the rest at the planner's lean); build waits for his go.
-Nothing is built (GitHub issue #2197). Thomas, with a
+**Status:** Decided by Thomas 2026-12-31 (reactions list; the rest at the planner's lean). Built: steps 1 to 4 are merged (GitHub issue #2197). Thomas, with a
 screenshot of the message menu in his other software (Reply; React, which opens Like, Dislike, Love, Laugh, Huh?; Send
 to Foundry Chat; Delete Message): "in our chat we need to add an option for "react" like i did in my other software. So
 users can react to a message from someone." The plan asked four questions: Thomas answered the first (decision 6), and
