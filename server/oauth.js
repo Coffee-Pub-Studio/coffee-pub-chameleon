@@ -198,7 +198,7 @@ class Clients {
 //   mayApprove(user)     whether they may connect an app (any person; never an agent)
 //   environmentName()    the environment's name, as people read it
 //   notForGuests(name)   the refusal for someone who may not approve, in the environment's words
-//   facts(req, user)     what the approval page offers: { agentsOn, kinds, agents, spaces, lifetimes, defaultLifetime }
+//   facts(req, user)     what the approval page offers: { agentsOn, kinds, agents, spaces, deletes, lifetimes, defaultLifetime }
 //   approve(req, user, body, app)  makes or picks the agent, adds the spaces and makes the connection: { connection }, or
 //                        { status, error, retrySeconds? } (retrySeconds: when to try again, sent as Retry-After; app: { client, name, returnsTo, redirectUri, resource, scope })
 //   usable(record)       whether the agent of a connection may work now (exists, an agent, not off, its switches on)
@@ -423,7 +423,7 @@ function createOauth(base) {
     r.form = random();
     r.session = sessionHash(req);
     r.person = user.key;
-    return res.json({ ...view, kinds: offered.kinds, agents: offered.agents, spaces: offered.spaces, lifetimes: offered.lifetimes, defaultLifetime: offered.defaultLifetime, form: r.form });
+    return res.json({ ...view, kinds: offered.kinds, agents: offered.agents, spaces: offered.spaces, deletes: offered.deletes, lifetimes: offered.lifetimes, defaultLifetime: offered.defaultLifetime, form: r.form });
   }
   // The checks Allow and Don't allow share: signed in, a live request, the page's form value from this very session, and
   // someone who may approve. Answers { r, client, user } or null after answering.

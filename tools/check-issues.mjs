@@ -1988,7 +1988,8 @@ const reviewOf = async (n) => (ok(await call('GET', `/api/spaces/${S.bugs}/agent
 await live('an agent: without write_out nothing is sent; with it setColumn, setDone and updateEntry go through as a person\'s do', async () => {
   const L = gh.label;
   const users = (await call('GET', '/api/users', { token: S.admin })).json.users;
-  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.find((u) => u.agent).key, users.find((u) => u.agent).onBehalfOf.key) } }), 'the agent is in the space again');
+  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.find((u) => u.agent).onBehalfOf.key) } }), 'its person is in the space');
+  ok(await call('PATCH', `/api/users/${users.find((u) => u.agent).key}/spaces/${S.bugs}`, { token: S.admin, body: { member: true } }), 'the agent is in the space again');
   gh.issue(20, { title: 'Agent: twenty', labels: [L('priority: next')] });
   gh.issue(21, { title: 'Agent: twenty-one', labels: [] });
   gh.issue(22, { title: 'Agent: twenty-two', labels: [L('priority: later'), L('bug')] });
@@ -2455,7 +2456,8 @@ const freshAgent = async () => {
   const users = (await call('GET', '/api/users', { token: S.admin })).json.users;
   S.agent2 = ok(await call('POST', `/api/users/${made.key}/token`, { token: S.admin }), 'its token', 201).json.token;
   S.agent2Key = made.key;
-  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.filter((u) => u.agent).map((u) => u.key), users.find((u) => u.agent).onBehalfOf.key) } }), 'the agents in the space');
+  ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: ['mia', 'mod'].map((l) => users.find((u) => u.login === l).key).concat(users.filter((u) => u.agent).map((u) => u.key), users.find((u) => u.agent).onBehalfOf.key) } }), 'their person in the space');
+  for (const a of users.filter((u) => u.agent)) ok(await call('PATCH', `/api/users/${a.key}/spaces/${S.bugs}`, { token: S.admin, body: { member: true } }), 'the agents in the space');
 };
 await live('an agent: updateEntry\'s description and parent, and addComment, go through as a person\'s do, with the same refusals', async () => {
   await freshAgent();

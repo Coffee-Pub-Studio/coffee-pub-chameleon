@@ -21,8 +21,11 @@
  *     a set-up agent's token or connection ends with the password, link or account of who made it, and the agent stays; an owner's limits and the day's count are the person's; a password reset ends the tokens;
  *   - what the pages need: `GET /api/me` says whether agents are on and the cap; Set up's read lists the agents placed in that
  *     space, to its moderator too, with nothing else of them; an agent deleted while its request waits still leaves its name;
+ *   - a members list (Set up's, or a new space's) puts nobody else's agent in a space, and an older list saved again brings back
+ *     none that was taken off; the ones there stay, and a set-up agent is listed as anyone is;
  *   - the independent read: deleting an agent hides nothing it did; presence, names, an ex-owner's tokens, a space left, the bell;
- *   - hosted: a second environment knows nothing of the first's agents, tokens or people.
+ *   - hosted: a second environment knows nothing of the first's agents, tokens or people; the host's backup put back brings back no
+ *     token or connection of a host admin's agents.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -71,10 +74,10 @@ async function startServer(dataDir, env = {}) {
   servers.push(server);
   return server;
 }
-function call(server, method, urlPath, { body, form, cookie, token, host } = {}) {
-  const payload = form ? Buffer.from(new URLSearchParams(form).toString()) : body === undefined ? null : Buffer.from(JSON.stringify(body));
+function call(server, method, urlPath, { body, form, raw, cookie, token, host } = {}) {
+  const payload = raw ? raw : form ? Buffer.from(new URLSearchParams(form).toString()) : body === undefined ? null : Buffer.from(JSON.stringify(body));
   const headers = { host: host ? `${host}.localhost:${server.port}` : `127.0.0.1:${server.port}`, accept: 'application/json' };
-  if (payload) { headers['content-type'] = form ? 'application/x-www-form-urlencoded' : 'application/json'; headers['content-length'] = payload.length; }
+  if (payload) { headers['content-type'] = raw ? 'application/zip' : form ? 'application/x-www-form-urlencoded' : 'application/json'; headers['content-length'] = payload.length; }
   if (cookie) headers.cookie = cookie;
   if (token) headers.authorization = `Bearer ${token}`;
   return new Promise((resolve, reject) => {
@@ -82,10 +85,11 @@ function call(server, method, urlPath, { body, form, cookie, token, host } = {})
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
       res.on('end', () => {
-        const text = Buffer.concat(chunks).toString('utf8');
+        const bytes = Buffer.concat(chunks);
+        const text = bytes.toString('utf8');
         let json = null;
         try { json = JSON.parse(text); } catch { /* not JSON */ }
-        resolve({ status: res.statusCode, json, text, headers: res.headers });
+        resolve({ status: res.statusCode, json, text, bytes, headers: res.headers });
       });
     });
     req.on('error', reject);
@@ -354,6 +358,41 @@ try {
     refused(await as('mia', 'DELETE', `/api/spaces/${camp}/members/${mine.key}`), 404, 'no such space', 'not in it now');
     assert.ok(!(await members(camp)).includes(mine.key));
     refused(await as('olga', 'PATCH', `/api/users/${setup.key}/spaces/${camp}`, { member: true }), 400, null, 'a set-up agent takes no space');
+  });
+  await test('a members list puts no agent in a space, and an older one brings none back; those there stay, a set-up agent is as anyone', async () => {
+    const save = async (list, who = 'olga') => ok(await as(who, 'PATCH', `/api/spaces/${dock}`, { members: list }), `${who} saves`).space.members;
+    const has = (list, a) => list.includes(a.key);
+    const olgas = ok(await as('olga', 'POST', '/api/users', { agent: true, displayName: 'Olgas' }), 'Olga\'s agent', 201).user;
+    // A new space: the maker's own agent, never someone else's, whoever the maker is.
+    const made = ok(await as('olga', 'POST', '/api/spaces', { name: 'Dock', members: [K.mia, mine.key, olgas.key, setup.key] }), 'a new space').space;
+    const dock = made.id;
+    assert.deepEqual([has(made.members, mine), has(made.members, olgas), has(made.members, setup), made.members.includes(K.mia)], [false, true, true, true], 'as made');
+    const byAdmin = ok(await as('admin', 'POST', '/api/spaces', { name: 'Pier', members: [K.mia, K.olga, mine.key, olgas.key] }), 'by the admin').space;
+    assert.deepEqual([has(byAdmin.members, mine), has(byAdmin.members, olgas)], [false, false], 'nor by the admin');
+    ok(await as('admin', 'DELETE', `/api/spaces/${byAdmin.id}`), 'gone');
+    // A space that is there: an owner's list and the admin's.
+    for (const who of ['olga', 'admin']) assert.ok(!has(await save([...made.members, mine.key], who), mine), `${who} does not put Mia's in`);
+    refused(await as('olga', 'PATCH', `/api/users/${mine.key}/spaces/${dock}`, { member: true }), 403, null, 'as the agent\'s own route says');
+    ok(await as('mia', 'PATCH', `/api/users/${mine.key}/spaces/${dock}`, { member: true }), 'Mia does');
+    // The list as it was read, saved again: everyone stays.
+    const old = await members(dock);
+    assert.ok(has(old, mine) && has(old, olgas) && has(old, setup));
+    assert.deepEqual(await save(old), old, 'saved unchanged');
+    assert.deepEqual(await save([...old, K.max]), [...old, K.max], 'with a person more');
+    // Taken off since, by its person or an owner: the older list brings it back for nobody, its own person included.
+    ok(await as('mia', 'DELETE', `/api/spaces/${dock}/members/${mine.key}`), 'Mia takes hers off');
+    assert.ok(!has(await save(old), mine), 'not back');
+    ok(await as('admin', 'DELETE', `/api/spaces/${dock}/members/${olgas.key}`), 'the admin takes Olga\'s off');
+    assert.deepEqual([has(await save(old), olgas), has(await members(dock), olgas)], [false, false], 'nor by Olga herself');
+    ok(await as('olga', 'PATCH', `/api/users/${olgas.key}/spaces/${dock}`, { member: true }), 'which she does on the agent\'s page');
+    // Taken off by the list, with its person or alone, and back by its person only.
+    assert.ok(!has(await save(old.filter((k) => k !== olgas.key)), olgas), 'left out of the list');
+    assert.ok(!has(await save(old), olgas), 'and stays out');
+    // A set-up agent belongs to nobody: off and on by the list, as before.
+    assert.ok(!has(await save(old.filter((k) => k !== setup.key)), setup), 'a set-up agent off');
+    assert.ok(has(await save(old), setup), 'and on');
+    ok(await as('olga', 'DELETE', `/api/users/${olgas.key}`), 'Olga\'s deleted');
+    ok(await as('admin', 'DELETE', `/api/spaces/${dock}`), 'Dock deleted');
   });
 
   await test('GET /api/me says whether agents are on here and how many a person may have', async () => {
@@ -1405,6 +1444,12 @@ try {
     await plan(seats + 2);
     ok(await beta('owner', 'POST', '/api/users', { agent: true, kind: 'setup' }), 'a seat for a set-up agent', 201);
     assert.equal(await used(), seats + 2, 'which counts');
+    // The host's own backup, made now, for the end of this test.
+    ok(await call(hosted, 'PATCH', '/api/settings', { host: 'acme', cookie: H.acme.owner, body: { setupAgents: true } }), 'set-up agents at acme');
+    const setupOf = async (cookie) => { const { key } = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie, body: { agent: true, kind: 'setup' } }), 'a set-up agent', 201).user; return ok(await call(hosted, 'POST', `/api/users/${key}/token`, { host: 'acme', cookie, body: {} }), 'its token', 201).token; };
+    const [bossSetup, keptSetup] = [await setupOf(H.acme.boss), await setupOf(H.acme.owner)];
+    const backup = await call(hosted, 'POST', '/api/host/environments/acme/backup', { host: 'admin', cookie: boss });
+    assert.equal(backup.status, 200, 'the backup');
     // The host admin's password is ADMIN_PASSWORD: a new one ends the stand-in's agents' tokens, nobody else's.
     for (const [password, status] of [['host-password-1', 200], ['host-password-2', 401]]) {
       await hosted.stop();
@@ -1419,14 +1464,20 @@ try {
     const vices = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: viceAt, body: { agent: true } }), 'theirs', 201).user;
     const viceToken = ok(await call(hosted, 'POST', `/api/users/${vices.key}/token`, { host: 'acme', cookie: viceAt, body: {} }), 'its token', 201).token;
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 'works');
-    ok(await call(hosted, 'PATCH', '/api/settings', { host: 'acme', cookie: H.acme.owner, body: { setupAgents: true } }), 'set-up agents at acme');
-    const setupOf = async (cookie) => { const { key } = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie, body: { agent: true, kind: 'setup' } }), 'a set-up agent', 201).user; return ok(await call(hosted, 'POST', `/api/users/${key}/token`, { host: 'acme', cookie, body: {} }), 'its token', 201).token; };
     const [viceSetup, ownerSetup] = [await setupOf(viceAt), await setupOf(H.acme.owner)];
     ok(await call(hosted, 'DELETE', `/api/host/admins/${vice.key}`, { host: 'admin', cookie: chief }), 'taken away');
     refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceToken }), 401, INVALID, 'ended');
     refused(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: viceSetup }), 401, INVALID, 'the set-up agent\'s they made too');
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: ownerSetup }), 'the owner\'s goes on');
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: secret }), 'Mia\'s still goes on');
+    // The backup from before the new password, put back: it brings back nothing the host admin's agents had, and everyone else's.
+    const works = async (token) => (await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token })).status;
+    assert.deepEqual([await works(bossToken), await works(bossSetup)], [401, 401], 'ended by the password');
+    ok(await call(hosted, 'POST', '/api/host/environments/acme/restore?backup=1', { host: 'admin', cookie: chief, raw: backup.bytes }), 'the restore');
+    assert.deepEqual([await works(bossToken), await works(bossSetup), await works(secret), await works(keptSetup)], [401, 401, 200, 200], 'and still ended');
+    await hosted.stop();
+    hosted = await startServer(path.join(base, 'hosted'), { ...hostEnv, ADMIN_PASSWORD: 'host-password-2' });
+    assert.deepEqual([await works(bossToken), await works(bossSetup), await works(secret), await works(keptSetup)], [401, 401, 200, 200], 'after a restart too');
     await hosted.stop();
   });
 } catch (err) {

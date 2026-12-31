@@ -2371,9 +2371,21 @@ class Store {
   }
 
   // The members a space may have, of `keys`: an ordinary agent only while its person is one (plan-agent-owners.md, choice 12), so
-  // an agent goes with its person and is added again by them.
-  withAgentsPeople(keys) {
-    return keys.filter((k) => { const person = this.userByKey(k)?.onBehalfOf; return !person || keys.includes(person); });
+  // an agent goes with its person and is added again by them. And only one that is in the space already (`had`) or belongs to who
+  // makes the space (`maker`): a list never puts an agent in, so an older list saved again brings back none that was taken off.
+  // Its person adds it to a space that is there (addAgentToSpace). A set-up agent belongs to nobody and is listed as anyone is.
+  withAgentsPeople(keys, { had = [], maker = null } = {}) {
+    return keys.filter((k) => { const person = this.userByKey(k)?.onBehalfOf; return !person || (keys.includes(person) && (had.includes(k) || person === maker)); });
+  }
+
+  // Puts an ordinary agent in a space its person is in. The caller has asked that it is its person who does (index.js, spaceForOwnAgent).
+  addAgentToSpace(id, key) {
+    const space = this.data.spaces.find((r) => r.id === id);
+    const agent = this.userByKey(key);
+    if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
+    if (!agent?.onBehalfOf || !space.members.includes(agent.onBehalfOf)) throw new StoreError(`An agent goes only in ${this.word('space', { many: true })} its person is in.`, 403);
+    if (!space.members.includes(key)) { space.members.push(key); this.save(); }
+    return this.spaceById(id);
   }
 
   // `name` for an agent of `person`, with the next free number when another of their agents (never `except`, the one being
@@ -2916,7 +2928,7 @@ class Store {
     if (own) space.tabsFrom = workspaceFingerprint(own.workspace); // what it was set from, to tell when its template's workspace changes
     space.members = space.members.filter((k) => this.userByKey(k));
     if (creator && this.userByKey(creator) && !this.userByKey(creator).hostAdmin && !space.members.includes(creator)) space.members.push(creator);
-    space.members = this.withAgentsPeople(space.members);
+    space.members = this.withAgentsPeople(space.members, { maker: creator });
     this.data.spaces.push(space);
     this.save();
     return this.spaceById(id);
@@ -3095,7 +3107,7 @@ class Store {
     }
     if (patch.members !== undefined) {
       if (!Array.isArray(patch.members)) throw new StoreError('members must be a list of user keys');
-      draft.members = this.withAgentsPeople([...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))]);
+      draft.members = this.withAgentsPeople([...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))], { had: space.members });
     }
     if (patch.entry !== undefined) {
       if (!['invited', 'accounts', 'guests'].includes(patch.entry)) throw new StoreError('that is not a choice for who can enter');
@@ -3749,7 +3761,7 @@ class Store {
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not in that ${this.word('space')}`, 404);
     const before = space.members;
-    space.members = this.withAgentsPeople(space.members.filter((k) => k !== key)); // their agents there go with them
+    space.members = this.withAgentsPeople(space.members.filter((k) => k !== key), { had: before }); // their agents there go with them
     // Their address for this space and how they came in and their ticks there end with their membership; their pictures there stay.
     for (const k of before) if (!space.members.includes(k) && this.userByKey(k)) this.endMembership(this.userByKey(k), spaceId);
     this.save();

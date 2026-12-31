@@ -383,7 +383,8 @@ try {
     const cookie = await signIn(server, login, `${login}-password-1`);
     const a = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     const space = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
-    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...space.members, person.key, a.key] } }), `${name} joins`);
+    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...space.members, person.key] } }), `${name}'s person joins`);
+    ok(await call(server, 'PATCH', `/api/users/${a.key}/spaces/${S1}`, { cookie, body: { member: true } }), `${name} joins`);
     const t = (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie })).json.token;
     allTokens.push(t);
     return { key: a.key, token: t, cookie, login };

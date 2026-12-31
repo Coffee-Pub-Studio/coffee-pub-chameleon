@@ -4015,7 +4015,10 @@ hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHos
     hostServerLog.write({ ...restoredBy, area: 'startup', level: 'info', reason: fillWords(START_SAY.restoredHost), detail: `${req.params.slug}: ${restoredBy.detail.toLowerCase()}` });
     logForFolder(req.params.slug).write({ ...restoredBy, area: 'startup', level: 'info', reason: fillWords(START_SAY.restored) });
     try {
-      environmentFor(req.params.slug);
+      const back = environmentFor(req.params.slug);
+      // A host admin's sign-in is the host's, not the backup's, and may have changed since the backup was made: the agents they
+      // connected here, set-up agents too, are connected again, as everyone signs in again.
+      for (const u of back.store.users.filter((x) => x.hostAdmin)) back.endAgentsWaysIn(u.key);
     } catch (err) {
       if (!(err instanceof MigrationError)) throw err;
       logRefusalOnce(req.params.slug);
@@ -7269,7 +7272,8 @@ function connectionUsable(connection) {
 }
 // What the approval page offers a person: whether agents are on, the kinds of agent they may make, their own agents to pick
 // from (each with its label, and whether it has a pasted token or a connection), the spaces they are in and the lifetimes. Set-up
-// agents only for an owner or the admin (plan-agent-owners.md, "The Connect screen").
+// agents only for an owner or the admin (plan-agent-owners.md, "The Connect screen"). `deletes`: whether any "Delete {objects}
+// without asking" row is ticked for agents, so the page's words on what it can do say so.
 function connectFacts(_req, user) {
   const setup = setupAgentsOn() && hasOwnerRights(user);
   const tokens = currentEnvironment().tokens;
@@ -7278,6 +7282,7 @@ function connectFacts(_req, user) {
     kinds: setup ? ['agent', 'setup'] : ['agent'],
     agents: store.users.filter((u) => u.agent && !u.off && (u.kind === 'setup' ? setup : mayManageAgent(user, u, 'token'))).map((u) => ({ key: u.key, name: u.displayName, label: agentLabel(u), kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')) })),
     spaces: store.spaces.filter((r) => userIsIn(user, r)).map((r) => ({ id: r.id, name: r.name, agentsOff: r.agentsOff === true })),
+    deletes: store.agentDeleteRows().some((p) => store.roleSet('agent')[p.key] === true),
     lifetimes: lifetimesFor(user),
     defaultLifetime: DEFAULT_TOKEN_LIFETIME,
   };
@@ -7334,7 +7339,7 @@ function approveConnection(req, user, body, appFacts) {
       if (spaces.length) return { status: 400, error: `A set-up agent works only in the ${word('space', { many: true })} it makes, so it takes none.` };
     }
   }
-  for (const space of spaces) if (!spaceAccess.isMember({ key: agent.key }, space)) store.updateSpace(space.id, { members: [...space.members, agent.key] });
+  for (const space of spaces) store.addAgentToSpace(space.id, agent.key);
   const env = currentEnvironment();
   const before = env.tokens.wayInOf(agent.key);
   const connection = env.tokens.connect(agent.key, { client: appFacts.client, app: appFacts.name, returnsTo: appFacts.returnsTo, resource: appFacts.resource, scope: appFacts.scope, allowedBy: user.key, lifetime, ...madeByOf(agent, user) });
@@ -8835,7 +8840,7 @@ function addOwnAgentToSpace(req, res) {
   if (req.body.member !== true || Object.keys(req.body).length !== 1) return res.status(400).json({ error: 'This only adds an agent. Send nothing else with it.' });
   const { space, status, error } = spaceForOwnAgent(currentUser(req), req.params.spaceId);
   if (error) return res.status(status).json({ error });
-  if (!spaceAccess.isMember({ key: agent.key }, space)) store.updateSpace(space.id, { members: [...space.members, agent.key] });
+  store.addAgentToSpace(space.id, agent.key);
   liveAccessChanged();
   return res.json({ user: publicUser(req, store.userByKey(agent.key)) });
 }

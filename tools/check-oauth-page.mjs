@@ -152,6 +152,17 @@ async function main() {
       expect(form.spaces.includes('Paris trip') && form.spaces.includes('Rome <b>trip</b>') && form.spaces.length === 2, `the spaces are ${JSON.stringify(form.spaces)}`);
       expect(form.life.join('|') === '30 days|60 days|90 days|1 year|Never expires' && form.lifeNow === '30 days', `how long is ${JSON.stringify(form.life)}, now ${form.lifeNow}`);
       expect(/^It can read what a member can read in these spaces, read their Chat, and ask their modules for changes\. It can't delete anything, change settings or see other spaces\.$/.test(form.can), `what it can do reads "${form.can}"`);
+      // The same sentence follows the Agent column: with a module's Delete without asking ticked it says so, and unticked it goes back.
+      expect((await call('admin', 'POST', '/api/modules/bundled/todo/install', {})).status === 201 && (await call('admin', 'PATCH', '/api/modules/todo', { enabled: true, allSpaces: true })).status === 200, 'could not turn To-do on');
+      const rows = ((await call('admin', 'GET', '/api/roles')).json.permissions || []).map((p) => p.key).filter((k) => /\.agentDeleteDirect$/.test(k));
+      expect(rows.length > 0, 'no Delete without asking row to tick');
+      const canNow = async () => { await nav(tab, server.base + where); await pageReady(tab, '#connect-form:not([hidden])'); return text(tab, '#connect-can'); };
+      expect((await call('admin', 'PATCH', '/api/roles/agent', { [rows[0]]: true })).status === 200, 'could not tick Delete without asking');
+      const ticked = await canNow();
+      expect(ticked === "It can read what a member can read in these spaces, read their Chat, and ask their modules for changes. Where an owner allows it, it can delete what it made itself without asking. It can't delete anything else, change settings or see other spaces.", `ticked, what it can do reads "${ticked}"`);
+      await shot(tab, 'connect-form-deletes-1280-dark');
+      expect((await call('admin', 'PATCH', '/api/roles/agent', { [rows[0]]: false })).status === 200, 'could not untick it');
+      expect(await canNow() === form.can, 'unticked, the words did not go back');
       expect(form.buttons.join('|') === 'Allow|Don\'t allow', `the buttons are ${JSON.stringify(form.buttons)}`);
       expect(form.agentNote, 'a new agent shows a note about what it ends');
       expect(await text(tab, '#connect-spaces-note') === "None ticked is fine: it can't see anything until you add it to a space.", `the none-ticked note is "${await text(tab, '#connect-spaces-note')}"`);

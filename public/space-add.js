@@ -1,8 +1,8 @@
 // Add <space>: the one form that makes a space (Thomas, 2026-11-23: every member and moderator may make one, always; owners and the
 // admin as before). Opened from the top bar's "+ New <space>" (brand.js, every page), Home's Add card (space.js) and Manage's Spaces
 // tab (admin.js), so it is drawn here once. Its fields: the name, a description, the template (it starts on the environment's own, and
-// the space records the one chosen) and the people to add from the environment's members (never an agent: an
-// owner adds one in Set up). It asks POST /api/spaces, which decides who may make one; a refusal is read in the form with the
+// the space records the one chosen) and the people to add from the environment's members (never an agent:
+// its person adds it). It asks POST /api/spaces, which decides who may make one; a refusal is read in the form with the
 // server's own sentence, and Add can be pressed again. A member who makes one is its moderator, and the form says so.
 // Add and Cancel are the shared action bar (action-bar.js), locked to the bottom of the dialog: Add is off until something is filled in,
 // Cancel and Escape ask "Discard changes?" while something is, and a click outside never closes it.

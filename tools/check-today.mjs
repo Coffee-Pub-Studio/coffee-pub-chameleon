@@ -751,8 +751,9 @@ try {
 
       // --- read_today ------------------------------------------------------------------------------------------------
       const agent = (await ai.call('POST', '/api/users', { token: S.admin, body: { agent: true, displayName: 'Helper' } })).json.user;
-      assert.equal((await ai.call('PATCH', `/api/spaces/${P}`, { token: S.admin, body: { members: [pia.key, ron.key, kit.key, agent.key, agent.onBehalfOf.key] } })).status, 200);
-      assert.equal((await ai.call('PATCH', `/api/spaces/${Q}`, { token: S.admin, body: { members: [pia.key, ron.key, agent.key, agent.onBehalfOf.key] } })).status, 200);
+      assert.equal((await ai.call('PATCH', `/api/spaces/${P}`, { token: S.admin, body: { members: [pia.key, ron.key, kit.key, agent.onBehalfOf.key] } })).status, 200);
+      assert.equal((await ai.call('PATCH', `/api/spaces/${Q}`, { token: S.admin, body: { members: [pia.key, ron.key, agent.onBehalfOf.key] } })).status, 200);
+      for (const id of [P, Q]) assert.equal((await ai.call('PATCH', `/api/users/${agent.key}/spaces/${id}`, { token: S.admin, body: { member: true } })).status, 200);
       const agentToken = (await ai.call('POST', `/api/users/${agent.key}/token`, { token: S.admin })).json.token;
       const readToday = (q = `tz=${NY}`) => ai.call('GET', `/api/agent/today?${q}`, { token: agentToken });
 

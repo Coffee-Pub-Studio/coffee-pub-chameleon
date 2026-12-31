@@ -183,8 +183,7 @@ try {
     const agent = (await api('POST', '/api/users', { agent: true, displayName: 'Helper' })).json.user;
     const token = (await api('POST', `/api/users/${agent.key}/token`)).json.token;
     assert.ok(token, 'an agent token');
-    const members = (await api('GET', `/api/spaces/${trip}`)).json.space.members;
-    assert.equal((await api('PATCH', `/api/spaces/${trip}`, { members: [...members, agent.key] })).status, 200);
+    assert.equal((await api('PATCH', `/api/users/${agent.key}/spaces/${trip}`, { member: true })).status, 200);
     const byAgent = await api('PATCH', `/api/spaces/${trip}`, { tone: chosen }, null, { authorization: `Bearer ${token}` });
     assert.equal(byAgent.status, 403, JSON.stringify(byAgent.json));
     assert.equal(await toneNow(), derived, 'nothing changed');

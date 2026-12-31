@@ -551,7 +551,11 @@ try {
     cookieOf.set(a.key, cookie);
     return a;
   };
-  const withPeople = (list) => list.flatMap((a) => [a.onBehalfOf.key, a.key]);
+  const peopleOf = (list) => list.map((a) => a.onBehalfOf.key);
+  // Each agent is put in a space by its own person (a members list adds nobody's), who is in it already.
+  const agentsJoin = async (list, ids) => {
+    for (const a of list) for (const id of ids) ok(await call('PATCH', `/api/users/${a.key}/spaces/${id}`, { cookie: cookieOf.get(a.key), body: { member: true } }), 'its person adds it');
+  };
   // How many of a space's members are people.
   const peopleIn = async (id) => {
     const { members } = (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space;
@@ -562,7 +566,8 @@ try {
   cookieOf.set(agents[0].key, admin);
   for (let i = 1; i < 14; i += 1) agents.push(await agentOfItsOwn());
   const agent = agents[0];
-  const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...withPeople(agents), mia.key] } })).json.space.id;
+  const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...peopleOf(agents), mia.key] } })).json.space.id;
+  await agentsJoin(agents, [camp]);
   // The template the cases return to: no phases and the usual words (a space reads the template it recorded, so these go back on it).
   ok(await call('POST', '/api/environment/templates', { cookie: admin, body: { from: 'games', id: 'plain', name: 'Plain' } }), 'a plain template', 201);
   ok(await call('PATCH', '/api/environment/templates/plain', { cookie: admin, body: { words: null } }), 'with no words of its own');
@@ -573,7 +578,8 @@ try {
   }
   const fort = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Fort', members: [mia.key] } })).json.space.id;
   // Another of the agents' own spaces, for a pointer into a space that is not the request's.
-  const lodge = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Lodge', members: [...withPeople(agents), mia.key] } })).json.space.id;
+  const lodge = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Lodge', members: [...peopleOf(agents), mia.key] } })).json.space.id;
+  await agentsJoin(agents, [lodge]);
   for (const id of ['fixture-notes', 'todo', 'travel', 'calendar']) {
     ok(await call('POST', `/api/modules/bundled/${id}/install`, { cookie: admin, body: {} }), `${id} installs`, 201);
     ok(await call('PATCH', `/api/modules/${id}`, { cookie: admin, body: { enabled: true, allSpaces: true } }), `${id} on`);
@@ -1209,7 +1215,8 @@ try {
   // An agent of its own (its own 20 writes a minute), added to Camp.
   const todoAgent = await agentOfItsOwn();
   const campMembers = (await call('GET', `/api/spaces/${camp}`, { cookie: admin })).json.space.members;
-  ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [...campMembers, ...withPeople([todoAgent])] } }), 'the To-do agent joins Camp');
+  ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [...campMembers, ...peopleOf([todoAgent])] } }), 'the To-do agent joins Camp');
+  await agentsJoin([todoAgent], [camp]);
   await newToken(todoAgent);
   const todoData = async () => Object.fromEntries((await call('GET', `/api/modules/todo/data?scope=space&space=${camp}`, { cookie: admin })).json.items.map((i) => [i.key, i]));
   let task = null;
@@ -1330,7 +1337,8 @@ try {
   }
   for (const id of [camp, lodge]) {
     const members = (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.members;
-    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...withPeople(fxAgents)] } }), 'the effects agents join');
+    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...peopleOf(fxAgents)] } }), 'the effects agents join');
+    await agentsJoin(fxAgents, [id]);
   }
   const fx = (plan, { module = 'fixture-notes', ms, space = camp } = {}) => call('POST', `/api/spaces/${space}/action`, { ...T(), body: { action: `${module}:effects`, input: { plan: JSON.stringify(plan), ...(ms ? { ms } : {}) } } });
   const noteRef = (id, space = camp, module = 'fixture-notes') => ({ module, kind: 'note', id, scope: 'space', space });
@@ -1529,7 +1537,8 @@ try {
   }
   for (const id of [camp, lodge]) {
     const members = (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.members;
-    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...withPeople(tgAgents)] } }), 'the tags agents join');
+    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...peopleOf(tgAgents)] } }), 'the tags agents join');
+    await agentsJoin(tgAgents, [id]);
   }
   const TG = 'fixture-tagged';
   const makeTag = async (name, space = camp) => { const r = await call('POST', `/api/spaces/${space}/tags`, { cookie: admin, body: { from: TG, name } }); ok(r, `tag ${name}`, 201); return r.json.tag; };
@@ -1723,7 +1732,8 @@ try {
     }
     for (const id of [camp, lodge]) {
       const members = (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.members;
-      ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...withPeople(peAgents)] } }), 'the phase agents join');
+      ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...peopleOf(peAgents)] } }), 'the phase agents join');
+      await agentsJoin(peAgents, [id]);
     }
     let asked = 0;
     const pfx = (plan, o) => {
@@ -1924,7 +1934,8 @@ try {
   await test('To-do on the server: a pointer to a task in another of the agent\'s spaces is refused, nothing queued', async () => {
     as = todoAgent;
     const lodgeMembers = (await call('GET', `/api/spaces/${lodge}`, { cookie: admin })).json.space.members;
-    ok(await call('PATCH', `/api/spaces/${lodge}`, { cookie: admin, body: { members: [...lodgeMembers, ...withPeople([todoAgent])] } }), 'the To-do agent joins the Lodge');
+    ok(await call('PATCH', `/api/spaces/${lodge}`, { cookie: admin, body: { members: [...lodgeMembers, ...peopleOf([todoAgent])] } }), 'the To-do agent joins the Lodge');
+    await agentsJoin([todoAgent], [lodge]);
     const made = await call('POST', `/api/spaces/${lodge}/action`, { ...T(), body: { action: 'todo:createTask', input: { title: 'In the Lodge' } } });
     ok(made, 'a task in the Lodge');
     lodgeTask = made.json.ref;
@@ -2034,7 +2045,8 @@ try {
   }
   for (const id of [camp, lodge]) {
     const members = (await call('GET', `/api/spaces/${id}`, { cookie: admin })).json.space.members;
-    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...withPeople(shAgents)] } }), 'the agents for this part join');
+    ok(await call('PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...members, ...peopleOf(shAgents)] } }), 'the agents for this part join');
+    await agentsJoin(shAgents, [id]);
   }
   const SH = 'fixture-shared';
   const SHN = 'Fixture shared could not carry that out: ';
@@ -2376,7 +2388,8 @@ try {
   await newToken(mapsAgent);
   {
     const members = (await call('GET', `/api/spaces/${camp}`, { cookie: admin })).json.space.members;
-    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [...members, ...withPeople([mapsAgent])] } }), 'the Maps agent joins Camp');
+    ok(await call('PATCH', `/api/spaces/${camp}`, { cookie: admin, body: { members: [...members, ...peopleOf([mapsAgent])] } }), 'the Maps agent joins Camp');
+    await agentsJoin([mapsAgent], [camp]);
   }
   as = mapsAgent;
   await test('Maps: addPlace by address on the server, with a stand-in place search: one clear match, several, none, the search off; where it is kept; a place for the person', async () => {
@@ -2504,7 +2517,8 @@ try {
     const nsMia = (await call('POST', '/api/users', { cookie: nsAdmin, body: { login: 'mia', password: 'mia-password-1', displayName: 'Mia', role: 'member' } })).json.user;
     const upAgents = [];
     for (let i = 0; i < 10; i += 1) upAgents.push(await agentOfItsOwn(nsAdmin));
-    const nsCamp = (await call('POST', '/api/spaces', { cookie: nsAdmin, body: { name: 'Camp', members: [...withPeople(upAgents), nsMia.key, owner.key] } })).json.space.id;
+    const nsCamp = (await call('POST', '/api/spaces', { cookie: nsAdmin, body: { name: 'Camp', members: [...peopleOf(upAgents), nsMia.key, owner.key] } })).json.space.id;
+    await agentsJoin(upAgents, [nsCamp]);
     const ownerC = await signIn('olga', 'olga-password-1');
     const nsMiaC = await signIn('mia', 'mia-password-1');
     const nsTokens = new Map();

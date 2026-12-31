@@ -61,9 +61,13 @@ function paintChoice() {
   note.hidden = !ends;
   const spaces = word('space', { many: true });
   $('connect-spaces-note').textContent = `None ticked is fine: it can't see anything until you add it to ${word('space', { a: true })}.`;
+  // Where the Agent column lets agents delete without asking (`deletes`), what this person agrees to says so.
+  const deletes = view.deletes
+    ? `Where ${word('owner', { a: true })} allows it, it can delete what it made itself without asking. It can't delete anything else`
+    : "It can't delete anything";
   $('connect-can').textContent = setup
     ? `It can make ${spaces} and name them. Adding or taking off people waits for ${word('owner', { a: true })}.`
-    : `It can read what ${word('member', { a: true })} can read in these ${spaces}, read their Chat, and ask their ${word('module', { many: true })} for changes. It can't delete anything, change settings or see other ${spaces}.`;
+    : `It can read what ${word('member', { a: true })} can read in these ${spaces}, read their Chat, and ask their ${word('module', { many: true })} for changes. ${deletes}, change settings or see other ${spaces}.`;
 }
 
 function drawForm(v) {

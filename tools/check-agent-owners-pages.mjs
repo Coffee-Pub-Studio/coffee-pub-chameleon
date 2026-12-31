@@ -93,7 +93,8 @@ async function main() {
     await must(201, 'admin', 'POST', '/api/users', { agent: true, displayName: 'Helper' }); // someone else's: never offered to Mia
     const claude = (await must(201, 'mia', 'POST', '/api/users', { agent: true, displayName: 'Claude' })).user; // Mia's 1st this hour
     await must(200, 'admin', 'PATCH', '/api/roles/agent', { chat: true });
-    const camp = (await must(200, 'admin', 'POST', '/api/spaces', { name: 'Camp', description: '', members: [mia.key, claude.key] })).space;
+    const camp = (await must(200, 'admin', 'POST', '/api/spaces', { name: 'Camp', description: '', members: [mia.key] })).space;
+    await must(200, 'mia', 'PATCH', `/api/users/${claude.key}/spaces/${camp.id}`, { member: true });
     const quiet = (await must(200, 'admin', 'POST', '/api/spaces', { name: 'Quiet', description: '', members: [mia.key] })).space;
     await must(200, 'admin', 'PATCH', `/api/spaces/${quiet.id}`, { agentsOff: true });
     const made = await call('mia', 'POST', `/api/users/${claude.key}/token`, { expires: '30d' });

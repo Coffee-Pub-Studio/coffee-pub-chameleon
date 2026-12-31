@@ -528,7 +528,7 @@ try {
   await test('server: an agent is refused the route', async () => {
     assert.equal((await call('PATCH', '/api/settings', { cookie: owner, body: { agents: true } })).status, 200);
     const agent = (await call('POST', '/api/users', { cookie: owner, body: { agent: true } })).json.user;
-    await call('PATCH', `/api/spaces/${space.id}`, { cookie: owner, body: { members: [...space.members, agent.key] } });
+    assert.equal((await call('PATCH', `/api/users/${agent.key}/spaces/${space.id}`, { cookie: owner, body: { member: true } })).status, 200);
     const token = (await call('POST', `/api/users/${agent.key}/token`, { cookie: owner })).json.token;
     fake.clear();
     refused(await call('POST', E(), { token, body: { text: FLIGHT_TEXT } }), 403, "An agent can't do that.", 'an agent');

@@ -175,7 +175,8 @@ try {
     const cookie = await signIn(server, login, `${login}-password-1`);
     const w = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     const sp = (await call(server, 'GET', `/api/spaces/${S1}`, { cookie: admin })).json.space;
-    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...sp.members, person.key, w.key] } }), `${name} joins`);
+    ok(await call(server, 'PATCH', `/api/spaces/${S1}`, { cookie: admin, body: { members: [...sp.members, person.key] } }), `${name}'s person joins`);
+    ok(await call(server, 'PATCH', `/api/users/${w.key}/spaces/${S1}`, { cookie, body: { member: true } }), `${name} joins`);
     return { key: w.key, token: (await call(server, 'POST', `/api/users/${w.key}/token`, { cookie })).json.token };
   };
   const agentColumn = (body, cookie = admin) => call(server, 'PATCH', '/api/roles/agent', { cookie, body });
