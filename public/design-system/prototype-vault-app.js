@@ -125,6 +125,7 @@ export function createVault(cfg = {}) {
     if (canRemove(f) && !f.missing) items.push({ label: 'Rename', icon: 'pen-to-square', onPick: () => rename(f) });
     if (can('share') && !f.missing) items.push({ label: 'Share', icon: 'share-nodes', onPick: () => shareFiles([f]) });
     items.push({ label: 'Where it is used', icon: 'link', badge: uses || undefined, onPick: () => ask(usesSheet(f, W())) });
+    if (role === 'owner' && f.viewable === false && !f.missing) items.push({ label: 'Check again', icon: 'rotate-right', onPick: () => toast(`${W().module} still can't check it.`, 'This PDF is locked with a password.', 'warn') });
     if (canRemove(f)) { items.push({ divider: true }); items.push({ label: 'Remove', icon: 'trash', danger: true, onPick: () => removeFiles([f]) }); }
     return items;
   }
@@ -490,7 +491,7 @@ export function createVault(cfg = {}) {
 
   // ---- the viewer: a window of the canvas (prototype-vault-window.js), never inside the panel ----
   // What the window asks of the module: what the person may do, and the removing of a missing file.
-  const winCtx = { can, canRemove, remove: (f, done) => removeFiles([f], done), share: (f) => shareFiles([f]), words: { get module() { return W().module; } }, get pdfSearch() { return T('pdfSearch'); } };
+  const winCtx = { can, canRemove, canCheck: role === 'owner', remove: (f, done) => removeFiles([f], done), share: (f) => shareFiles([f]), words: { get module() { return W().module; } }, get pdfSearch() { return T('pdfSearch'); } };
   function openFile(id, opener, extra = {}) {
     if (!cfg.stage) return;
     const list = filtered();

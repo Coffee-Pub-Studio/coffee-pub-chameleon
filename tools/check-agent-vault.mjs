@@ -371,6 +371,7 @@ try {
     refused(await call(server, 'PATCH', `/api/modules/vault/library/${first.id}?space=${S1}`, { ...T, body: { name: 'x.png' } }), 403, CANT, 'rename');
     refused(await call(server, 'PATCH', `/api/modules/vault/library/${first.id}?space=${S1}`, { ...T, body: { visibility: 'only-me' } }), 403, CANT, 'change who sees it');
     refused(await call(server, 'DELETE', `/api/modules/vault/library/${first.id}?space=${S1}`, T), 403, CANT, 'remove');
+    refused(await call(server, 'POST', `/api/modules/vault/library/${first.id}/check?space=${S1}`, T), 403, CANT, 'check again');
     refused(await call(server, 'PUT', `/api/modules/vault/library/${first.id}/thumb?space=${S1}`, { ...T, raw: png, type: 'image/png' }), 403, CANT, 'thumbnail');
     refused(await call(server, 'POST', `/api/modules/vault/shares?space=${S1}`, { ...T, body: { files: [first.id], days: 7 } }), 403, CANT, 'a share link');
     refused(await call(server, 'POST', `/api/modules/vault/library?scope=person&name=p.png`, { ...T, raw: png, type: 'image/png' }), 404, NO_SPACE, 'a person\'s own files');

@@ -73,7 +73,7 @@ export const FILES = [
   f('Vespa ride.mp4', 38, 'sam', 3, { dur: 29, w: 1920, h: 1080, scene: 'street', hue: 90 }),
   f('Flight confirmation, FCO.pdf', 0.2, 'mia', 30, { pages: 2, uses: 2 }),
   f('Hotel Roma booking.pdf', 0.3, 'lee', 30, { pages: 3, uses: 2 }),
-  f('Colosseum tickets.pdf', 0.5, 'mia', 21, { pages: 2, uses: 1 }),
+  f('Colosseum tickets.pdf', 0.5, 'mia', 21, { pages: 2, uses: 1, holdsFiles: true }),
   f('Travel insurance policy.pdf', 3.4, 'lee', 28, { pages: 14, viewable: false }),
   f('Passport scan, Mia.pdf', 1.1, 'mia', 29, { pages: 1, missing: true }),
   f('Train tickets, Rome to Florence.pdf', 0.3, 'sam', 17, { pages: 2, uses: 1 }),

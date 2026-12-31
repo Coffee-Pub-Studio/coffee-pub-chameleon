@@ -37,6 +37,7 @@ const SHARES_MAX = 200; // share links in one space
 const SHARE_FILES_MAX = 500; // files in one share link
 const VISIBILITIES = ['everyone', 'only-me', 'people'];
 const PEOPLE_MAX = 200; // people one file is shared with
+const UNCHECKED_WHY = ['password', 'time', 'big', 'part', 'stopped', 'holds']; // why a PDF is kept as download only
 
 class VaultError extends Error {
   constructor(message, status = 400) {
@@ -196,7 +197,7 @@ class VaultStore extends EventEmitter {
     return r;
   }
 
-  // Tell whoever listens that a file of a space was added, renamed, removed, given a thumbnail or shown to other people
+  // Tell whoever listens that a file of a space was added, renamed, removed, given a thumbnail, checked again or shown to other people
   // (the live streams send it to the people who may see that file there). Only the ids go out; `sight` carries the record
   // before and after the change (null when there was none) so a stream can ask, per viewer, whether they could see it
   // before or can now, and is never sent.
@@ -232,6 +233,32 @@ class VaultStore extends EventEmitter {
       throw err;
     }
     this.tell(moduleId, spaceId, 'visibility', fid, before, r);
+    return r;
+  }
+
+  // What checking a kept PDF again found (plan-vault-large-pdf.md, The contract, 4): `why` null is that it passed, so it
+  // opens (`viewable` and `uncheckedWhy` go, and `holdsFiles` is what the check said); any reason keeps it download only.
+  // Answers the record; nothing is written or told when nothing changed.
+  setChecked(moduleId, spaceId, fid, { why, holdsFiles = false }) {
+    const r = this.get(moduleId, spaceId, fid);
+    if (!r) throw new VaultError('no such file', 404);
+    if (r.viewable !== false) throw new VaultError('not a download-only file', 409);
+    if (why !== null && !UNCHECKED_WHY.includes(why)) throw new VaultError('not a reason');
+    if (why !== null && r.uncheckedWhy === why) return r;
+    const before = { ...r };
+    delete r.uncheckedWhy;
+    if (why === null) {
+      delete r.viewable;
+      if (holdsFiles) r.holdsFiles = true;
+    } else r.uncheckedWhy = why;
+    try {
+      this.save(moduleId, spaceId);
+    } catch (err) {
+      for (const k of Object.keys(r)) delete r[k];
+      Object.assign(r, before);
+      throw err;
+    }
+    this.tell(moduleId, spaceId, 'checked', fid, before, r);
     return r;
   }
 
@@ -560,7 +587,7 @@ function folderBytes(dir) {
 
 // What a record says about a PDF kept as download only, for every answer that describes a file (the list, a summary, a
 // share link): `viewable: false` and, when it is known, why the check could not judge it (`uncheckedWhy`: 'password',
-// 'time', 'big', 'part' or 'stopped'; documentation/plans/plan-vault-large-pdf.md). Nothing for any other file.
+// 'time', 'big', 'part' or 'stopped', or 'holds' when it was checked again and holds something refused; documentation/plans/plan-vault-large-pdf.md). Nothing for any other file.
 const downloadOnly = (r) => (r && r.viewable === false ? { viewable: false, ...(r.uncheckedWhy ? { uncheckedWhy: r.uncheckedWhy } : {}) } : {});
 
 module.exports = { VaultStore, downloadOnly, VaultError, cleanName, extensionOf, nameForType, folderBytes, FILE_ID_RE, PART_PREFIX, NAME_MAX, VISIBILITIES, PEOPLE_MAX };

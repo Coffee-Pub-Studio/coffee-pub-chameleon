@@ -1,6 +1,5 @@
 # Coffee Pub Chameleon: paste into QNAP Container Station (Applications > Create) or `docker compose up -d`.
 # Replace every CHANGE_ME. Never paste this file anywhere with the secrets filled in.
-#
 # DNS (your public IP, DNS only, not proxied): the app host and livekit.CHANGE_ME_DOMAIN.
 # Router: forward 7881/tcp, 7882/udp and 3478/udp to the NAS.
 # Proxy (TLS): the app host -> NAS:3000; livekit.CHANGE_ME_DOMAIN -> NAS:7880 (Websockets ON).
@@ -82,6 +81,7 @@ services:
       ACTION_RUNNER_NETWORK: "namespace"
       # The Vault's files live in their own folder, so the in-app backups stay small. Back up both folders together.
       VAULT_DIR: "/app/vault"
+      # VAULT_SCAN_MAX_SECONDS: "30" # the most the check of one file may take; it gets VAULT_SCAN_SECONDS (5) and 0.25 s for each MB
       # Modules' live messages (pointers, nudges; never stored). Optional limits, shown with their defaults.
       # MODULE_LIVE_BYTES: "256" # the most data one message may carry
       # MODULE_LIVE_PER_SECOND: "20" # messages a second for one person in one module
@@ -90,8 +90,7 @@ services:
       # MODULE_LIVE_TO: "20" # the most people one message may be sent to
       PORT: "3000"
     # The wall for uploaded modules' actions: Docker's default seccomp profile plus one rule that lets the runner make a
-    # network namespace (`unshare -rn`). Copy deploy/seccomp-action-runner.json to the path below, then uncomment the line.
-    # Commented because a missing profile file stops the container from starting; with no uploaded modules you need none of it.
+    # network namespace (`unshare -rn`). Copy deploy/seccomp-action-runner.json to the path below, then uncomment the line (commented because a missing file stops the container from starting; with no uploaded modules you need none of it).
     #  security_opt: ["seccomp=/share/appdata/coffee-pub-chameleon-seccomp.json"]
     volumes:
       - /share/appdata/coffee-pub-chameleon:/app/data # users, settings and images

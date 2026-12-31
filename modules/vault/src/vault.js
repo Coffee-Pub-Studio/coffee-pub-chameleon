@@ -138,6 +138,7 @@
   const mayRemoveAny = can('remove_any');
   const mayShare = can('share');
   const mayRemove = (f) => mayRemoveAny || f.by === me;
+  const mayCheck = Boolean(info.user && (info.user.role === 'owner' || info.user.role === 'admin'));
 
   const PAGE = 100; // files drawn at a time; more come as the list is scrolled
   const state = {
@@ -219,7 +220,7 @@
 
   // ---- loading ------------------------------------------------------------------------------------------------------------------------
   let lastSig = '';
-  const signature = () => JSON.stringify([state.files.map((f) => [f.id, f.name, f.size, f.hasThumb, f.uses, f.shared === true, durations[f.id] || 0, f.visibility || '', f.people ? f.people.join(',') : '']), state.usage]);
+  const signature = () => JSON.stringify([state.files.map((f) => [f.id, f.name, f.size, f.hasThumb, f.uses, f.shared === true, f.viewable === false ? `kept ${f.uncheckedWhy || ''}` : '', durations[f.id] || 0, f.visibility || '', f.people ? f.people.join(',') : '']), state.usage]);
   async function loadPeople() {
     try { for (const p of await host.people()) state.people.set(p.key, p.name); } catch { /* names are a nicety */ }
   }
@@ -442,8 +443,20 @@
     if (mayShare) items.push({ id: 'share', label: 'Share', icon: 'share-nodes', onClick: () => { shareFiles([f]); } });
     if (mayRemove(f)) items.push({ id: 'rename', label: 'Rename', icon: 'pen-to-square', onClick: () => { renameFile(f); } });
     items.push({ id: 'uses', label: 'Properties', icon: 'sliders', hint: f.uses ? String(f.uses) : undefined, onClick: () => { openFile(f, 'menu', true); } });
+    if (mayCheck && f.viewable === false && !f.missing) { const busy = checking.has(f.id); items.push({ id: 'check', label: busy ? 'Checking' : 'Check again', icon: 'rotate-right', disabled: busy, onClick: () => { checkAgain(f); } }); }
     if (mayRemove(f)) items.push({ separator: true }, { id: 'remove', label: 'Remove', icon: 'trash', danger: true, onClick: () => { removeFiles([f]); } });
     return items;
+  }
+  // Check again on a PDF kept for download only (plan-vault-large-pdf.md, step 7): the server scans it once more, and the row follows.
+  const checking = new Set();
+  async function checkAgain(f) {
+    if (checking.has(f.id)) return;
+    checking.add(f.id);
+    try {
+      const now = await host.library.check(f.id);
+      host.ui.toast(host.util.checkedSay(now, { module: MODULE }));
+      refresh({ quiet: true });
+    } catch (err) { fail(err); } finally { checking.delete(f.id); }
   }
   function fail(err) { host.ui.toast(err && err.message ? err.message : 'That did not work. Try again.'); }
 

@@ -27,7 +27,7 @@
 // - Its lock (an /Encrypt entry), first, from the end of the file (plan-vault-large-pdf.md, The contract, 5). One that opens
 //   with the empty password (server/pdf-lock.js) is opened: object streams and link addresses are read through it, and
 //   the file is judged as any other. Finding the lock never makes a file pass: the forward pass still reads all of it,
-//   and any doubt leaves it unchecked as 'password': an entry that differs from the one read, a trailer without it, a
+//   and any doubt leaves it unchecked: an entry that differs from the one read, a trailer without it, a
 //   lock object given twice with different words or not where the file's own cross-reference leads a reader, a part with
 //   a lock of its own, a kind of lock not known, or the empty password not opening it. A locked file that is not opened
 //   is read as it stands, and its strings and streams can't be judged.
@@ -35,8 +35,9 @@
 // and says so. The file inside is not judged, and the app never lists, opens or saves it.
 // Answers null, { holdsFiles: true } when nothing stops it and a file is inside, { name, what } for what it holds,
 // { refuse: 'damaged' } or { refuse: 'unchecked', why }. What it holds and a damaged file are refused; a PDF it could not judge is kept as download only (decision 18; server/index.js). `why`
-// (documentation/plans/plan-vault-large-pdf.md, The contract, 2) is 'password' (its lock was not opened, wherever the scan
-// stopped, or there is doubt about it), 'big' (over one of the scan's limits) or 'part' (a part it can't unpack or follow).
+// (documentation/plans/plan-vault-large-pdf.md, The contract, 2) is 'password' (its lock asks for one or could not be
+// read, wherever the scan stopped), 'big' (over one of the scan's limits) or 'part' (a part it can't unpack or follow, or a
+// doubt about a file whose lock the empty password opens: nobody is asked for a password there, so it is never said).
 'use strict';
 
 const fs = require('fs');
@@ -1427,10 +1428,13 @@ function readLock(ctx, pos) {
       if (all.some((v) => said(v) !== said(all[0]))) doubt(); // the same object given twice, with different locks
       m = all[0].m;
     }
+    // An AES-256 lock says by itself whether the empty password opens it; the others need the file's /ID first (below).
+    if (m.get('V') === 5 && openLock(m, Buffer.alloc(0))) ctx.opens = true;
     const tops = xrefStarts(ctx).map((at) => followXref(ctx, at, entry.r ? entry.r[0] : -1, heads));
     const id = firstId(tops[0]);
     const opened = openLock(m, id);
     if (!opened) return null;
+    ctx.opens = true; // no password is asked, whatever else is in doubt
     const lock = { ...opened, said: said(entry), id };
     for (const top of tops) sameLock(lock, top);
     return lock;
@@ -1440,6 +1444,10 @@ function readLock(ctx, pos) {
   }
 }
 
+// The reason a person reads: 'password' only when the lock asks for one or could not be read. A lock the empty password
+// opened asks nobody for a password, so a doubt about the rest of the file is 'part'. It changes the words, never the answer.
+const lockWhy = (ctx, why) => (why === 'password' && ctx.opens ? 'part' : why);
+
 // What the scan answers (decision 18, step 3): a refused name or link it finds, first; then a damaged file (no %%EOF and
 // startxref or trailer in its last kilobyte, or no object); then what it could not judge, { refuse: 'unchecked', why }:
 // a part it could not read within its bounds, or a locked PDF (its /Encrypt) whose lock did not open with the empty
@@ -1448,7 +1456,7 @@ function readLock(ctx, pos) {
 // address, so found, also when the scan then stopped at something it could not judge.
 function run(src) {
   if (src.size < 8 || src.read(0, 5).latin1Slice(0, 5) !== '%PDF-') return { refuse: 'damaged' };
-  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0, reread: 0, locks: 0, rows: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false, lock: null, trailers: 0, odd: false, packed: null, lengthRefs: new Set() };
+  const ctx = { src, size: src.size, count: { objects: 0, streams: 0, decoded: 0, out: 0, reread: 0, locks: 0, rows: 0 }, wins: [], lengths: null, scratch: null, sawObj: false, encrypted: false, unreadableLink: false, holdsFiles: false, lock: null, opens: false, trailers: 0, odd: false, packed: null, lengthRefs: new Set() };
   const tail = src.read(Math.max(0, src.size - 1024), 1024);
   const cutShort = tail.indexOf('%%EOF') < 0 || (tail.indexOf('startxref') < 0 && tail.indexOf(TRAILER) < 0);
   const lockAt = lockEntryAt(ctx);
@@ -1458,16 +1466,16 @@ function run(src) {
     found = scanRange(ctx, 0, src.size, 0);
   } catch (err) {
     if (!(err instanceof Unchecked)) throw err;
-    const shut = (ctx.encrypted || lockAt >= 0) && !ctx.lock;
+    const shut = (ctx.encrypted || lockAt >= 0) && !ctx.lock; // not opened, or opened with something about it in doubt
     if (ctx.unreadableLink && !shut) return LINK_FOUND;
     if (cutShort) return { refuse: 'damaged' };
-    return { refuse: 'unchecked', why: shut ? 'password' : err.why };
+    return { refuse: 'unchecked', why: lockWhy(ctx, shut ? 'password' : err.why) };
   }
   if (found) return found;
   if (ctx.unreadableLink && !ctx.encrypted) return LINK_FOUND;
   if (!ctx.sawObj || cutShort) return { refuse: 'damaged' };
   // Locked and not opened; or opened, and no trailer in the file says it is locked.
-  if (ctx.lock ? !ctx.trailers : ctx.encrypted) return { refuse: 'unchecked', why: 'password' };
+  if (ctx.lock ? !ctx.trailers : ctx.encrypted) return { refuse: 'unchecked', why: lockWhy(ctx, 'password') };
   for (const n of ctx.lengthRefs) if (ctx.packed && ctx.packed[n >> 3] & (1 << (n & 7))) ctx.odd = true;
   // Something a reader could take another way than the scan did: what the scan saw is not all there may be.
   if (ctx.odd) return { refuse: 'unchecked', why: 'part' };

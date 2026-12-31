@@ -45,7 +45,7 @@ const { VaultStore, cleanName, nameForType, extensionOf } = require('../server/v
 const { checkPassword } = require('../server/auth.js');
 const types = require('../server/vault-types.js');
 const { pdfScan, pdfScanFile, ACTIVE_NAMES, LIMITS: PDF_LIMITS, WINDOW: PDF_WINDOW } = require('../server/pdf-scan.js');
-const { createScanner } = require('../server/vault-scan.js');
+const { createScanner, clockFor } = require('../server/vault-scan.js');
 const { watchArrival, slowSenders } = require('../server/arrival.js');
 
 let n = 0;
@@ -633,10 +633,12 @@ const memoryLines = [];
     same(await answered(scanner, { file: path.join(dir, 'not-there'), type: 'application/pdf' }), ['unsafe', 'stopped'], 'a check that fails: stopped');
   }
   // Locked PDFs that open without a password (plan-vault-large-pdf.md, decision 1 and The contract, 5): the lock is opened,
-  // the file judged as any other, and any doubt about the lock leaves it download only, as 'password'.
+  // the file judged as any other, and any doubt about the lock leaves it download only: as 'password' when the lock asks for one
+  // or could not be read, else as 'part'.
   {
     const both = (bytes) => { const a = pdfScan(bytes); same(pdfScanFile(file(bytes)), a, 'the same from a file'); return a && (a.holdsFiles ? 'holds' : a.name || `${a.refuse}:${a.why}`); };
     const PASSWORD = 'unchecked:password';
+    const DOUBT = 'unchecked:part'; // the empty password opens the lock, so nobody is asked for one: never "locked with a password"
     const plainLink = (address) => [4, (e) => LINK(e.str(address))];
     const inStream = (text, dict = '/Type /ObjStm /N 1 /First 4 /Filter /FlateDecode') => [5, (e) => e.stream(dict, `6 0 ${text}`)];
     const good = [plainLink('https://example.com/'), inStream(LINK('(https://example.com/a)'))];
@@ -667,33 +669,33 @@ const memoryLines = [];
     // reader taking the other way would see it, in an object stream not locked, or locked otherwise.
     const RAW = [5, `<< /Type /ObjStm /N 1 /First 4 /Length 32 >> stream\n6 0 << /S /Java#53cript /JS (x)>>\nendstream`];
     const inUpdate = (keys) => ({ offsets, at }) => `10 0 obj << /Filter /Standard /V 1 /R 2 /P -4 /O <${'4f'.repeat(32)}> /U <${'00'.repeat(32)}> >> endobj\ntrailer << /Size 21 ${keys} >>\n${offsets && at ? '' : ''}`;
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 10 0 R /ID [<00112233445566778899aabbccddeeff> <00>]') })), PASSWORD, 'two different lock entries');
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Encrypt 10 0 R') })), PASSWORD, 'also where the other one stands in a dictionary that is no trailer');
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Encry#70t 10 0 R') })), PASSWORD, 'or is written with escapes');
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R') })), PASSWORD, 'a trailer that names no lock');
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /X /Encrypt 9 0 R') })), PASSWORD, 'or only seems to: /Encrypt there is another key\'s value');
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /X << ] /Encrypt 9 0 R >>') })), PASSWORD, 'or has it in a dictionary inside');
-    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R /Encrypt null') })), PASSWORD, 'or takes it back');
-    same(both(lockedPdf({ kind: 'aes-128', objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R /ID [<ff> <00>]') })), PASSWORD, 'or has another /ID, which the key is made from');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 10 0 R /ID [<00112233445566778899aabbccddeeff> <00>]') })), DOUBT, 'two different lock entries');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Encrypt 10 0 R') })), DOUBT, 'also where the other one stands in a dictionary that is no trailer');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Encry#70t 10 0 R') })), DOUBT, 'or is written with escapes');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R') })), DOUBT, 'a trailer that names no lock');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /X /Encrypt 9 0 R') })), DOUBT, 'or only seems to: /Encrypt there is another key\'s value');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /X << ] /Encrypt 9 0 R >>') })), DOUBT, 'or has it in a dictionary inside');
+    same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R /Encrypt null') })), DOUBT, 'or takes it back');
+    same(both(lockedPdf({ kind: 'aes-128', objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R /ID [<ff> <00>]') })), DOUBT, 'or has another /ID, which the key is made from');
     same(both(lockedPdf({ objects: good, extra: inUpdate('/Root 1 0 R /Encrypt 9 0 R') })), null, 'an older trailer that names the same lock is no doubt');
     same(both(lockedPdf({ objects: good, extra: ({ dict }) => `9 0 obj\n${dict}\nendobj\n` })), null, 'nor is the lock\'s object given twice the same');
     same(both(lockedPdf({ objects: good, extra: ({ dict }) => `9 0 obj\n${dict.replace('/P -1052', '/P -1053')}\nendobj\n` })), PASSWORD, 'but given twice with a difference it is');
     same(both(lockedPdf({ objects: [...good, [7, '(9 0 obj << /Filter /Standard >> endobj)']] })), PASSWORD, 'also hidden in a string');
     for (const xref of ['table', 'stream']) {
       const row = (change) => (r) => r.map((x) => (x[0] === 9 ? change(x) : x));
-      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1], 0, 'f']) })), PASSWORD, `${xref}: the lock's object marked as not there: a reader finds no lock`);
-      same(both(lockedPdf({ xref, objects: good, rows: (r) => r.filter((x) => x[0] !== 9) })), PASSWORD, `${xref}: or left out`);
-      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1] + 40, 0, 'n']) })), PASSWORD, `${xref}: or said to be elsewhere`);
-      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1], 1, 'n']) })), PASSWORD, `${xref}: or of another generation`);
-      same(both(lockedPdf({ xref, objects: good, rows: (r) => r.map((x) => (x[0] === 0 ? [0, 12, 0, 'n'] : x)) })), PASSWORD, `${xref}: object 0 in use, where a reader gives the section up`);
+      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1], 0, 'f']) })), DOUBT, `${xref}: the lock's object marked as not there: a reader finds no lock`);
+      same(both(lockedPdf({ xref, objects: good, rows: (r) => r.filter((x) => x[0] !== 9) })), DOUBT, `${xref}: or left out`);
+      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1] + 40, 0, 'n']) })), DOUBT, `${xref}: or said to be elsewhere`);
+      same(both(lockedPdf({ xref, objects: good, rows: row((x) => [9, x[1], 1, 'n']) })), DOUBT, `${xref}: or of another generation`);
+      same(both(lockedPdf({ xref, objects: good, rows: (r) => r.map((x) => (x[0] === 0 ? [0, 12, 0, 'n'] : x)) })), DOUBT, `${xref}: object 0 in use, where a reader gives the section up`);
     }
-    same(both(lockedPdf({ xref: 'stream', objects: [...good, RAW], rows: (r) => r.map((x) => (x[0] === 9 ? [9, 5, 0, 'c'] : x)) })), PASSWORD, 'or packed in an object stream');
+    same(both(lockedPdf({ xref: 'stream', objects: [...good, RAW], rows: (r) => r.map((x) => (x[0] === 9 ? [9, 5, 0, 'c'] : x)) })), DOUBT, 'or packed in an object stream');
     for (const [label, end] of [['no startxref a reader can follow', () => 'startxref\n1\n%%EOF\n'], ['a comment before its number', (at) => `startxref\n%\n${at}\n%%EOF\n`], ['an older section that does not read', (at) => `startxref\n${at + 1}\n%%EOF\n`]]) {
-      same(both(lockedPdf({ objects: good, end })), PASSWORD, `${label}: password`);
+      same(both(lockedPdf({ objects: good, end })), DOUBT, `${label}: part`);
     }
-    same(both(lockedPdf({ objects: good, trailer: (t) => `${t} /Prev 12` })), PASSWORD, 'a /Prev that leads nowhere');
+    same(both(lockedPdf({ objects: good, trailer: (t) => `${t} /Prev 12` })), DOUBT, 'a /Prev that leads nowhere');
     const FIRST = '19 0 obj << /Linearized 1 /L 1 >> endobj\n';
-    same(both(lockedPdf({ objects: good, first: FIRST })), PASSWORD, 'a file laid out to open page by page, whose first cross-reference is not there');
+    same(both(lockedPdf({ objects: good, first: FIRST })), DOUBT, 'a file laid out to open page by page, whose first cross-reference is not there');
 
     // A lock of a kind not known, or whose parts say different things. Nothing else is in these files, so only the lock
     // itself can stop them.
@@ -708,14 +710,14 @@ const memoryLines = [];
       same(both(lockedPdf({ kind, lock: (d) => { ok(d.includes(from), `${label}: the lock has ${from}`); return d.replace(from, to); } })), PASSWORD, `${label}: password`);
     }
     // A part with a lock of its own, or that a reader could leave locked or read with another object's key.
-    same(both(lockedPdf({ objects: [...good, [7, (e) => e.stream('/Type /Metadata /Filter [/Crypt] /DecodeParms << /Name /Identity >>', 'x')]] })), PASSWORD, 'a stream with a lock of its own (/Crypt)');
-    same(both(lockedPdf({ objects: [plainLink('https://example.com/'), inStream('<< >>', '/Type /ObjStm /N 1 /First 4 /Filter [/Crypt /FlateDecode]')] })), PASSWORD, 'also an object stream');
-    for (const type of ['/XRef', '/EmbeddedFile', '/Metadata']) same(both(lockedPdf({ objects: [inStream('<< >>', `/Type ${type} /N 1 /First 4 /Filter /FlateDecode`)] })), PASSWORD, `an object stream that says it is ${type}`);
-    same(both(lockedPdf({ objects: [[4, (e) => `<< /X 8 0 obj << /A ${LINK(e.str('https://example.com/'))} >> >>`]] })), PASSWORD, 'an address in an object that starts inside another');
-    same(both(lockedPdf({ objects: [[4, (e) => `<< /X (7 0 obj x) /A ${LINK(e.str('https://example.com/'))} >>`]] })), PASSWORD, 'or after a string that holds the start of one');
-    same(both(lockedPdf({ objects: [[4, (e) => `<< /X 1 >> endobj << /A ${LINK(e.str('https://example.com/'))} >>`]] })), PASSWORD, 'or after its end');
-    same(both(lockedPdf({ objects: [[4, LINK('(https://example.com/not-locked-at-all)')]] })), PASSWORD, 'an address that was never locked, which a reader would unlock into something else');
-    same(both(lockedPdf({ kind: 'rc4-128', objects: [[4, LINK(`<${'9f3a01c7e2'.repeat(3)}>`)]] })), PASSWORD, 'or that unlocks into no text');
+    same(both(lockedPdf({ objects: [...good, [7, (e) => e.stream('/Type /Metadata /Filter [/Crypt] /DecodeParms << /Name /Identity >>', 'x')]] })), DOUBT, 'a stream with a lock of its own (/Crypt)');
+    same(both(lockedPdf({ objects: [plainLink('https://example.com/'), inStream('<< >>', '/Type /ObjStm /N 1 /First 4 /Filter [/Crypt /FlateDecode]')] })), DOUBT, 'also an object stream');
+    for (const type of ['/XRef', '/EmbeddedFile', '/Metadata']) same(both(lockedPdf({ objects: [inStream('<< >>', `/Type ${type} /N 1 /First 4 /Filter /FlateDecode`)] })), DOUBT, `an object stream that says it is ${type}`);
+    same(both(lockedPdf({ objects: [[4, (e) => `<< /X 8 0 obj << /A ${LINK(e.str('https://example.com/'))} >> >>`]] })), DOUBT, 'an address in an object that starts inside another');
+    same(both(lockedPdf({ objects: [[4, (e) => `<< /X (7 0 obj x) /A ${LINK(e.str('https://example.com/'))} >>`]] })), DOUBT, 'or after a string that holds the start of one');
+    same(both(lockedPdf({ objects: [[4, (e) => `<< /X 1 >> endobj << /A ${LINK(e.str('https://example.com/'))} >>`]] })), DOUBT, 'or after its end');
+    same(both(lockedPdf({ objects: [[4, LINK('(https://example.com/not-locked-at-all)')]] })), DOUBT, 'an address that was never locked, which a reader would unlock into something else');
+    same(both(lockedPdf({ kind: 'rc4-128', objects: [[4, LINK(`<${'9f3a01c7e2'.repeat(3)}>`)]] })), DOUBT, 'or that unlocks into no text');
     same(pdfScan(lockedPdf({ objects: good }).subarray(0, -7)), { refuse: 'damaged' }, 'a locked one cut short is damaged');
     same(both(pdfOf(`/Title (/Encrypt 9 0 R) /X ${LINK('(https://example.com/)')}`)), null, 'a PDF that only speaks of a lock, in a string, is not locked');
 
@@ -733,11 +735,11 @@ const memoryLines = [];
       const slow = {
         '4,990 locked object streams, AES-256': [lockedPdf({ objects: many }), 'ok'],
         'the same, RC4': [lockedPdf({ kind: 'rc4-128', objects: many }), 'ok'],
-        'a megabyte of lock entries': [lockedPdf({ objects: good, extra: `<< ${'/Encrypt 9 0 R '.repeat(70000)} >>` }), 'password'],
-        'a megabyte of trailers': [lockedPdf({ objects: good, extra: 'trailer << /Root 1 0 R /Encrypt 9 0 R >>\n'.repeat(25000) }), 'password'],
+        'a megabyte of lock entries': [lockedPdf({ objects: good, extra: `<< ${'/Encrypt 9 0 R '.repeat(70000)} >>` }), 'part'],
+        'a megabyte of trailers': [lockedPdf({ objects: good, extra: 'trailer << /Root 1 0 R /Encrypt 9 0 R >>\n'.repeat(25000) }), 'part'],
         'a megabyte of the lock\'s object': [lockedPdf({ objects: good, extra: '9 0 obj << >> endobj\n'.repeat(50000) }), 'password'],
         'the lock\'s object again, a megabyte of zeros before its number': [lockedPdf({ objects: good, extra: `${'0'.repeat(1000000)}9 0 obj << >> endobj\n` }), 'password'],
-        'a trailer of dictionaries in dictionaries': [lockedPdf({ objects: good, extra: `trailer ${'<< /Root '.repeat(100000)}` }), 'password'],
+        'a trailer of dictionaries in dictionaries': [lockedPdf({ objects: good, extra: `trailer ${'<< /Root '.repeat(100000)}` }), 'part'],
         '300,000 rows of cross-reference': [lockedPdf({ objects: good, rows: (r) => [...r, ...Array.from({ length: 300000 }, (_, k) => [k + 100, 0, 65535, 'f'])] }), 'ok'],
       };
       for (const [label, [bytes, want]] of Object.entries(slow)) {
@@ -748,6 +750,19 @@ const memoryLines = [];
         memoryLines.push(`${label}: ${Date.now() - t} ms`);
       }
     }
+  }
+  // The clock that scales (plan-vault-large-pdf.md, decision 4): a quarter of a second for each MB, never over the ceiling.
+  {
+    const MB = 1024 * 1024;
+    same([[0, 5, 30], [10 * MB, 5, 30], [100 * MB, 5, 30], [2000 * MB, 5, 30], [100 * MB, 45, 30], [0, 45, 30], [100 * MB, 5, 5]].map((a) => clockFor(...a)), [5, 7.5, 30, 30, 45, 45, 5], 'the clock: 5 s, 7.5 s for 10 MB, 30 s at most; a ceiling below the clock counts as the clock');
+    const f = file(Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj << >> endobj\n5 0 obj << /Length 2097152 >> stream\n'), Buffer.alloc(2 * MB, 0x41), Buffer.from('\nendstream endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n')]));
+    const job = { file: f, type: 'application/pdf' };
+    const flat = await createScanner({ seconds: 0.001 }).scan(job);
+    same([flat.refuse?.why, flat.refuse?.reason], ['time', 'it took more than 0.001 seconds'], 'without a ceiling the clock is the same for every size');
+    const low = await createScanner({ seconds: 0.001, maxSeconds: 0.002 }).scan(job);
+    same([low.refuse?.why, low.refuse?.reason], ['time', 'it took more than 0.002 seconds'], 'a file over its ceiling is stopped there');
+    same(await createScanner({ seconds: 0.001, maxSeconds: 30 }).scan(job), { ok: true }, 'and the same file has time when its size counts');
+    ok(/createScanner\(\{ seconds: positive\(VAULT_SCAN_SECONDS, 5\), maxSeconds: positive\(VAULT_SCAN_MAX_SECONDS, 30\) \}\)/.test(fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8')), 'the server reads VAULT_SCAN_SECONDS (5) and VAULT_SCAN_MAX_SECONDS (30)');
   }
   // Holes a reader and the scan would have read differently in any PDF, locked or not, closed with the lock's work.
   {
@@ -1285,6 +1300,91 @@ try {
     await quiet(50);
     ok(!/passwd|example\.com|6b6b6b/.test(A.out().slice(logged)), 'the log holds nothing of what was unlocked');
     for (const f of [holding, plain, open, shut]) same((await send(A, 'DELETE', `/api/modules/shelf/library/${f.json.file.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, 'it is removed again');
+  }
+  // Check again (plan-vault-large-pdf.md, The contract, 4). The bytes on disk are changed here to stand in for a scan that got
+  // better: the route reads what is stored, whatever the page says.
+  {
+    const recFile = path.join(A.dataDir, 'modules', 'shelf', 'library', `space-${trip.id}.json`);
+    const recordOf = (f) => JSON.parse(fs.readFileSync(recFile, 'utf8'))[f.id];
+    const check = (f, cookie, o = {}) => send(A, 'POST', `/api/modules/shelf/library/${f.id || f}/check?space=${o.space || trip.id}`, { cookie, ...o });
+    const swap = (f, bytes) => fs.writeFileSync(path.join(spaceDir, `${f.id}.bin`), bytes);
+    const inline = async (f) => (await send(A, 'GET', `/api/modules/shelf/library/${f.id}/content?space=${trip.id}`, { cookie: people.sam.token })).status;
+    const oli = await json('POST', '/api/users', admin, { login: 'oli', displayName: 'oli', role: 'owner', password: 'memberpass1234' });
+    same(oli.status, 201, `an owner: ${oli.text}`);
+    const owner = await login('oli', 'memberpass1234');
+    const odd = () => objStm('', { data: Buffer.from('not compressed at all') });
+    const f = (await add('kit', 'again.pdf', odd(), { type: 'application/pdf' })).json.file;
+    const opens = (await add('kit', 'opens.pdf', pdfOf('/X 1'), { type: 'application/pdf' })).json.file;
+    const kept = recordOf(f);
+
+    // Who may: an owner and the admin. The bytes would pass, so only the refusal keeps the file shut.
+    swap(f, pdfOf('/X 1'));
+    const only = 'Only an owner or the admin can check a file again.';
+    for (const who of ['kit', 'sam', 'mo']) { const r = await check(f, people[who].token); same([r.status, r.json?.error], [403, only], `${who} may not check a file again, also when they added it or moderate`); }
+    same([(await check(f)).status, (await check(f, people.lou.token)).status, (await check(f, people.lou.token)).json?.error], [401, 404, 'There is no such file.'], 'signed out: 401; someone outside the space: 404');
+    ok([401, 403, 404].includes((await send(A, 'POST', `/api/modules/shelf/library/${f.id}/check?space=${trip.id}&guest=${guestToken}`)).status) && [401, 403, 404].includes((await send(A, 'POST', `/api/modules/shelf/library/${f.id}/check?space=${trip.id}&key=${streamKey}`)).status), 'nor a guest pass or the access key');
+    same([recordOf(f), await inline(f)], [kept, 404], 'and none of them changed anything');
+    same([(await check('0'.repeat(24), owner)).status, (await check('..%2Fx', owner)).status, (await check(f, owner, { space: other.id })).status], [404, 404, 404], 'no such file, a name that is no id, and another space: 404');
+    const no = await check(opens, owner);
+    same([no.status, no.json?.error], [409, 'This file already opens here, so there is nothing to check again.'], 'a file that opens: 409');
+
+    // What it can find. Never a yes unless the whole scan passed.
+    for (const [label, bytes, why] of [
+      ['still a part it can\'t read', odd(), 'part'], ['a password', lockedPdf({ password: 'secret' }), 'password'], ['too much in it', objStm('', { data: zlib.deflateSync(Buffer.alloc(17 * 1024 * 1024, 0x20)) }), 'big'],
+      ['a script', pdfOf('/OpenAction << /S /JavaScript /JS (x) >>'), 'holds'], ['a script behind a lock that opens', lockedPdf({ objects: [[4, '<< /S /JavaScript >>']] }), 'holds'], ['damaged', pdfOf().subarray(0, -7), 'part'], ['no PDF at all', Buffer.from('nothing'), 'part'],
+    ]) {
+      swap(f, bytes);
+      const logged = A.out().length;
+      const r = await check(f, owner, { headers: { 'content-type': 'application/json' }, body: Buffer.from('{"viewable":true,"ok":true}') });
+      same([r.status, r.json?.file?.viewable, r.json?.file?.uncheckedWhy], [200, false, why], `${label}: stays download only, as ${why}: ${r.text}`);
+      same([recordOf(f), await inline(f)], [{ ...kept, uncheckedWhy: why }, 404], `${label}: its record says so, and it is not sent inline`);
+      same(fs.readFileSync(path.join(spaceDir, `${f.id}.bin`)), bytes, `${label}: the file is still there, as it was`);
+      await quiet(50);
+      ok(new RegExp(`^A library PDF was checked again and is still kept for download only: ${why}, \\d+(\\.\\d+)? [KM]?B, \\d+ ms$`, 'm').test(A.out().slice(logged)) && !A.out().slice(logged).includes('again.pdf'), `${label}: one line in the log, without its name: ${A.out().slice(logged)}`);
+    }
+    swap(f, pdfOf('/AF [4 0 R]'));
+    const good = await check(f, admin);
+    same([good.status, 'viewable' in good.json.file, 'uncheckedWhy' in good.json.file, good.json.file.holdsFiles], [200, false, false, true], `one that passes opens: ${good.text}`);
+    const { viewable, uncheckedWhy, ...open } = kept;
+    same([viewable, uncheckedWhy, recordOf(f), await inline(f)], [false, 'part', { ...open, holdsFiles: true }, 200], 'its record lost viewable and uncheckedWhy and nothing else, and its bytes are sent to the viewer');
+    same((await check(f, owner)).status, 409, 'and it is not checked again');
+
+    // One at a time, and what happens to the file meanwhile. A slow one: many small objects.
+    const slow = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.from(Array.from({ length: 3000000 }, (_, k) => `${k} 0 obj<<>>endobj\n`).join('')), Buffer.from('trailer << /Root 1 0 R >>\n%%EOF\n')]);
+    const a = (await add('kit', 'slow.pdf', odd(), { type: 'application/pdf' })).json.file;
+    const b = (await add('kit', 'second.pdf', odd(), { type: 'application/pdf' })).json.file;
+    swap(a, slow);
+    let running = check(a, owner);
+    await quiet(150);
+    const twice = await check(a, admin);
+    const beside = await check(b, admin);
+    same([twice.status, twice.json?.error], [409, 'This file is being checked already.'], 'the same file twice at once: 409');
+    same([beside.status, beside.json?.error, beside.headers['retry-after']], [429, 'Another file is being checked again. Try again in a moment.', '5'], 'another one meanwhile: 429 with Retry-After');
+    same([(await running).status, (await check(b, admin)).status], [200, 200], 'and once it is done the next may go');
+    const gone = (await add('kit', 'gone.pdf', odd(), { type: 'application/pdf' })).json.file;
+    swap(gone, slow);
+    running = check(gone, owner);
+    await quiet(150);
+    same((await send(A, 'DELETE', `/api/modules/shelf/library/${gone.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, 'a file removed while it is checked');
+    const late = await running;
+    same([late.status, late.json?.error, recordOf(gone)], [404, 'There is no such file.', undefined], 'answers 404 and does not come back');
+    swap(b, Buffer.concat([slow.subarray(0, slow.lastIndexOf('trailer')), pdfOf('/X 1').subarray(9)])); // it would pass
+    const bWas = recordOf(b);
+    await json('PATCH', `/api/spaces/${trip.id}`, admin, { members: [...members, oli.json.user.key] });
+    running = check(b, owner);
+    await quiet(150);
+    same((await json('PATCH', `/api/users/${oli.json.user.key}`, admin, { role: 'member' })).status, 200, 'an owner made a member while the check they asked for runs');
+    const demoted = await running;
+    same([demoted.status, demoted.json?.error], [403, only], 'is refused at the end');
+    same(recordOf(b), bWas, 'and the file stays as it was');
+    same((await json('PATCH', `/api/users/${oli.json.user.key}`, admin, { role: 'owner' })).status, 200, 'an owner again');
+    await json('PATCH', `/api/spaces/${trip.id}`, admin, { members });
+    fs.rmSync(path.join(spaceDir, `${b.id}.bin`));
+    const lost = await check(b, admin);
+    same([lost.status, lost.json?.missing, recordOf(b).viewable], [404, true, false], 'a file whose bytes are gone: 404, and it stays shut');
+    const route = /app\.post\('\/api\/modules\/:id\/library\/:fid\/check'[\s\S]*?\n\}\);/.exec(fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8'))?.[0] || '';
+    ok(/const limited = overLibraryLimit\(ctx, 'library'\);\n  if \(limited\) return res\.status\(429\)[\s\S]*vaultScanner\.scan\(/.test(route), 'a check counts in the files-a-minute budget, before the scan');
+    for (const x of [f, opens, a, b]) same((await send(A, 'DELETE', `/api/modules/shelf/library/${x.id}?space=${trip.id}`, { cookie: people.kit.token })).status, 200, 'it is removed again');
   }
   same((await add('rae', '', pdfOf())).json?.error, 'Name the file in ?name=.', 'no name: 400');
   same((await add('rae', 'empty.pdf', Buffer.alloc(0))).status, 400, 'an empty body: 400');

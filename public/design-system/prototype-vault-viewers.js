@@ -247,6 +247,7 @@ export function infoView(f, api) {
   if (f.pages) row('Pages', String(f.pages));
   row('Shared', f.shared ? 'In a share link' : 'Not shared');
   box.append(head, dl);
+  if (f.holdsFiles) box.append(h('p', 'vt-info-none', `This PDF has files inside it. ${api.module || 'Vault'} doesn't open them.`));
   const uses = USES[f.id];
   const u = h('div', 'vt-info-uses');
   u.append(h('h4', 'vt-info-sub', 'Used in'));

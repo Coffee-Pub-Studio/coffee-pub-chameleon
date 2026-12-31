@@ -236,8 +236,10 @@ const {
   // minute, one that sends less than that in any minute is cut off, and what it reserved is free again.
   // VAULT_SCAN_SECONDS is how long the check of one file that is in may take (5): a picture cleaned, a PDF scanned, a
   // recording's structure read, each in a worker thread with a memory limit; one that takes longer is stopped and the
-  // file refused as one that could not be checked safely.
+  // file refused as one that could not be checked safely. A bigger file gets a quarter of a second more for each MB, never
+  // over VAULT_SCAN_MAX_SECONDS (30); a ceiling below VAULT_SCAN_SECONDS counts as VAULT_SCAN_SECONDS.
   VAULT_SCAN_SECONDS = '',
+  VAULT_SCAN_MAX_SECONDS = '',
   // The check on start that tidies the library (bytes with no record, records with no bytes, leftovers of deleted spaces)
   // stops after VAULT_SWEEP_SECONDS (10) and finishes on the next start.
   VAULT_SWEEP_SECONDS = '',
@@ -15221,6 +15223,8 @@ const LIBRARY_HOLD_SHARE = 0.5;
 // total). Uploads still arriving in another environment are not counted against this one's room.
 const LIBRARY_RESERVE = { person: vaultTypes.MAX_BYTES, environment: Math.min(vaultLimits.total, Math.max(Math.floor(vaultLimits.total / 4), vaultTypes.MAX_BYTES)) };
 const OTHERS_ARRIVING = 'Other files are still arriving; try again in a minute.';
+// Checking a kept PDF again: one at a time in an environment (plan-vault-large-pdf.md, The contract, 4).
+const libraryChecking = new Map(); // "<slug>" -> "<module>|<space>|<file id>" being checked
 const LIBRARY_THUMB_BYTES = 300 * 1024;
 // A small picture is sent at most two at a time by one person and eight in one environment, and must arrive whole within
 // ten seconds and the time the floor (VAULT_MIN_KB_PER_SECOND) gives its size, or it is cut off.
@@ -15235,7 +15239,7 @@ const pdfSentence = (r) => {
   return `That PDF holds ${PDF_HOLDS[r.what] || 'active content'}, so it can't be added.`;
 };
 // The check of a file that is in (vault-scan-worker.js), its refusal in one sentence.
-const vaultScanner = createScanner({ seconds: (() => { const v = Number(VAULT_SCAN_SECONDS); return Number.isFinite(v) && v > 0 ? v : 5; })() });
+const vaultScanner = createScanner({ seconds: positive(VAULT_SCAN_SECONDS, 5), maxSeconds: positive(VAULT_SCAN_MAX_SECONDS, 30) });
 const scanSentence = (r, type) => {
   if (r.code === 'unsafe') return 'We could not check that file safely. Try saving it again from the program that made it.'; // a PDF is kept as download only instead
   if (r.code === 'picture-damaged') return 'That picture is damaged or cut short.';
@@ -15708,6 +15712,53 @@ app.post('/api/modules/:id/library', async (req, res) => {
     flight.done();
     release();
     slot();
+  }
+});
+
+// POST /api/modules/:id/library/:fid/check?space= -- check a PDF kept as download only once more (plan-vault-large-pdf.md,
+// The contract, 4): the same scan, clock and line as an upload, on the stored bytes, for an owner or the admin. Nothing in
+// the request says what the answer is. Only a check that ran to its end and found nothing opens the file; anything else
+// leaves it download only, with the reason. The file is never removed here, also when it holds something refused.
+app.post('/api/modules/:id/library/:fid/check', async (req, res) => {
+  dropUploadBody(req); // it takes no body
+  const found = libraryFile(req, res);
+  if (!found) return;
+  const { ctx, r } = found;
+  const onlyOwners = `Only ${word('owner', { a: true })} or the admin can check a file again.`;
+  if (!ctx.owner) return res.status(403).json({ error: onlyOwners });
+  if (r.viewable !== false || r.type !== 'application/pdf') return res.status(409).json({ error: 'This file already opens here, so there is nothing to check again.' });
+  if (vault.isMissing(ctx.spaceId, r.id)) return res.status(404).json({ error: FILE_MISSING, missing: true });
+  const slug = currentEnvironment().slug || '';
+  const mine = `${ctx.manifest.id}|${ctx.spaceId}|${r.id}`;
+  const busy = libraryChecking.get(slug);
+  if (busy === mine) return res.status(409).json({ error: 'This file is being checked already.' });
+  if (busy) return res.status(429).set('Retry-After', '5').json({ error: 'Another file is being checked again. Try again in a moment.' });
+  const limited = overLibraryLimit(ctx, 'library');
+  if (limited) return res.status(429).set('Retry-After', String(limited.retrySeconds)).json({ error: limitMessage() });
+  libraryChecking.set(slug, mine);
+  const flight = trackLibraryUpload(ctx.manifest.id); // the module uninstalled meanwhile: nothing is written
+  try {
+    const checked = await vaultScanner.scan({ file: vault.filePath(ctx.spaceId, r.id), type: 'application/pdf' });
+    // Through the same door again: the file may have been removed, or the person's rights changed, while it was checked.
+    if (flight.stopped) return res.status(404).json({ error: NO_SUCH_FILE });
+    const again = libraryFile(req, res);
+    if (!again) return;
+    if (!again.ctx.owner) return res.status(403).json({ error: onlyOwners });
+    const now = again.r;
+    if (vault.isMissing(ctx.spaceId, r.id)) return res.status(404).json({ error: FILE_MISSING, missing: true });
+    const passed = checked.ok === true && !checked.refuse;
+    const no = checked.refuse || {};
+    const why = passed ? null : no.code === 'pdf-active' ? 'holds' : no.code === 'pdf-damaged' ? 'part' : no.why || 'stopped';
+    try {
+      vault.setChecked(ctx.manifest.id, ctx.spaceId, r.id, { why, holdsFiles: passed && checked.holdsFiles === true });
+    } catch (err) {
+      return faultAnswer(req, res, 500, 'What the check found could not be saved. Try again, or ask the admin if it keeps happening.', SERVER_SAY.fileSave, err);
+    }
+    if (!passed) console.error(`A library PDF was checked again and is still kept for download only: ${why}, ${sizeText(now.size)}, ${no.ms} ms${no.reason ? ` (${no.reason})` : ''}`);
+    res.json({ file: fileView(ctx, now) });
+  } finally {
+    flight.done();
+    libraryChecking.delete(slug);
   }
 });
 
