@@ -142,13 +142,17 @@ const endsWithGuestMark = (name, word) => markPattern(word).test(seen(name).trim
 const agentMarkIn = /\(\s*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+)?agent[^\p{L}\p{N}]*(?:\)|$)/u;
 const setupMarkIn = /\(\s*set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+agent[^\p{L}\p{N}]*(?:\)|$)/u;
 // A person's agent mark is the possessive before "agent", with or without brackets, anywhere in the name: "Bob's agent",
-// "James' agent", "Bob's set-up agent"; a double quote in its place too (a curly one is a bracket by then).
-const personsAgentIn = /(?:'[^\p{L}\p{N}]*s|\p{L}["()]+s|s')[^\p{L}\p{N}]*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]*)?agent(?!\p{L})/u;
+// "James' agent", "Bob's set-up agent"; a double quote in its place too (a curly one is a bracket by then). "It's Agent Ana" and
+// the like are not one: there the "'s" is "is".
+const personsAgentIn = /(?:(?<!(?<![\p{L}\p{N}])(?:it|he|she|that|there|here|what|who|where|how|let))'[^\p{L}\p{N}]*s|\p{L}["()]+s|s')[^\p{L}\p{N}]*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]*)?agent(?!\p{L})/u;
 const carriedWords = /carried\s+out\s+by/u;
 // Every mark that reads as an apostrophe, as a plain one: before NFKC, which would take some of them apart.
 const APOSTROPHES = /[\u0060\u00B4\u02B9\u02BB-\u02BF\u02C8\u02CA-\u02CC\u02EE\u0384\u055A\u05F3\u07F4\u07F5\u1FBD\u1FBF\u1FEF\u1FFD\u1FFE\u2018-\u201B\u2032\u2035\u275B\u275C\uA78B\uA78C\uFF07\uFF40]/gu;
 const plainMarks = (text) => text.normalize('NFD').replace(/\p{M}+/gu, '').replace(/[<\p{Ps}\p{Pi}]/gu, '(').replace(/[>\p{Pe}\p{Pf}]/gu, ')');
-const sees = (name) => nameSkeleton(plainMarks(seen(stripHidden(name || '').replace(APOSTROPHES, "'"))).replace(/\s+/gu, ' '));
+// An accent left on its own where the apostrophe of "s agent" would be, and dashes inside the word "agent".
+const ACCENT_APOSTROPHE = /[\u0300\u0301\u0313\u0315\u0341](?=s[^\p{L}\p{N}]*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]*)?agent)/giu;
+const sees = (name) => nameSkeleton(plainMarks(seen(stripHidden(name || '').replace(APOSTROPHES, "'")).replace(ACCENT_APOSTROPHE, "'")).replace(/\s+/gu, ' '))
+  .replace(/a\p{Pd}?g\p{Pd}?e\p{Pd}?n\p{Pd}?t/gu, 'agent');
 // Written without its apostrophe, in brackets, it is one only when the words before "agent" are the name of someone here with an s
 // ("(Bobs agent)" where there is a Bob, "(James agent)" where there is a James), so "(sales agent)" and "(press agent)" are names.
 // `people()`: the names of the people here, asked for only then.
