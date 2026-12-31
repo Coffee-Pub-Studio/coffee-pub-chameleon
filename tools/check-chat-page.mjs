@@ -1309,7 +1309,8 @@ test('reactions on a message (plan-chat-reactions.md, step 3): the rules the pag
   assert.match(paint, /aria-pressed/, 'a pressed chip is yours');
   assert.match(paint, /\$\{r\.label\}, \$\{count\}/, 'named "Thumbs up, 3"');
   assert.match(paint, /performance\.now\(\) - down > 450/, 'a hold shows who and does not press');
-  assert.match(paint, /createElement\(may \|\| mine \? 'button' : 'span'\)/, 'where reacting is not allowed the chip is a plain tag');
+  assert.match(paint, /createElement\(may \? 'button' : 'span'\)/, 'where reacting is not allowed the chip is a plain tag, even one you gave (the server refuses taking off too)');
+  assert.doesNotMatch(paint, /may \|\| mine/, 'a chip you gave is not pressable when reactions are off');
   assert.match(fnBody(space, 'function mergeChatHistory(history) {'), /setEntryReactions\(shown, entry\.reactions \|\| \[\]\)/, 'a page that was away catches up');
   assert.match(fnBody(space, 'function applyVisibilityNotice(data) {'), /have\.reactions = cleanReactions\(data\.message\.reactions\)/, 'made public: its reactions come with it');
   assert.match(fnBody(space, 'function storedEntry(m, { local = false } = {}) {'), /entry\.visibility === 'public'[\s\S]*cleanReactions\(m\.reactions\)/, 'only a public message keeps them');
