@@ -4033,22 +4033,39 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   position: relative;
 }
 
-/* The box's row: the + (commands, Add picture) at the left, the text box after it. */
+/* The box's row: the text box, with the + (commands, Add picture) inside its left edge. */
 .chat-bar > form {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 8px 10px 8px 8px; /* as the module bars beside it */
 }
 
 .chat-bar > form[hidden] {
   display: none;
 }
 
+/* The + stays at the box's bottom line as the text grows. It lies over the box's edge, so its fill stays inside a clear
+   border: the box's edge and focus ring are never covered. */
+.chat-bar > form > :is(textarea, .chat-plus) {
+  grid-area: 1 / 1;
+}
+
 .chat-plus {
-  flex: none;
+  z-index: 1; /* over the text box, which comes after it */
+  align-self: end;
+  justify-self: start;
   width: var(--field-h);
   height: var(--field-h);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+.chat-bar .chat-plus:focus-visible {
+  outline-offset: -4px;
+}
+
+.chat-bar .chat-plus + textarea {
+  padding-left: var(--field-h);
 }
 
 /* Pictures added and not yet sent: a row of thumbnails above the text box, each with an x at its corner. */
@@ -4575,13 +4592,6 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
 
 .chat-help-popup code {
   font-size: var(--text-11);
-}
-
-.chat form {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  padding: 8px 10px 8px 8px; /* as the module bars beside it */
 }
 
 .popover {
