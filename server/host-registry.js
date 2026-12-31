@@ -240,6 +240,8 @@ class HostRegistry {
         ? raw.hostAdmins.filter((a) => a && typeof a.key === 'string' && typeof a.login === 'string' && typeof a.passwordHash === 'string')
           .map((a) => ({ key: a.key, login: a.login, passwordHash: a.passwordHash, mfa: sanitizeMfa(a.mfa) }))
         : [],
+      // The host admin ADMIN_LOGIN named at the last start (setEnvAdmin), by key.
+      envAdmin: typeof raw.envAdmin === 'string' ? raw.envAdmin : null,
       environments: Array.isArray(raw.environments) ? raw.environments.map(cleanEnvironmentRecord).filter(Boolean) : [],
       ai: cleanHostAi(raw.ai),
       shared: cleanSharedFolders(raw.shared),
@@ -620,6 +622,18 @@ class HostRegistry {
     if (!admin) throw new HostError('no such host admin', 404);
     admin.passwordHash = passwordHash;
     this.save();
+  }
+
+  // Records the host admin ADMIN_LOGIN names. When it named another at the last start, that one is removed: answers it,
+  // or null. Host admins it never named are left as they are.
+  setEnvAdmin(key) {
+    if (!this.findAdminByKey(key)) throw new HostError('no such host admin', 404);
+    if (this.data.envAdmin === key) return null;
+    const old = this.findAdminByKey(this.data.envAdmin);
+    this.data.envAdmin = key;
+    if (old) this.data.hostAdmins = this.data.hostAdmins.filter((a) => a.key !== old.key);
+    this.save();
+    return old;
   }
 
   removeAdmin(key) {

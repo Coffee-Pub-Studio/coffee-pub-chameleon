@@ -107,7 +107,7 @@ const { ModuleHooks, HOST_SOURCE } = require('./module-hooks');
 const moduleNotices = require('./module-notices');
 const themeCssLib = require('./theme-css');
 const { eraseSpace } = require('./space-erase');
-const { tokenView, LIFETIMES, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = require('./tokens');
+const { tokenView, LIFETIMES, MEMBER_LIFETIME, DEFAULT_LIFETIME: DEFAULT_TOKEN_LIFETIME } = require('./tokens');
 const { readAgentLimits, readAgentsPerPerson, readAgentsMadePerHour, agentLimitsOf, changeAgentLimits, routeTrie, refusedRoute, matchRoute, safeModule } = require('./agent-log');
 const serverLogLib = require('./server-log');
 const pageReport = require('./page-report');
@@ -320,6 +320,7 @@ const START_SAY = Object.freeze({
   promptLogIgnored: 'AI_LOG_PROMPTS is ignored when BASE_DOMAIN is set.',
   removedName: (old, now) => `${old} is no longer read: use ${now} instead.`,
   ownerPassword: 'OWNER_PASSWORD is ignored: ADMIN_PASSWORD sets the server\'s admin.',
+  adminMoved: 'ADMIN_LOGIN names another account, so the one it named before is no longer a host admin.',
   badTemplates: 'A bundled template is not valid, so the server did not start.',
   templateIgnoredHosted: 'TEMPLATE is ignored when BASE_DOMAIN is set.',
   templateUnknown: 'TEMPLATE is not a template this server has, so the server did not start.',
@@ -1842,6 +1843,14 @@ if (!BASE_DOMAIN) {
       endHostAdminsAgents(found.login);
       console.log(`Host admin "${adminLogin}" password reset from the environment.`);
     }
+    // ADMIN_LOGIN moved to another account (Thomas, 2026-12-31): the one it named before is no longer a host admin. After
+    // the new one is there, so there is always one. Host admins made on the console stay.
+    const old = hostRegistry.setEnvAdmin(hostRegistry.findAdminByLogin(adminLogin).key);
+    if (old) {
+      endHostAdminsAgents(old.login);
+      console.log(`"${old.login}" is no longer a host admin: ADMIN_LOGIN names "${adminLogin}".`);
+      startLine('info', START_SAY.adminMoved);
+    }
   }
 }
 
@@ -2000,12 +2009,19 @@ function baseUrl(req) {
   return `${auth.isSecure(req) ? 'https' : 'http'}://${req.get('x-forwarded-host') || req.get('host')}`;
 }
 
+// The host admin's stand-in is signed in only while the host still has a host admin with its login: one removed, on the
+// console or because ADMIN_LOGIN moved, is signed out of every environment. The demo's own stand-in is no host admin's,
+// and is signed in while its run is on (withDemoRun).
+function standInGone(user) {
+  if (!user.hostAdmin || !hostRegistry || hostRegistry.findAdminByLogin(user.login)) return false;
+  return !(user.login === DEMO_STANDIN_LOGIN && demoRuns.has(currentEnvironment().slug));
+}
 function currentUser(req) {
   if (req._user !== undefined) return req._user;
   // An agent account is never anyone's session, whatever signs one (plan-agent-access.md): it is the request's user only
   // through its own token, which agentGate reads and sets here before any route asks.
   const user = auth.readSession(store.sessionSecret, auth.sessionToken(req), (key) => store.userByKey(key));
-  req._user = user && !user.agent ? user : null;
+  req._user = user && !user.agent && !standInGone(user) ? user : null;
   return req._user;
 }
 
@@ -7222,12 +7238,9 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const roleBefore = store.userByKey(req.params.key)?.role;
   const managed = hasOwnerRights(store.userByKey(req.params.key));
   let user = store.updateUser(req.params.key, patch);
-  // Someone who stops being an owner keeps their agents, whose tokens and sign-ins then last no longer than a member's may.
+  // Someone who stops being an owner keeps their agents, with a member's reach (endOwnerReach, server/environment.js).
   if (managed && !hasOwnerRights(user)) {
-    for (const a of store.agentsOf(user.key)) currentEnvironment().tokens.capLife(a.key, MEMBER_LIFETIME);
-    // The set-up agents' tokens and connections they made end too (plan-agent-owners.md, decision 23; Thomas, 2026-12-31): the
-    // set-up agent stays, and any owner connects it again. Other makers' credentials go on.
-    currentEnvironment().endSetupWaysIn(user.key, self.key);
+    currentEnvironment().endOwnerReach(user.key, self.key);
     endAgentAsks();
   }
   // A password set here ends the ways in of that person's agents too, as it signs the person out: they connect them again.
@@ -7338,7 +7351,6 @@ function agentNamed(req, res, what) {
 }
 // How long `user` may let a token or a connection last: any of LIFETIMES for an owner or the admin, at most 90 days for anyone
 // else (plan-agent-owners.md, choice 14).
-const MEMBER_LIFETIME = '90d';
 const MEMBER_LIFETIME_DAYS = LIFETIMES[MEMBER_LIFETIME];
 const lifetimesFor = (user) => Object.keys(LIFETIMES).filter((k) => hasOwnerRights(user) || (LIFETIMES[k] !== null && LIFETIMES[k] <= MEMBER_LIFETIME_DAYS));
 // Why `lifetime` is refused to `user`, one sentence, or null.

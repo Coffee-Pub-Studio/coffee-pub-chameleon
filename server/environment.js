@@ -53,7 +53,7 @@ const { migrateEnvironment } = require('./migrate-names');
 const { GuestAgreements } = require('./agreements');
 const accessRequestsLib = require('./access-requests');
 const guestDoorLib = require('./guest-door');
-const { Tokens } = require('./tokens');
+const { Tokens, MEMBER_LIFETIME } = require('./tokens');
 const { AgentLog, readAgentsMadePerHour } = require('./agent-log');
 const { ServerLog } = require('./server-log');
 const { fill: fillWords } = require('./words');
@@ -71,6 +71,7 @@ const START_SAY = Object.freeze({
   noAdmin: 'This install has no server admin: ADMIN_LOGIN and ADMIN_PASSWORD are not set.',
   adminIsAgent: 'ADMIN_LOGIN is an agent\'s login here, so it cannot make the server\'s admin.',
   adminIsHost: 'ADMIN_LOGIN is the host admin\'s login here, so it cannot make the server\'s admin.',
+  adminMoved: 'ADMIN_LOGIN names another account, so the one it named before is no longer the server\'s admin.',
 });
 
 function moduleCan(manifest, perms, need) {
@@ -215,6 +216,13 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   function endSetupWaysIn(person, by = null) {
     for (const agent of tokens.agentsMadeBy(person)) endWayIn(agent, by);
   }
+  // Someone who stops having an owner's rights keeps their agents, whose tokens and sign-ins then last no longer than a
+  // member's may. The set-up agents' tokens and connections they made end (plan-agent-owners.md, decision 23; Thomas,
+  // 2026-12-31): the set-up agent stays, and any owner connects it again. Other makers' credentials go on.
+  function endOwnerReach(person, by = null) {
+    for (const agent of store.agentsOf(person)) tokens.capLife(agent.key, MEMBER_LIFETIME);
+    endSetupWaysIn(person, by);
+  }
   function endWayIn(agent, by) {
     const connection = tokens.of(agent, 'connection');
     tokens.revoke(agent);
@@ -258,6 +266,18 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
       const made = store.addUser({ login, displayName: login, role: 'member', passwordHash: auth.hashPassword(password) });
       store.setServerAdmin(made.key);
       log(`Admin "${login}" created from the environment.`);
+    }
+    // ADMIN_LOGIN moved to another account (Thomas, 2026-12-31): the one it named before is an ordinary member, and its
+    // sessions are a member's from now on. Only once the account it names is the admin, so there is always one; with no
+    // ADMIN_PASSWORD, or a login that cannot be the admin, nothing changes.
+    const named = password ? store.userByLogin(login) : null;
+    if (named && named.role === 'admin' && !named.hostAdmin) {
+      for (const old of store.serverAdmins().filter((u) => u.key !== named.key)) {
+        store.demoteServerAdmin(old.key);
+        endOwnerReach(old.key);
+        log(`"${old.login}" is no longer the server's admin: ADMIN_LOGIN names "${named.login}". It is a member now.`);
+        startLine('info', START_SAY.adminMoved);
+      }
     }
   }
 
@@ -456,7 +476,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
     store, modules, moduleData, moduleHolds, moduleHooks, chatHistory, asideChat, asideLife, attention, facts, visits, tags, comments, moduleLinks, moduleBus, moduleSettings, ai, moduleUploads, vault, pageLinks, bookingPages, bookings,
     geocodeCache, regionCutJobs, moduleLimits, limiter, live, liveEvents, moduleLive, invites, inviteEvents, themeEvents, moduleEvents, chatPictures, chatPosts, chatPreviewsAsked, iconSvgs,
     moduleActivity, noteActivity, saveActivity, externalCalendars, guestAgreements, accessRequests, accessAddresses, guestRegister, guestLimits, newGuestSessions,
-    tokens, agentLog, agentRecords, agentsMade, endAgentsWaysIn, endSetupWaysIn, issuePulls, serverLog,
+    tokens, agentLog, agentRecords, agentsMade, endAgentsWaysIn, endSetupWaysIn, endOwnerReach, issuePulls, serverLog,
   };
 }
 

@@ -32,6 +32,8 @@ const TOKEN_DAYS = 30;
 // How long an owner may let a token last, by the word they choose: days, or null for no end. 30d is the default.
 const LIFETIMES = Object.freeze({ '30d': 30, '60d': 60, '90d': 90, '1y': 365, never: null });
 const DEFAULT_LIFETIME = '30d';
+// The longest anyone without an owner's rights may let a token or a connection last (plan-agent-owners.md, choice 14).
+const MEMBER_LIFETIME = '90d';
 // Each kind's prefix. Anything after it is exactly 43 base64url characters (32 bytes), checked before it is hashed.
 const PREFIXES = Object.freeze({ agent: 'agt_', access: 'oat_', refresh: 'ort_' });
 const SECRET_KINDS = Object.keys(PREFIXES);
@@ -332,4 +334,4 @@ class Tokens {
   }
 }
 
-module.exports = { Tokens, tokenView, TOKEN_DAYS, LIFETIMES, DEFAULT_LIFETIME, PREFIXES, ACCESS_MS };
+module.exports = { Tokens, tokenView, TOKEN_DAYS, LIFETIMES, DEFAULT_LIFETIME, MEMBER_LIFETIME, PREFIXES, ACCESS_MS };

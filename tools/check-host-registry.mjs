@@ -274,6 +274,22 @@ test('host admins: add, find, remove, never the last one', () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('host admins: the one ADMIN_LOGIN named is removed when it names another; the others stay', () => {
+  const dir = freshDir();
+  let r = new HostRegistry(dir);
+  const [a, vice, b] = ['boss', 'vice', 'chief'].map((login) => r.addAdmin({ login, passwordHash: 'x' }));
+  assert.equal(r.setEnvAdmin(a.key), null, 'the first record removes nobody');
+  r = new HostRegistry(dir);
+  assert.equal(r.setEnvAdmin(a.key), null, 'the same again, read back');
+  assert.equal(r.setEnvAdmin(b.key).key, a.key);
+  assert.deepEqual(new HostRegistry(dir).listAdmins().map((x) => x.login), ['vice', 'chief']);
+  assert.throws(() => r.setEnvAdmin('nope'), (e) => e instanceof HostError && e.status === 404);
+  r.removeAdmin(b.key); // taken away at the console: nothing left to remove when it moves
+  assert.equal(r.setEnvAdmin(vice.key), null);
+  assert.equal(r.listAdmins().length, 1);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('previousBaseDomains: set from a comma-separated string or an array, deduplicated', () => {
   const dir = freshDir();
   const r = new HostRegistry(dir);
@@ -1546,7 +1562,7 @@ try {
     assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.find((a) => a.login === 'second'), before, 'and is exactly as it was');
     assert.equal(readJson(path.join(hosted, 'host.json')).hostAdmins.length, 2);
     await server.stop();
-    // The same again: nothing to do. A new login: another host admin made beside the others.
+    // The same again: nothing to do. A new login: that one made, the one named before removed, the console's kept.
     server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-2', TAVERN_ADMIN_USER: 'x', TAVERN_ADMIN_PASSWORD: 'y', TAVERN_ADMIN_KEY: 'z', ADMIN_KEY: 'w', ADMIN_MFA_LOCKOUT_BYPASS: 'true' });
     assert.ok(!/Host admin "boss" (created|password reset)/.test(server.output()), server.output());
     assert.ok(server.output().includes(GONE_LINE('TAVERN_ADMIN_USER', 'ADMIN_LOGIN')), server.output());
@@ -1558,8 +1574,11 @@ try {
     server = await startServer(hosted, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'chief', ADMIN_PASSWORD: 'chief-password-1', ADMIN_USER: 'ignored-here' });
     assert.ok(server.output().includes('Host admin "chief" created from the environment.'));
     assert.ok(server.output().includes(GONE_LINE('ADMIN_USER', 'ADMIN_LOGIN')), 'ADMIN_USER is read nowhere now, and says so');
-    assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.map((a) => a.login), ['boss', 'second', 'chief']);
-    assert.equal(await hostIn('boss', 'host-password-2'), 200);
+    assert.ok(server.output().includes('"boss" is no longer a host admin: ADMIN_LOGIN names "chief".'), server.output());
+    assert.deepEqual(readJson(path.join(hosted, 'host.json')).hostAdmins.map((a) => a.login), ['second', 'chief']);
+    assert.equal(await hostIn('boss', 'host-password-2'), 401);
+    assert.equal((await call(server, 'admin', 'GET', '/api/host/environments', { cookie: bossCookie })).status, 401, 'its console session ends');
+    assert.equal(await hostIn('second', 'second-password-1'), 200);
     await server.stop();
     server = null;
   });
