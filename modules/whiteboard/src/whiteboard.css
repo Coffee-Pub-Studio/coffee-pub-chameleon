@@ -10,6 +10,10 @@
 .msg { padding: 16px; color: var(--text-muted); }
 
 /* the list of boards (the SDK's host.ui.objectList) fills the module while it shows; the board is put away, not left */
+.wb-thumb { display: block; width: 100%; height: auto; aspect-ratio: 160 / 112; border: 1px solid var(--edge-bar); border-radius: var(--radius-small); background: var(--surface-page); }
+.wb-thumb-block { stroke: color-mix(in srgb, var(--text-primary) 35%, transparent); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.wb-thumb-plain { fill: color-mix(in srgb, var(--text-muted) 30%, transparent); stroke: var(--text-muted); stroke-width: 0.5px; vector-effect: non-scaling-stroke; }
+.wb-thumb-frame { fill: none; stroke: var(--text-muted); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .tag-anchor { position: fixed; width: 1px; height: 1px; pointer-events: none; }
 .wb-boards { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); }
 .app[data-view="list"] > .board, .app[data-view="list"] > .wb-paint { display: none; }
