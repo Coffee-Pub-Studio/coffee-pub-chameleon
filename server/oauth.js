@@ -200,7 +200,7 @@ class Clients {
 //   notForGuests(name)   the refusal for someone who may not approve, in the environment's words
 //   facts(req, user)     what the approval page offers: { agentsOn, kinds, agents, spaces, lifetimes, defaultLifetime }
 //   approve(req, user, body, app)  makes or picks the agent, adds the spaces and makes the connection: { connection }, or
-//                        { status, error } (app: { client, name, returnsTo, redirectUri, resource, scope })
+//                        { status, error, retrySeconds? } (retrySeconds: when to try again, sent as Retry-After; app: { client, name, returnsTo, redirectUri, resource, scope })
 //   usable(record)       whether the agent of a connection may work now (exists, an agent, not off, its switches on)
 //   reused(connection)   a code or a refresh token was used again: ends the connection and writes the log line
 //   signinLine(req, fields)  (optional) writes one `signin` line of the server log (plan-server-log.md) for a refusal: fields
@@ -448,6 +448,7 @@ function createOauth(base) {
     const { r, client, user } = d;
     const { form: _form, ...body } = req.body || {};
     const made = approve(req, user, body, { client: client.id, name: client.name, returnsTo: r.redirectUri, resource: r.resource, scope: r.scope });
+    if (made.retrySeconds) res.set('Retry-After', String(made.retrySeconds));
     if (made.error) return res.status(made.status || 400).json({ error: made.error });
     r.ended = true;
     r.form = null;

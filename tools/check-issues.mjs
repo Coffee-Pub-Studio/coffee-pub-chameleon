@@ -2596,6 +2596,27 @@ await live('an agent: Undo of a description, a milestone, Owners and a comment i
   ok(await undo(cc2), 'and undone once it is on');
 });
 
+await live('an agent deleted while its comment waits on GitHub: the change still says whose it was', async () => {
+  await freshAgent();
+  const { key, displayName, onBehalfOf } = ok(await call('GET', `/api/users/${S.agent2Key}`, { token: S.admin }), 'the agent').json.user;
+  let gone;
+  gh.state.onceWrite = async (req, res) => {
+    gone = await call('DELETE', `/api/users/${key}`, { token: S.admin });
+    gh.state.commentId += 1;
+    const t = new Date().toISOString();
+    const c = { id: gh.state.commentId, issue: 50, user: { id: 41000, login: 'chameleon-check[bot]', type: 'Bot' }, body: 'Said late.', created_at: t, updated_at: t, author_association: 'NONE' };
+    gh.state.comments.set(c.id, c);
+    res.writeHead(201, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(c));
+  };
+  const r = await ask('addComment', { ref: refOf(50), text: 'Said late.' }, S.agent2);
+  assert.equal(gone.status, 200, 'the agent went before GitHub answered');
+  assert.deepEqual([r.status, r.json.ok], [409, false], 'its request ended with it');
+  const kept = JSON.parse(fs.readFileSync(path.join(dataDir, 'agent-records.json'), 'utf8')).changes.find((c) => c.agent === key);
+  assert.deepEqual([kept.change, kept.whose], ['commented', { name: displayName, person: onBehalfOf.key, personName: onBehalfOf.name }]);
+  assert.ok(fs.existsSync(path.join(dataDir, 'agent-log', key, 'whose.json')), 'and so does its log');
+});
+
 await live('the + takes an optional description: sent as the new issue\'s body, at most 65,536 characters', async () => {
   const create = (body) => call('POST', `/api/spaces/${S.bugs}/issues`, { token: S.mod, body });
   const at = gh.seen.length;

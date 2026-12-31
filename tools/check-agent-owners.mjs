@@ -18,6 +18,8 @@
  *     its person answers its asks and undoes its changes, only what they could do themselves, and sees nobody else's agent's;
  *     Chat, `me` and the MCP text say whose agent it is; it waits for its person to agree to the terms;
  *   - what an owner turned off stays off; an owner's limits and the day's count are the person's; a password reset ends the tokens;
+ *   - what the pages need: `GET /api/me` says whether agents are on and the cap; Set up's read lists the agents placed in that
+ *     space, to its moderator too, with nothing else of them; an agent deleted while its request waits still leaves its name;
  *   - the independent read: deleting an agent hides nothing it did; presence, names, an ex-owner's tokens, a space left, the bell;
  *   - hosted: a second environment knows nothing of the first's agents, tokens or people.
  */
@@ -351,6 +353,47 @@ try {
     refused(await as('mia', 'DELETE', `/api/spaces/${camp}/members/${mine.key}`), 404, 'no such space', 'not in it now');
     assert.ok(!(await members(camp)).includes(mine.key));
     refused(await as('olga', 'PATCH', `/api/users/${setup.key}/spaces/${camp}`, { member: true }), 400, null, 'a set-up agent takes no space');
+  });
+
+  await test('GET /api/me says whether agents are on here and how many a person may have', async () => {
+    const said = async (who) => { const me = ok(await as(who, 'GET', '/api/me'), 'me'); return [me.agentsOn, me.agentsPerPerson]; };
+    for (const who of ['mia', 'max', 'olga', 'admin']) assert.deepEqual(await said(who), [true, 3], who);
+    ok(await as('admin', 'PATCH', '/api/settings', { agents: false }), 'agents off');
+    for (const who of ['mia', 'olga']) assert.deepEqual(await said(who), [false, 3], `${who}, the switch off`);
+    ok(await as('admin', 'PATCH', '/api/settings', { agents: true }), 'and on');
+    refused(await call(server, 'GET', '/api/me', { token: await tokenOf('mia', mine.key) }), 403, CANT, 'never an agent');
+  });
+
+  await test('Set up\'s read lists the agents placed in that space, to a moderator there too, and tells nothing else of them', async () => {
+    const list = async (who, id) => ok(await as(who, 'GET', `/api/spaces/${id}`), `${who} reads ${id}`).agents;
+    for (const who of ['max', 'olga', 'admin']) assert.deepEqual(await list(who, camp), [], who);
+    // Mia's agent in Camp; Tom's in Camp and in Cove, which Max has nothing to do with; a second of Tom's in Cove alone.
+    ok(await as('mia', 'PATCH', `/api/users/${mine.key}/spaces/${camp}`, { member: true }), 'in Camp');
+    for (const id of [camp, cove]) ok(await as('tom', 'PATCH', `/api/users/${theirs.key}/spaces/${id}`, { member: true }), 'Tom\'s');
+    const away = ok(await add('tom', 'Elsewhere'), 'another of Tom\'s', 201).user;
+    ok(await as('tom', 'PATCH', `/api/users/${away.key}/spaces/${cove}`, { member: true }), 'in Cove');
+    const row = (key, displayName, person, name, off = false) => ({ key, displayName, off, onBehalfOf: { key: person, name } });
+    const both = [row(mine.key, 'Claude', K.mia, 'Mia'), row(theirs.key, 'Helper', K.tom, 'Tom')];
+    for (const who of ['max', 'olga', 'admin']) assert.deepEqual(await list(who, camp), both, `${who}: exactly these fields`);
+    assert.deepEqual((await list('olga', cove)).map((a) => a.key), [theirs.key, away.key]);
+    // A moderator's whole answer: no word of Cove, of the agent that works only there, or of a token.
+    const { text } = await as('max', 'GET', `/api/spaces/${camp}`);
+    assert.ok(![cove, 'Cove', away.key, 'Elsewhere', 'wayIn', 'lastUsedAt', 'limits', 'agt_'].some((s) => text.includes(s)), text);
+    refused(await as('max', 'GET', `/api/spaces/${cove}`), 404, 'no such space', 'a space he is not in');
+    for (const who of ['mia', 'tom']) refused(await as(who, 'GET', `/api/spaces/${camp}`), 403, 'owners only', `${who}, a member with an agent there`);
+    refused(await call(server, 'GET', `/api/spaces/${camp}`, { token: await tokenOf('mia', mine.key) }), 403, CANT, 'an agent');
+    // Off here, or turned off: still placed, so still listed, and not by whom.
+    ok(await as('max', 'PATCH', `/api/spaces/${camp}`, { agentsOff: true }), 'agents off in Camp');
+    ok(await as('olga', 'PATCH', `/api/users/${mine.key}`, { off: true }), 'an owner turns Mia\'s off');
+    assert.deepEqual(await list('max', camp), [row(mine.key, 'Claude', K.mia, 'Mia', true), both[1]]);
+    ok(await as('olga', 'PATCH', `/api/users/${mine.key}`, { off: false }), 'on');
+    ok(await as('max', 'PATCH', `/api/spaces/${camp}`, { agentsOff: false }), 'on in Camp');
+    // A set-up agent belongs to nobody and is not one of them.
+    ok(await as('admin', 'PATCH', `/api/spaces/${camp}`, { members: [...(await members(camp)), setup.key] }), 'a set-up agent among the members');
+    assert.deepEqual(await list('max', camp), both);
+    for (const [key, id] of [[mine.key, camp], [theirs.key, camp], [setup.key, camp], [theirs.key, cove]]) ok(await as('olga', 'DELETE', `/api/spaces/${id}/members/${key}`), 'taken off');
+    assert.deepEqual(await list('max', camp), []);
+    ok(await as('tom', 'DELETE', `/api/users/${away.key}`), 'Tom\'s second goes');
   });
 
   await test('the approval page: a person\'s own agents and spaces, and nobody else\'s', async () => {
@@ -721,6 +764,40 @@ try {
       assert.deepEqual(r.summaries.map((x) => /pic\.png/.test(JSON.stringify(x))), [false, true], JSON.stringify(r));
     });
 
+    await test('an agent deleted while its request waits: what the request leaves still says whose it was', async () => {
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const { key } = ok(await by('tom', 'POST', '/api/users', { agent: true, displayName: 'Brief' }), 'an agent', 201).user;
+      const { token } = ok(await by('tom', 'POST', `/api/users/${key}/token`, {}), 'its token', 201);
+      ok(await by('tom', 'PATCH', `/api/users/${key}/spaces/${camp}`, { member: true }), 'in Camp');
+      const folder = path.join(reach, 'agent-log', key);
+      assert.ok(!fs.existsSync(folder), 'it has no log yet: this is its first call');
+      // Half a file, then the agent goes, then the other half.
+      let req;
+      const answer = new Promise((resolve, reject) => {
+        req = http.request({ host: '127.0.0.1', port: srv.port, method: 'POST', path: `/api/modules/vault/library?space=${camp}&name=late.png`, headers: { authorization: `Bearer ${token}`, 'content-type': 'image/png', 'content-length': png.length } }, (res) => { let text = ''; res.on('data', (c) => { text += c; }); res.on('end', () => resolve({ status: res.statusCode, text })); });
+        req.on('error', reject);
+      });
+      req.write(png.subarray(0, 40));
+      const parts = () => fs.readdirSync(reach, { recursive: true }).some((f) => path.basename(String(f)).startsWith('.part-'));
+      for (let i = 0; i < 100 && !parts(); i += 1) await new Promise((r) => { setTimeout(r, 50); });
+      assert.ok(parts(), 'the file is arriving');
+      ok(await by('tom', 'DELETE', `/api/users/${key}`), 'deleted meanwhile');
+      req.end(png.subarray(40));
+      const r = await answer;
+      assert.equal(r.status, 201, r.text);
+      const LABEL = "Brief (Tom's agent)";
+      const line = ok(await by('max', 'GET', `/api/spaces/${camp}/agent-review`), 'the list').done.find((c) => c.agent.key === key);
+      assert.ok(line && line.text.startsWith(LABEL), `the review list: ${JSON.stringify(line)}`);
+      const kept = JSON.parse(fs.readFileSync(path.join(reach, 'agent-records.json'), 'utf8')).changes.find((c) => c.agent === key);
+      assert.deepEqual(kept.whose, { name: 'Brief', person: P.tom, personName: 'Tom' }, 'its record');
+      const { activity } = ok(await by('admin', 'GET', '/api/modules/activity'), 'activity');
+      assert.ok(activity.some((a) => a.by === key && a.byName === LABEL), `the activity list: ${JSON.stringify(activity.filter((a) => a.by === key))}`);
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(folder, 'whose.json'), 'utf8')), { person: P.tom }, 'its log folder');
+      assert.equal(ok(await by('admin', 'GET', `/api/users/${key}/agent-log`), 'its log, for an owner').entries[0].status, 201);
+      refused(await by('tom', 'GET', `/api/users/${key}`), 404, NOT_THERE, 'and it is still gone');
+      refused(await call(srv, 'GET', '/api/agent/me', { token }), 401, INVALID, 'its token too');
+    });
+
     await test('Chat, me and the MCP text say whose agent it is, by the name they have now', async () => {
       const said = ok(await post('mia', camp, 'signed'), 'a post').message;
       assert.deepEqual([said.who, said.agent, said.onBehalfOf], ['Claude', true, { key: P.mia, name: 'Mia' }]);
@@ -939,7 +1016,7 @@ try {
       srv = await startServer(dir, env);
       const told = async (who, key = a.key) => ok(await by(who, 'GET', '/api/notifications'), 'the bell').notifications.filter((x) => x.about?.kind === 'token' && x.about.agent === key);
       for (const who of ['bob', 'olga', 'admin']) assert.deepEqual((await told(who)).map((x) => x.title), ["Expiring (Bob's agent): its token ends in 3 days"], who);
-      assert.deepEqual((await told('bob')).map((x) => [x.href, x.body]), [['/profile', 'Make a new token for it and put it in the app before then.']]);
+      assert.deepEqual((await told('bob')).map((x) => [x.href, x.body]), [['/profile#connections', 'Make a new token for it and put it in the app before then.']]);
       assert.match((await told('olga'))[0].href, /^\/admin#agent\//);
       for (const who of ['ana', 'mod']) assert.deepEqual(await told(who), [], who);
       assert.deepEqual((await told('olga', own.key)).map((x) => x.href), [`/admin#agent/${own.key}`], 'an owner\'s own agent: the owners\' line, once');
@@ -1096,7 +1173,10 @@ try {
         }
       }
       const s = await approvalOf(srv, J.eve);
-      refused(await by('eve', 'POST', `/api/oauth/requests/${s.id}/allow`, { form: s.view.form, agent: 'new', spaces: [] }), 429, MANY, 'by the approval page too');
+      const paged = await by('eve', 'POST', `/api/oauth/requests/${s.id}/allow`, { form: s.view.form, agent: 'new', spaces: [] });
+      refused(paged, 429, MANY, 'by the approval page too');
+      const wait = Number(paged.headers['retry-after']);
+      assert.ok(Number.isInteger(wait) && wait > 0 && wait <= 3600, `and it says when too: ${paged.headers['retry-after']}`);
       ok(await by('bob', 'POST', '/api/users', { agent: true, displayName: 'Mine' }), 'Bob makes his', 201);
       await same('after 501');
       ok(await by('admin', 'PATCH', `/api/users/${P.bob}`, { displayName: 'Bobby' }), 'Bob renamed');
