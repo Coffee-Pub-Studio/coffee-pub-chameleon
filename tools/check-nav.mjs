@@ -1351,7 +1351,8 @@ test('gone from the top bar: the clock, the lock or luggage icon beside the logo
   assert.ok(!/id: 'spaces-link'|spacesTool/.test(brand), 'the Spaces slot replaced the spaces-link tool');
   assert.ok(!/zone: 'middle'/.test(brand), 'nothing of the system\'s in the middle zone');
   assert.ok(!/zone: 'middle'/.test(fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8')), 'the destinations are not in the middle zone either (plan-two-zone-nav.md)');
-  assert.match(brand, /id: 'theme-mode-switch'[^\n]*visible: \(\) => inMenu\(\) && offers\('theme'\)/, 'the theme switch is in the phone menu only; the profile menu has Dark mode');
+  assert.match(brand, /id: 'theme-mode-button'[^\n]*phone: 'bar', element: themeButton\(doc\), visible: signedIn/, 'light or dark is an icon in the bar beside the bell, on a phone too (GitHub #2190)');
+  assert.ok(!/theme-mode-switch|topbar-theme-mode|Dark mode/.test(brand), 'no light or dark entry is left in either menu');
   assert.match(brand, /id: 'admin-link'[^\n]*visible: \(\) => inMenu\(\) && offers\('manage'\)/, 'on a phone Manage is the menu\'s entry (as Set up is)');
   assert.match(brand, /id: 'manage-tool', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 0, place: 'end', icon: 'gear', label: 'Manage'[^\n]*visible: \(\) => !onPhone\(\) && signedInHere\(\) && offers\('manage'\)/, 'wider than a phone Manage is a gear button in the top bar beside Set up, for those profileEntries gives Manage (owners and the admin)');
   assert.ok(!/id: 'setup'[^\n]*icon: 'gear'/.test(fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8')), 'Set up keeps its own icon, apart from Manage\'s gear');
@@ -1369,7 +1370,7 @@ test('the profile menu holds none of the environment\'s pages (Model 6: they are
 });
 
 test('the profile menu by role: owners get Manage; the single install\'s admin Manage only; the host admin\'s stand-in Manage and Host console; members and moderators nothing more; Install only while offered; no menu for a guest', () => {
-  const base = ['profile', 'theme'];
+  const base = ['profile'];
   assert.deepEqual(profileEntries({ role: 'member' }), [...base, 'sign-out']);
   assert.deepEqual(profileEntries({ role: 'member', installOffered: true }), [...base, 'install', 'sign-out']);
   assert.deepEqual(profileEntries({ role: 'owner' }), [...base, 'manage', 'sign-out']);
@@ -1378,7 +1379,6 @@ test('the profile menu by role: owners get Manage; the single install\'s admin M
   assert.deepEqual(profileEntries({ role: 'admin', hosted: false, hostAdmin: true }), [...base, 'manage', 'sign-out'], 'no host console without a hosted server');
   assert.deepEqual(profileEntries({ role: 'admin', hosted: true, hostAdmin: true }), [...base, 'manage', 'host-console', 'sign-out']);
   assert.deepEqual(profileEntries({ role: 'admin', hosted: true, hostAdmin: true, installOffered: true }), [...base, 'manage', 'host-console', 'install', 'sign-out']);
-  assert.deepEqual(profileEntries({ role: 'member', themeSwitch: false }), ['profile', 'sign-out']);
   assert.deepEqual(profileEntries({ role: 'guest', installOffered: true }), [], 'a guest: no menu, no install');
   assert.deepEqual(profileEntries({}), []);
   // Model 6 (Thomas, 2026-12-20; replaces plan-one-bar.md decision 6): the environment's pages are the left column's, not the menu's.
@@ -1391,7 +1391,7 @@ test('the profile menu by role: owners get Manage; the single install\'s admin M
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
   const menu = brand.slice(brand.indexOf('function accountMenuItems('), brand.indexOf('\n}\n', brand.indexOf('function accountMenuItems(')));
   assert.match(menu, /new Set\(profileFor\(\)\)/, 'the menu under your picture follows profileEntries');
-  assert.match(menu, /label: 'Dark mode', checked: modeNow\(\) === 'dark'/, 'Dark mode is a checkbox entry');
+  assert.ok(!/Dark mode|modeNow/.test(menu), 'Dark mode is not a menu entry any more: it is an icon in the bar');
   assert.ok(!/destinationList|openDestination/.test(menu), 'the environment\'s pages are not in the profile menu (Model 6)');
   assert.ok(!/Manage|manage/.test(menu), 'the profile menu no longer holds Manage: it is a button in the top bar');
   assert.equal(pageOpens({ kind: 'destination', present: false }), 'page');

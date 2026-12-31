@@ -7,7 +7,7 @@ import { topBarTabs } from '/page-tabs.js';
 import { sameSiteNext } from '/next-address.js';
 import { validRef, withRef } from '/error-ref.js';
 import { word, envWord, setWords, setVerbs } from '/words.js';
-import { themeSwitch, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, toggleThemeMode, useDefaultMode, themeMode as modeNow } from '/theme-mode.js';
+import { themeButton, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, useDefaultMode, themeMode as modeNow } from '/theme-mode.js';
 import { loadWelcome, hasWelcome, showWelcome } from '/welcome-note.js';
 import { openSpaceAdd } from '/space-add.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
@@ -587,6 +587,8 @@ function registerSystemTools(header) {
     toggleNotices(bell);
   });
   nav.register({ id: 'notifications-bell', bar: 'primary', zone: 'right', group: 'notices', groupOrder: 90, order: 90, phone: 'bar', element: bell, visible: signedIn });
+  // Light or dark (GitHub #2190): an icon beside the bell, in the bar on a phone too, for everyone signed in who has a theme to switch.
+  if (bar.withThemeSwitch) nav.register({ id: 'theme-mode-button', bar: 'primary', zone: 'right', group: 'notices', groupOrder: 90, order: 89, phone: 'bar', element: themeButton(doc), visible: signedIn });
   paintBell();
   // You, last: your picture and name, a button that opens the profile menu. On a phone it folds into the header's menu
   // with everything else: there it is only your picture and name, and the profile menu's entries follow it as the
@@ -613,7 +615,6 @@ function registerSystemTools(header) {
   const inMenu = () => onPhone() && signedInHere();
   const offers = (entry) => profileFor().includes(entry);
   nav.register({ id: 'account-profile', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'user', label: 'View profile', visible: inMenu, onClick: viewProfile });
-  if (bar.withThemeSwitch) nav.register({ id: 'theme-mode-switch', bar: 'primary', zone: 'right', group: 'you', order: 999, element: themeSwitch(doc), visible: () => inMenu() && offers('theme') });
   // Manage, wider than a phone: a gear button in the top bar beside Set up (group 'space', just before it, in the last run),
   // for owners and the admin, on every page that has the bar (not the profile menu any more). On a phone it is the menu's
   // entry below, as Set up is.
@@ -687,8 +688,8 @@ export function openDestination(href) {
 // The profile menu's entries for whoever is looking (primary-nav.js's profileEntries, a pure function of the role, the
 // install and the browser's offer).
 function profileFor() {
-  if (!account) return account === null ? [] : ['profile', ...(bar.withThemeSwitch ? ['theme'] : []), 'sign-out'];
-  return profileEntries({ role: account.role, hostAdmin: account.hostAdmin, hosted: account.hosted, installOffered: Boolean(installPromptEvent) && !installBarred, themeSwitch: bar.withThemeSwitch });
+  if (!account) return account === null ? [] : ['profile', 'sign-out'];
+  return profileEntries({ role: account.role, hostAdmin: account.hostAdmin, hosted: account.hosted, installOffered: Boolean(installPromptEvent) && !installBarred });
 }
 
 // A page to open: the space page takes it (app:open-page) and opens it over the call, so the call keeps running;
@@ -921,13 +922,12 @@ function signOut() {
 }
 
 // The profile menu under your picture, on a wider screen, by role (decisions 4 and 17; profileEntries() in
-// primary-nav.js): View profile, Dark mode, Host console for the host admin's stand-in on a hosted server, Install as an app only
+// primary-nav.js): View profile, Host console for the host admin's stand-in on a hosted server, Install as an app only
 // while the browser offers it (never a guest), Sign out last.
 function accountMenuItems() {
   const has = new Set(profileFor());
   return [
     { icon: 'user', label: 'View profile', onPick: viewProfile },
-    ...(has.has('theme') ? [{ icon: 'moon', label: 'Dark mode', checked: modeNow() === 'dark', onPick: toggleThemeMode }] : []),
     ...(hasWelcome() ? [{ icon: 'hand', label: 'Welcome', onPick: () => setTimeout(showWelcome, 0) }] : []),
     ...(has.has('host-console') ? [{ icon: 'server', label: 'Host console', onPick: openHostConsole }] : []),
     ...(installPromptEvent && !installBarred ? [{ icon: 'download', label: 'Install as an app', onPick: installFromPrompt }] : []),
