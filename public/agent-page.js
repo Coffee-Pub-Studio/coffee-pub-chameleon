@@ -751,7 +751,7 @@ export function mountAgentPage(ctx) {
   const others = () => ctx.agentsOf(agent.onBehalfOf ? agent.onBehalfOf.key : '').filter((a) => a.key !== agent.key).map((a) => a.name);
   function paintShows() {
     const typed = $('[data-agent-name]').value.trim();
-    $('[data-agent-shows]').textContent = typed ? showsAsText(typed, { person: agent.onBehalfOf, taken: others(), kind: agent.kind }) : '';
+    $('[data-agent-shows]').textContent = typed ? showsAsText(typed, { person: agent.kind === 'setup' ? agent.madeBy : agent.onBehalfOf, taken: others(), kind: agent.kind }) : '';
   }
 
   // Works in (an ordinary agent's): its person ticks the spaces they are in, each at once; anyone else reads the names. A space that

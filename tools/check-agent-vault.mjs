@@ -219,7 +219,8 @@ try {
     const agent = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     for (const id of spaces) {
       const sp = (await call(server, 'GET', `/api/spaces/${id}`, { cookie: admin })).json.space;
-      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, of, agent.key] } }), `${name} joins`);
+      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, of] } }), `${name}'s person joins`);
+      ok(await call(server, 'PATCH', `/api/users/${agent.key}/spaces/${id}`, { cookie, body: { member: true } }), `${name} joins`);
     }
     const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie })).json.token;
     return { key: agent.key, token };

@@ -183,13 +183,15 @@ try {
     const of = (await call('POST', '/api/users', { cookie: admin, body: { login, password: `${login}-password-1`, role: 'member' } })).json.user.key;
     const cookie = await signIn(login, `${login}-password-1`);
     const { key } = (await call('POST', '/api/users', { cookie, body: { agent: true } })).json.user;
-    return { key, of, token: (await call('POST', `/api/users/${key}/token`, { cookie })).json.token };
+    return { key, of, cookie, token: (await call('POST', `/api/users/${key}/token`, { cookie })).json.token };
   };
   const agentA = await agentOf('ann');
   const agentB = await agentOf('ben');
   // A third, for the last checks: each agent may ask for 20 changes a minute (server/agent-log.js AGENT_LIMITS).
   const agentC = await agentOf('cat');
   const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...[agentA, agentB, agentC].flatMap((a) => [a.of, a.key]), mia.key] } })).json.space.id;
+  // An agent is put in a space by its own person (a members list adds nobody's).
+  for (const a of [agentA, agentB, agentC]) ok(await call('PATCH', `/api/users/${a.key}/spaces/${camp}`, { cookie: a.cookie, body: { member: true } }), 'its person adds it');
   ok(await call('POST', '/api/modules/bundled/fixture-parts/install', { cookie: admin, body: {} }), 'the fixture installs', 201);
   ok(await call('PATCH', '/api/modules/fixture-parts', { cookie: admin, body: { enabled: true, allSpaces: true } }), 'the fixture on');
   const miaC = await signIn('mia', 'mia-password-1');

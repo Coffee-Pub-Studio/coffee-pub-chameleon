@@ -157,11 +157,31 @@ try {
     refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, kind: 'setup', role: 'owner' } }), 400, CANT_BE, 'with a role');
     refused(await call(server, 'POST', '/api/users', { cookie: miaC, body: { agent: true, kind: 'setup' } }), 403, null, 'a member');
     refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, kind: 'setup', displayName: 'Ana (set-up agent)' } }), 400, "A name can't end in (set-up agent).", 'the mark in a name');
+    refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'ana', displayName: "Ana (Mia's set-up agent)", password: 'ana-password-1' } }), 400, "A name can't end in (someone's agent).", 'a person named as someone\'s set-up agent');
     refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'ana', displayName: 'Ana (Set-Up  Agent)', password: 'ana-password-1' } }), 400, "A name can't end in (set-up agent).", 'a person named with the mark');
     const made = await call(server, 'POST', '/api/users', { cookie: olga, body: { agent: true, kind: 'setup' } });
     ok(made, 'an owner makes one', 201);
     const u = made.json.user;
     assert.deepEqual([u.agent, u.kind, u.role, u.displayName], [true, 'setup', 'member', 'Claude']);
+    // Its name says who made it, by the name they have now; it is told to owners only, gives them no hold on it, and once they are
+    // gone the name says nobody (Thomas, 2026-12-31).
+    const una = (await call(server, 'POST', '/api/users', { cookie: admin, body: { login: 'una', displayName: 'Una', password: 'una-password-1', role: 'owner' } })).json.user;
+    const unas = (await call(server, 'POST', '/api/users', { cookie: await signIn(server, 'una', 'una-password-1'), body: { agent: true, kind: 'setup', displayName: 'Named' } })).json.user;
+    assert.deepEqual([unas.madeBy, 'onBehalfOf' in unas], [{ key: una.key, name: 'Una' }, false]);
+    const token = async () => (await call(server, 'POST', `/api/users/${unas.key}/token`, { cookie: olga })).json.token;
+    const labelNow = async () => (await call(server, 'GET', '/api/agent/me', { token: await token() })).json.agent.name;
+    assert.equal(await labelNow(), "Named (Una's set-up agent)", 'connected by another owner, and still Una\'s in name');
+    const space = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Ties', members: [mia.key, unas.key] } })).json.space.id;
+    const seen = async (cookie) => (await call(server, 'GET', '/api/spaces', { cookie })).text;
+    assert.ok(!(await seen(miaC)).includes('Una'), 'a member is not told');
+    ok(await call(server, 'PATCH', `/api/users/${una.key}`, { cookie: admin, body: { displayName: 'Oona' } }), 'renamed');
+    assert.equal(await labelNow(), "Named (Oona's set-up agent)", 'by the name she has now');
+    assert.equal((await call(server, 'GET', `/api/users/${una.key}`, { cookie: admin })).json.user.agents.length, 0, 'it is no agent of hers');
+    refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, kind: 'setup', madeBy: mia.key } }), 400, CANT_BE, 'a maker sent');
+    ok(await call(server, 'DELETE', `/api/users/${una.key}`, { cookie: admin }), 'deleted');
+    assert.equal(await labelNow(), 'Named (set-up agent)', 'and once she is gone');
+    ok(await call(server, 'DELETE', `/api/spaces/${space}`, { cookie: admin }), 'the space goes');
+    ok(await call(server, 'DELETE', `/api/users/${unas.key}`, { cookie: admin }), 'and the agent');
     const ordinary = (await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true } })).json.user;
     assert.ok(!('kind' in ordinary), 'an ordinary agent has no kind');
   });
@@ -295,7 +315,8 @@ try {
   });
 
   await test('the gate: the set-up agent reads nothing in a space; the ordinary agent reaches none of the set-up routes; a person neither', async () => {
-    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.key, O.user.onBehalfOf.key] } }), 'the ordinary agent joins');
+    ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key, O.user.onBehalfOf.key] } }), 'its person joins');
+    ok(await call(server, 'PATCH', `/api/users/${O.user.key}/spaces/${made.id}`, { cookie: admin, body: { member: true } }), 'the ordinary agent joins');
     for (const [method, url, body] of [
       ['GET', `/api/spaces/${made.id}/chat`], ['POST', `/api/spaces/${made.id}/chat`, { text: 'hi' }], ['GET', `/api/spaces/${made.id}/members`],
       ['GET', `/api/spaces/${made.id}/actions`], ['POST', `/api/spaces/${made.id}/action`, { action: 'x:y', input: {} }],
@@ -449,7 +470,7 @@ try {
     const me = (await call(server, 'GET', '/api/agent/me', A.T)).json;
     assert.deepEqual(me.asks.map((a) => a.id), [addId], 'me lists it');
     assert.deepEqual(me.limits.asks, { waitingAtOnce: 10, waiting: 1 });
-    const text = 'Asker (set-up agent) asks to add Mia to Porto.';
+    const text = 'Asker (admin\'s set-up agent) asks to add Mia to Porto.';
     const bell = (await call(server, 'GET', '/api/notifications', { cookie: olga })).json.notifications;
     assert.equal(bell.filter((x) => x.title === text).length, 1, 'one bell line for an owner');
     assert.ok(bell.find((x) => x.title === text).href === `/admin#agent/${A.user.key}`, 'it opens the agent\'s page');

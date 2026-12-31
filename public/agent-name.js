@@ -1,16 +1,17 @@
 // An agent's name as a person reads it, the one place the pages write it (documentation/plans/plan-agent-owners.md, "The name"; the
 // server's own is agentLabel in server/index.js, which says it the same way): "Claude (Thomas's agent)" for an ordinary agent, from
-// the name its person has now, and "Claude (set-up agent)" for the set-up kind. A small file of its own, so Chat, a space's Set up
+// the name its person has now, and "Claude (Thomas's set-up agent)" for the set-up kind, from who made it. A small file of its own, so Chat, a space's Set up
 // and the approval page read it without the agent's whole page (agent-page.js).
 //
-// `agent` is what the server gives: { displayName, key, kind, onBehalfOf: { key, name } }. Plain text, for textContent (or escaped).
-// Where nothing says whose it is, the mark is "agent", as the server's is. The mark never comes from the name.
+// `agent` is what the server gives: { displayName, key, kind, onBehalfOf: { key, name } }, a set-up agent's `madeBy`
+// { key, name } in place of the last. Plain text, for textContent (or escaped).
+// Where nothing says whose it is, the mark is "agent" or "set-up agent", as the server's is. The mark never comes from the name.
 
 const NAME_MAX = 40;
 
-// The mark alone: "Thomas's agent", "set-up agent" or "agent". Chat's chip after an agent's name.
+// The mark alone: "Thomas's agent", "Thomas's set-up agent", "set-up agent" or "agent". Chat's chip after an agent's name.
 export function agentMark(agent) {
-  if (agent && agent.kind === 'setup') return 'set-up agent';
+  if (agent && agent.kind === 'setup') return agent.madeBy && agent.madeBy.name ? `${agent.madeBy.name}'s set-up agent` : 'set-up agent';
   const person = agent && agent.onBehalfOf && agent.onBehalfOf.name;
   return person ? `${person}'s agent` : 'agent';
 }
@@ -35,5 +36,5 @@ export function numberedAgentName(typed, taken = []) {
 
 // The line under a name box: the whole name as people will read it. Only the app's part is typed; the rest is the person's, and is not
 // in the box. `person` is { key, name }, whose agent it is; `taken` the names of their other agents (leave out the one being renamed);
-// `kind: 'setup'` for a set-up agent, which belongs to nobody and is not numbered.
-export const showsAsText = (typed, { person = null, taken = [], kind = '' } = {}) => `Shows as ${agentName(kind === 'setup' ? { displayName: typed, kind } : { displayName: numberedAgentName(typed, taken), onBehalfOf: person })}.`;
+// `kind: 'setup'` for a set-up agent, whose maker `person` is, and which is not numbered.
+export const showsAsText = (typed, { person = null, taken = [], kind = '' } = {}) => `Shows as ${agentName(kind === 'setup' ? { displayName: typed, kind, madeBy: person } : { displayName: numberedAgentName(typed, taken), onBehalfOf: person })}.`;

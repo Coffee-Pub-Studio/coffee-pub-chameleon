@@ -34,7 +34,7 @@ import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
-import { agentMark, agentName, numberedAgentName } from '../public/agent-name.js';
+import { agentMark, agentName, numberedAgentName, showsAsText } from '../public/agent-name.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const say = (...a) => console.log('check-agent-owners-pages:', ...a);
@@ -51,7 +51,9 @@ const jarOf = (res) => res.headers.getSetCookie().map((c) => { const [nv] = c.sp
 const thomas = { key: 'p1', name: 'Thomas' };
 same(agentName({ displayName: 'Claude', onBehalfOf: thomas }), "Claude (Thomas's agent)", 'an ordinary agent');
 same(agentName({ displayName: 'Claude', onBehalfOf: { key: 'p2', name: 'James' } }), "Claude (James's agent)", 'a person whose name ends in s');
-same(agentName({ displayName: 'Claude', kind: 'setup' }), 'Claude (set-up agent)', 'a set-up agent');
+same(agentName({ displayName: 'Claude', kind: 'setup', madeBy: thomas }), "Claude (Thomas's set-up agent)", 'a set-up agent');
+same(agentName({ displayName: 'Claude', kind: 'setup' }), 'Claude (set-up agent)', 'a set-up agent nobody here is known to have made');
+same(showsAsText('Claude', { person: thomas, taken: ['Claude'], kind: 'setup' }), "Shows as Claude (Thomas's set-up agent).", 'under the name box');
 same(agentName({ displayName: 'Claude' }), 'Claude (agent)', 'an agent with no person known');
 same(agentMark({ onBehalfOf: thomas }), "Thomas's agent", 'the mark alone');
 same(numberedAgentName('Claude', []), 'Claude', 'a free name');
@@ -74,7 +76,7 @@ async function main() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-owners-pages-'));
   let server = null; let browser = null;
   try {
-    server = await startServer(dir, await freePort(), 'first', { AGENT_TOKENS: 'true', AGENTS_MADE_PER_HOUR: String(LIMIT), AGENTS_PER_PERSON: '2' });
+    server = await startServer(dir, await freePort(), 'first', { AGENT_TOKENS: 'true', AGENT_SETUP: 'true', AGENTS_MADE_PER_HOUR: String(LIMIT), AGENTS_PER_PERSON: '2' });
     const jars = {};
     const call = async (as, method, url, body, bearer = null) => {
       const headers = { 'content-type': 'application/json', accept: 'application/json', origin: server.base };
@@ -93,7 +95,8 @@ async function main() {
     await must(201, 'admin', 'POST', '/api/users', { agent: true, displayName: 'Helper' }); // someone else's: never offered to Mia
     const claude = (await must(201, 'mia', 'POST', '/api/users', { agent: true, displayName: 'Claude' })).user; // Mia's 1st this hour
     await must(200, 'admin', 'PATCH', '/api/roles/agent', { chat: true });
-    const camp = (await must(200, 'admin', 'POST', '/api/spaces', { name: 'Camp', description: '', members: [mia.key, claude.key] })).space;
+    const camp = (await must(200, 'admin', 'POST', '/api/spaces', { name: 'Camp', description: '', members: [mia.key] })).space;
+    await must(200, 'mia', 'PATCH', `/api/users/${claude.key}/spaces/${camp.id}`, { member: true });
     const quiet = (await must(200, 'admin', 'POST', '/api/spaces', { name: 'Quiet', description: '', members: [mia.key] })).space;
     await must(200, 'admin', 'PATCH', `/api/spaces/${quiet.id}`, { agentsOff: true });
     const made = await call('mia', 'POST', `/api/users/${claude.key}/token`, { expires: '30d' });
@@ -372,12 +375,18 @@ async function main() {
       await close(u, `Users ${size} ${mode}`);
     }
 
-    // ---- Set up: who works in the space, and the switch ----
+    // ---- Set up: who works in the space, and the switch. A set-up agent here is one of them, never among the people; one that is not here is nowhere ----
+    await must(200, 'admin', 'PATCH', '/api/settings', { setupAgents: true });
+    const builder = (await must(201, 'admin', 'POST', '/api/users', { agent: true, kind: 'setup', displayName: 'Builder' })).user;
+    const idle = (await must(201, 'admin', 'POST', '/api/users', { agent: true, kind: 'setup', displayName: 'Idle' })).user;
+    await add(camp.id, builder.key);
+    const BUILDER = agentName({ displayName: 'Builder', kind: 'setup', madeBy: { key: 'x', name: (await must(200, 'admin', 'GET', '/api/me')).user.displayName } });
     for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
       const s = await open(size, mode, 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
       await s.waitFor(`#setup-agents [data-agent="${own.key}"]`);
-      expect(await s.eval(`!document.querySelector('[data-member="${claude.key}"], [data-member="${own.key}"]') && Boolean(document.querySelector('[data-member="${mia.key}"]'))`), `Set up ${size} ${mode}: an ordinary agent is among the members`);
-      same(await s.eval(`[...document.querySelectorAll('#setup-agents strong')].map((e) => e.textContent).sort().join('|')`), "Claude (Mia's agent)|Codex (Lou's agent)", `Set up ${size} ${mode}: who works here`);
+      expect(await s.eval(`!document.querySelector('[data-member="${claude.key}"], [data-member="${own.key}"], [data-member="${builder.key}"], [data-member="${idle.key}"]') && Boolean(document.querySelector('[data-member="${mia.key}"]'))`), `Set up ${size} ${mode}: an agent is among the members`);
+      expect(!(await text(s, '#setup-members')).includes('agent'), `Set up ${size} ${mode}: the people list names an agent`);
+      same(await s.eval(`[...document.querySelectorAll('#setup-agents strong')].map((e) => e.textContent).sort().join('|')`), `${BUILDER}|Claude (Mia's agent)|Codex (Lou's agent)`, `Set up ${size} ${mode}: who works here`);
       await s.eval(`document.querySelector('[data-section="agents"]').scrollIntoView({ block: 'center' })`);
       expect(await wide(s) <= 1, `Set up ${size} ${mode} scrolls sideways`);
       await shot(s, `setup-agents-${size}-${mode}`);
@@ -390,10 +399,17 @@ async function main() {
         let after = null;
         for (let i = 0; i < 50 && !(after && after.agentsOff); i += 1) { await sleep(100); after = (await must(200, 'admin', 'GET', `/api/spaces/${camp.id}`)).space; }
         expect(after.agentsOff === true, 'Let agents work here off was not saved');
-        expect(after.members.includes(own.key) && after.members.includes(claude.key), 'saving took the agents out of the space');
+        expect(after.members.includes(own.key) && after.members.includes(claude.key) && after.members.includes(builder.key) && !after.members.includes(idle.key), 'saving took the agents out of the space');
       }
       await close(s, `Set up ${size} ${mode}`);
-      if (size === 1280 && mode === 'light') await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: false });
+      if (size === 1280 && mode === 'light') {
+        // Opened again: the two it stops say so, and the set-up agent, which it does not stop, doesn't.
+        const o = await open(size, mode, 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
+        await o.waitFor(`#setup-agents [data-agent="${builder.key}"]`);
+        same(await o.eval(`[...document.querySelectorAll('#setup-agents [data-agent]')].map((r) => r.querySelector('strong').textContent + ':' + ((r.querySelector('.sdk-hint') || {}).textContent || '')).sort().join('|')`), `${BUILDER}:|Claude (Mia's agent):Off here for now|Codex (Lou's agent):Off here for now`, 'agents off here');
+        await close(o, 'Set up, agents off here');
+        await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: false });
+      }
     }
     {
       const s = await open(1280, 'light', 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
@@ -405,14 +421,14 @@ async function main() {
       await s.click('dialog[open] [data-ok]');
       await until(s, `!document.querySelector('#setup-agents [data-agent="${own.key}"]')`, 'Take off left the agent in the list');
       const now = await membersOf(camp.id);
-      expect(!now.includes(own.key) && now.includes(lou.key), 'Take off did not take the agent, and only the agent, off');
+      expect(!now.includes(own.key) && now.includes(lou.key) && now.includes(builder.key), 'Take off did not take the agent, and only the agent, off');
       await close(s, 'Take off');
       // A moderator: the switch, on Layout, and the list of who works here from the space itself, without Take off.
       await must(200, 'admin', 'PATCH', `/api/users/${mia.key}/spaces/${camp.id}`, { permissions: { moderator: true } });
       const m = await open(1280, 'light', 'mia', `${server.base}/?setup=${encodeURIComponent(camp.id)}#layout`);
       await until(m, `document.querySelector('#setup-agents-on') && document.querySelector('#setup-agents-on').getClientRects().length > 0`, 'a moderator has no Let agents work here');
       await until(m, `document.querySelectorAll('#setup-agents [data-agent]').length > 0`, 'a moderator is not shown who works here');
-      same(await m.eval(`[...document.querySelectorAll('#setup-agents strong')].map((e) => e.textContent).join('|')`), agentName({ displayName: 'Claude', onBehalfOf: { key: mia.key, name: 'Mia' } }), 'a moderator sees who works here');
+      same(await m.eval(`[...document.querySelectorAll('#setup-agents strong')].map((e) => e.textContent).join('|')`), `${agentName({ displayName: 'Claude', onBehalfOf: { key: mia.key, name: 'Mia' } })}|${BUILDER}`, 'a moderator sees who works here');
       expect(await m.eval(`!document.querySelector('#setup-agents button')`), 'a moderator is offered Take off');
       await press(m, '#setup-agents-on');
       await shot(m, 'setup-moderator-1280-light');
@@ -421,6 +437,17 @@ async function main() {
       for (let i = 0; i < 50 && !off; i += 1) { await sleep(100); off = (await must(200, 'admin', 'GET', `/api/spaces/${camp.id}`)).space.agentsOff === true; }
       expect(off, "a moderator's switch was not saved");
       await close(m, 'Set up, a moderator');
+      // The set-up agent's own Take off, an owner's: it says what ends, and nothing here offers it back.
+      const b = await open(1280, 'light', 'admin', `${server.base}/?setup=${encodeURIComponent(camp.id)}#members`);
+      await b.waitFor(`#setup-agents [data-agent="${builder.key}"] button`);
+      await press(b, `#setup-agents [data-agent="${builder.key}"] button`);
+      await b.waitFor('dialog[open]');
+      expect((await text(b, 'dialog[open]')).includes("Without a place here it can't change this space, and it can't be added again."), `its Take off asks ${JSON.stringify(await text(b, 'dialog[open]'))}`);
+      await shot(b, 'setup-take-off-setup-agent-1280-light');
+      await b.click('dialog[open] [data-ok]');
+      await until(b, `!document.querySelector('#setup-agents [data-agent="${builder.key}"]')`, 'Take off left the set-up agent in the list');
+      expect(!(await membersOf(camp.id)).includes(builder.key) && await b.eval(`!document.querySelector('[data-member="${builder.key}"]')`), 'the set-up agent is still here, or offered back');
+      await close(b, 'Take off, a set-up agent');
       await must(200, 'admin', 'PATCH', `/api/spaces/${camp.id}`, { agentsOff: false });
     }
 

@@ -1085,7 +1085,7 @@ function renderSpaces() {
     }
     card.querySelector('.space-choice-name').textContent = spaceDisplayName(r);
     card.querySelector('[data-back]').hidden = !back;
-    // "Made by Claude (set-up agent)" and Keep, for owners and the admin, until Keep (plan-admin-agent.md).
+    // "Made by Claude (Thomas's set-up agent)" and Keep, for owners and the admin, until Keep (plan-admin-agent.md).
     drawMadeMark(card.querySelector('[data-made]'), r, {
       show: hasOwnerRights(me) && !r.isAside,
       api, word,

@@ -239,11 +239,13 @@ try {
     const cookie = await signIn(server, login, `${login}-password-1`);
     const a = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     const t = (await call(server, 'POST', `/api/users/${a.key}/token`, { cookie })).json.token;
-    return { key: a.key, token: t, of };
+    return { key: a.key, token: t, of, cookie };
   };
   const one = await agentOf('Busy One');
   const two = await agentOf('Small Two');
   const camp = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [one.of, one.key, two.of, two.key, mia.key, max.key] } })).json.space.id;
+  // An agent is put in a space by its own person (a members list adds nobody's).
+  for (const a of [one, two]) ok(await call(server, 'PATCH', `/api/users/${a.key}/spaces/${camp}`, { cookie: a.cookie, body: { member: true } }), 'its person adds it');
   ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
   const miaCookie = await signIn(server, 'mia', 'mia-password-1');
   const maxCookie = await signIn(server, 'max', 'max-password-1');
@@ -377,7 +379,8 @@ try {
     refused(await write(server, camp, one.token), 429, OVER, 'the 6th write at the default');
   });
   const three = await agentOf('Three');
-  ok(await call(server, 'PATCH', `/api/spaces/${camp}`, { cookie: owner, body: { members: [one.of, one.key, two.of, two.key, three.of, three.key, mia.key, max.key] } }), 'Three joins');
+  ok(await call(server, 'PATCH', `/api/spaces/${camp}`, { cookie: owner, body: { members: [one.of, one.key, two.of, two.key, three.of, mia.key, max.key] } }), 'Three\'s person joins');
+  ok(await call(server, 'PATCH', `/api/users/${three.key}/spaces/${camp}`, { cookie: three.cookie, body: { member: true } }), 'Three joins');
   await test('an agent set to 30 under a ceiling of 40 is refused on the 31st write', async () => {
     refused(await call(server, 'PATCH', `/api/users/${three.key}`, { cookie: owner, body: { limits: { writes: { perMinute: 41 } } } }), 400, 'Writes a minute can be at most 40 on this server.', '41');
     ok(await call(server, 'PATCH', `/api/users/${three.key}`, { cookie: owner, body: { limits: { writes: { perMinute: 30 } } } }), '30');

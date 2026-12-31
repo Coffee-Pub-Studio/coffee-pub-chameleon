@@ -137,13 +137,13 @@ const endsWithGuestMark = (name, word) => markPattern(word).test(seen(name).trim
 // (plan-agent-access.md): the agent mark "(agent)" on its end, and ", carried out by". Read as a person sees it, with
 // lookalike letters folded (Cyrillic 'а' for 'a') and any whitespace as one space.
 // "(set-up agent)" too, the set-up agent's mark (plan-admin-agent.md, decision 2).
-// "(Thomas's agent)" too, an ordinary agent's mark, whoever it names (plan-agent-owners.md, choice 20).
+// "(Thomas's agent)" and "(Thomas's set-up agent)" too, whoever they name (plan-agent-owners.md, choice 20).
 // A mark reads as one in any brackets, closed or not, with any accents, and with anything written after it.
 const agentMarkIn = /\(\s*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+)?agent[^\p{L}\p{N}]*(?:\)|$)/u;
 const setupMarkIn = /\(\s*set[^\p{L}\p{N}]*up[^\p{L}\p{N}]+agent[^\p{L}\p{N}]*(?:\)|$)/u;
 // A person's agent mark is the possessive before "agent", with or without brackets, anywhere in the name: "Bob's agent",
-// "James' agent"; a double quote in its place too (a curly one is a bracket by then).
-const personsAgentIn = /(?:'[^\p{L}\p{N}]*s|\p{L}["()]+s|s')[^\p{L}\p{N}]*agent(?!\p{L})/u;
+// "James' agent", "Bob's set-up agent"; a double quote in its place too (a curly one is a bracket by then).
+const personsAgentIn = /(?:'[^\p{L}\p{N}]*s|\p{L}["()]+s|s')[^\p{L}\p{N}]*(?:set[^\p{L}\p{N}]*up[^\p{L}\p{N}]*)?agent(?!\p{L})/u;
 const carriedWords = /carried\s+out\s+by/u;
 // Every mark that reads as an apostrophe, as a plain one: before NFKC, which would take some of them apart.
 const APOSTROPHES = /[\u0060\u00B4\u02B9\u02BB-\u02BF\u02C8\u02CA-\u02CC\u02EE\u0384\u055A\u05F3\u07F4\u07F5\u1FBD\u1FBF\u1FEF\u1FFD\u1FFE\u2018-\u201B\u2032\u2035\u275B\u275C\uA78B\uA78C\uFF07\uFF40]/gu;
@@ -155,7 +155,7 @@ const sees = (name) => nameSkeleton(plainMarks(seen(stripHidden(name || '').repl
 function bareAgentMark(text, people) {
   const found = /\((?<whose>.*\p{L})[^\p{L}\p{N}]+agent(?!\p{L})/u.exec(text);
   if (!found) return false;
-  const before = ` ${found.groups.whose.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`;
+  const before = ` ${found.groups.whose.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()}`.replace(/ set ?up$/u, ''); // "(Bobs set-up agent)" too
   return people().some((name) => {
     const plain = sees(name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     return [plain, plain.split(' ')[0]].some((n) => n && (before.endsWith(` ${n}s`) || (n.endsWith('s') && before.endsWith(` ${n}`))));

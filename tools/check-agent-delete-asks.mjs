@@ -265,6 +265,8 @@ try {
   const camp = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...agents, mia.key, max.key] } })).json.space.id;
   const fort = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Fort', members: [agent.key, probe.of, probe.key, mia.key, max.key] } })).json.space.id;
   const away = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Away', members: [mia.key] } })).json.space.id;
+  // An agent is put in a space by its own person (a members list adds nobody's).
+  for (const [a, id] of [...[other, hammer, late, probe].map((x) => [x, camp]), [probe, fort]]) ok(await call('PATCH', `/api/users/${a.key}/spaces/${id}`, { cookie: a.cookie, body: { member: true } }), 'its person adds it');
   // The bundled modules, then each with a delete action as an upload of the next version (step 8 declares them for real).
   const DELETES = {
     polls: DELETE_POLL,

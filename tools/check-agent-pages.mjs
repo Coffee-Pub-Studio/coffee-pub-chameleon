@@ -16,12 +16,12 @@
  *     `never.agent` list has no box (and is kept aligned); the Agents row has a box only under Agent; the sentence of what an agent
  *     never does is under the grid; a tick saves as it is clicked and is kept; the links to Roles resolve; 1280 and 390 wide;
  *   - set-up agents (plan-admin-agent.md, step 1): the Set-up agents switch only with AGENT_SETUP, the kind offered only while it
- *     is on, a set-up agent made from the page and shown as "Claude (set-up agent)", and the grid's Set-up agent column (its two
+ *     is on, a set-up agent made from the page and shown as "Claude (admin's set-up agent)", and the grid's Set-up agent column (its two
  *     rows boxed only there, every other cell of it boxless, a tick saved);
  *   - the set-up agent's page (plan-admin-agent.md, step 4): Waiting for you with Approve and Decline (a 409's plain sentence, the list
  *     drawn again), Undo on each change (off with the server's reason; a made space asks "Remove this space?" first, Cancel keeps
  *     it), What it did in plain words with no person's name, the connect guide for a set-up agent, what it has left today, the bell
- *     line's address opening the right agent, and no such lists on an ordinary agent's page; "Made by Claude (set-up agent)" with Keep
+ *     line's address opening the right agent, and no such lists on an ordinary agent's page; "Made by Claude (admin's set-up agent)" with Keep
  *     on Manage's spaces list and on Home (owners and the admin only, one question, Keep does not enter the space); 1280 and 390 wide;
  *   - the Limits panel (plan-agent-limits.md, step 2; own server with a ceiling above the default): the server's defaults as the
  *     placeholders and the ceiling as each field's max, what is left today, Save limits sending only what changed (an emptied field
@@ -69,7 +69,7 @@ async function guideChoice(t, root, token, origin, label, addStep = 1) {
     const r = document.querySelector(${JSON.stringify(root)}); const sel = r.querySelector('[data-agent-route]');
     if (!sel) return null;
     const out = { options: [...sel.options].map((o) => o.value + '=' + o.textContent), pickLabel: sel.closest('label').firstChild.textContent, routes: {}, claude: 0 };
-    const agentWords = /Claude \\((set-up agent|admin's agent)\\)/g;
+    const agentWords = /Claude \\(admin's (set-up )?agent\\)/g;
     for (const o of sel.options) {
       sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true }));
       const views = [...r.querySelectorAll('[data-agent-route-view]')];
@@ -409,7 +409,8 @@ async function main() {
     expect(await tab.eval(`location.hash`) === `#agent/${agent.key}`, 'the chip did not go to the agent page');
 
     // Seed the log: a space it works in, and older lines (a previous day), some of them hostile.
-    expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] })).status === 200, 'could not add the agent to the space');
+    expect((await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key] })).status === 200, 'could not add its person to the space');
+    expect((await call('admin', 'PATCH', `/api/users/${agent.key}/spaces/${space.id}`, { member: true })).status === 200, 'could not add the agent to the space');
     const logDir = path.join(dataDir, 'agent-log', agent.key);
     fs.mkdirSync(logDir, { recursive: true });
     // The module's name as this environment shows it (the page reads it from GET /api/modules, installed first, then bundled).
@@ -456,7 +457,8 @@ async function main() {
       await tab.waitFor('[data-agent="make"]');
       expect(await waitText(tab, '[data-agent-spaces]', "Not in any space yet. Tick one under Works in on this agent's page."), `the page says "${await text(tab, '[data-agent-spaces]')}" for an agent in no space`);
       await shot(tab, 'agent-page-no-space-1280-dark');
-      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key, agent.key] });
+      await call('admin', 'PATCH', `/api/spaces/${space.id}`, { members: ['mia', agent.onBehalfOf.key] });
+      await call('admin', 'PATCH', `/api/users/${agent.key}/spaces/${space.id}`, { member: true });
       expect(await waitText(tab, '[data-agent-spaces]', `In 1 space: ${SPACE_NAME}`), 'the page did not follow the agent being added to a space');
     }
     await shot(tab, 'agent-page-empty-1280-dark');
@@ -815,7 +817,7 @@ async function main() {
     await tab.close();
 
     // Set-up agents (plan-admin-agent.md, step 1): the switch only with the server's AGENT_SETUP, the kind to choose only while
-    // it is on here, the account shown as "(set-up agent)", and the Roles grid's Set-up agent column (plan-agent-matrix.md,
+    // it is on here, the account shown as "(admin's set-up agent)", and the Roles grid's Set-up agent column (plan-agent-matrix.md,
     // decision 3): headed in plain words, its two rows boxed only there, every other cell of it boxless.
     {
       const t0 = await open(1280, 'dark', 'admin');
@@ -849,10 +851,10 @@ async function main() {
       await t.waitFor('#agent-page:not([hidden])');
       const made = (await call('admin', 'GET', '/api/users', undefined, setup)).json.users.find((u) => u.agent);
       expect(made && made.kind === 'setup', `the page made ${made && made.kind}`);
-      expect(await waitText(t, '[data-agent-title]', 'Claude (set-up agent)'), `its page is titled ${await text(t, '[data-agent-title]')}`);
+      expect(await waitText(t, '[data-agent-title]', "Claude (admin's set-up agent)"), `its page is titled ${await text(t, '[data-agent-title]')}`);
       await go(t, '/admin#users');
       await t.waitFor('#users .user-card');
-      expect((await text(t, `#users .user-card[data-key="${made.key}"] [data-name]`)) === 'Claude (set-up agent)', 'its row does not read Claude (set-up agent)');
+      expect((await text(t, `#users .user-card[data-key="${made.key}"] [data-name]`)) === "Claude (admin's set-up agent)", "its row does not read Claude (admin's set-up agent)");
       const roles = (await call('admin', 'GET', '/api/roles', undefined, setup)).json;
       expect(roles.columns.join() === 'owner,moderator,member,guest,agent,setup', `the server's columns are ${roles.columns}`);
       await go(t, '/admin#roles');
@@ -976,9 +978,9 @@ async function main() {
     }
     // The set-up agent's page (plan-admin-agent.md, step 4): Waiting for you (Approve, Decline, a 409's sentence), Undo on each change
     // (disabled with its reason; a made space asks first), What it did, the connect guide, what it has left today, and the mark
-    // "Made by Claude (set-up agent)" with Keep on Manage's spaces list and on Home. Run on the throwaway server with AGENT_SETUP.
+    // "Made by Claude (admin's set-up agent)" with Keep on Manage's spaces list and on Home. Run on the throwaway server with AGENT_SETUP.
     {
-      const MARK = 'Made by Claude (set-up agent)';
+      const MARK = "Made by Builder (admin's set-up agent)";
       const adm = async (method, url, body) => call('admin', method, url, body, setup);
       expect((await adm('PATCH', '/api/roles/setup', { agentMakeSpaces: true, agentChangeSpaces: true, agentAskPeople: true })).status === 200, 'could not tick the set-up agent rows');
       expect((await adm('POST', '/api/users', { login: 'olga', displayName: 'Olga', role: 'owner', password: PASSWORD })).status === 201, 'could not make the owner (set-up block)');
@@ -1007,7 +1009,7 @@ async function main() {
       const t = await open(1280, 'dark', 'admin', setup);
       await go(t, page);
       await t.waitFor('[data-agent-ask]');
-      expect(await waitText(t, '[data-agent-title]', 'Builder (set-up agent)'), `the page is titled ${await text(t, '[data-agent-title]')}`);
+      expect(await waitText(t, '[data-agent-title]', "Builder (admin's set-up agent)"), `the page is titled ${await text(t, '[data-agent-title]')}`);
       const view = await t.eval(`(() => {
         const vis = (sel) => { const e = document.querySelector(sel); return !!e && !e.hidden && e.getClientRects().length > 0; };
         const panel = (title) => [...document.querySelectorAll('#agent-page .panel')].find((p) => (p.querySelector('h2') || {}).textContent === title);
@@ -1039,12 +1041,12 @@ async function main() {
       const bell = (await call('olga', 'GET', '/api/notifications', undefined, setup)).json.notifications.find((x) => /asks to add Mia to Lisbon 2027/.test(x.title));
       expect(bell && bell.href === page, `the bell line opens ${bell && bell.href}`);
       await go(t, `/admin#agent/${other.key}`);
-      expect(await waitText(t, '[data-agent-title]', 'Other (set-up agent)'), 'the other set-up agent\'s page did not open');
+      expect(await waitText(t, '[data-agent-title]', "Other (admin's set-up agent)"), 'the other set-up agent\'s page did not open');
       expect((await t.eval(`document.querySelectorAll('[data-agent-ask]').length`)) === 0 && !(await hiddenOf(t, '[data-agent-asks-empty]')), 'another agent shows this one\'s asks');
       await go(t, bell.href);
       // The title is drawn at once; the asks list fills after the page's own request, so wait for the ask, not the title.
       await t.waitFor('[data-agent-ask]').catch(() => {});
-      expect(await waitText(t, '[data-agent-title]', 'Builder (set-up agent)') && await t.eval(`document.querySelectorAll('[data-agent-ask]').length`) === 1, 'the bell line did not open the right agent with its ask');
+      expect(await waitText(t, '[data-agent-title]', "Builder (admin's set-up agent)") && await t.eval(`document.querySelectorAll('[data-agent-ask]').length`) === 1, 'the bell line did not open the right agent with its ask');
       // An ordinary agent's page has none of this.
       const ord = (await adm('POST', '/api/users', { agent: true, displayName: 'Reader' })).json.user;
       await go(t, `/admin#agent/${ord.key}`);
@@ -1165,6 +1167,7 @@ async function main() {
       await shot(ph, 'setup-agent-page-390-dark');
       await go(ph, '/admin#spaces');
       await ph.waitFor(`#spaces [data-space="${faro.id}"] [data-made-keep]`);
+      expect(await ph.eval(`(() => { const c = document.querySelector('#spaces [data-space="${faro.id}"] .made-mark'); return c.scrollWidth <= c.clientWidth && c.scrollHeight <= c.clientHeight; })()`), 'at 390 the mark on Manage\'s list is cut');
       expect(await wide(ph) <= 0 && await hit(ph, `[data-made-keep="${faro.id}"]`) >= 44, `Manage's list at 390: ${await wide(ph)} wide, Keep ${await hit(ph, `[data-made-keep="${faro.id}"]`)} px`);
       await shot(ph, 'setup-agent-mark-manage-390-dark');
       expect(ph.problems.length === 0, `390: ${ph.problems.join('; ')}`);

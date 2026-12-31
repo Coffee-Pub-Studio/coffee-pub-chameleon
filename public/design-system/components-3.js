@@ -988,10 +988,10 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
         var line = function () { var p = document.createElement('p'); p.className = 'sdk-dash-card-sub'; p.innerHTML = '<b>Plan</b> \\u00b7 Phase 1 of 5'; return p; };
         one('teal', 480, { name: 'Your first project' });
         one('orange', 480, { name: 'Kitchen remodel', here: 2, inCall: 2, faces: F.slice(0, 2) });
-        one('teal', 480, { name: 'Linden Bakery', here: 12, inCall: 12, faces: F }, [chip('Made by Claude (set-up agent)'), keep()]);
+        one('teal', 480, { name: 'Linden Bakery', here: 12, inCall: 12, faces: F }, [chip('Made by Claude (Thomas\\'s set-up agent)'), keep()]);
         one('blue', 480, { name: 'Portugal in spring', needs: 2, here: 5, faces: F.slice(0, 3) });
         one('purple', 480, { name: 'The harbour festival and its long winter programme', here: 1, faces: F.slice(0, 1) }, [chip('You\\'re here', 'info')]);
-        one('teal', 350, { name: 'Linden Bakery', sub: line(), here: 12, inCall: 12, faces: F }, [chip('Made by Claude (set-up agent)'), keep()]);
+        one('teal', 350, { name: 'Linden Bakery', sub: line(), here: 12, inCall: 12, faces: F }, [chip('Made by Claude (Thomas\\'s set-up agent)'), keep()]);
         one('green', 350, { name: 'Garden plan', needs: 1, here: 2, faces: F.slice(0, 2) });
         [['Pure yellow', '#ffff00'], ['Pure blue', '#0000ff'], ['Near-white', '#fafafa'], ['Near-black', '#0a0a0a']].forEach(function (c) { one(c[1], 480, { name: c[0], sub: line(), here: 2, faces: F.slice(0, 2) }); });
         one('', 480, { eyebrow: 'You', name: 'Your next step', sub: line(), icon: 'fa-solid fa-bullseye' }); box.lastChild.firstChild.dataset.kind = 'you';`),

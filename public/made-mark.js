@@ -3,14 +3,15 @@
 // chooses Keep (PATCH /api/spaces/:id { madeBy: null }, owners and the admin only). Text only.
 import { confirmDialog } from '/confirm.js';
 
-export const MADE_BY = 'Made by Claude (set-up agent)';
+// "Made by Claude (Thomas's set-up agent)": the agent's whole name as the server gives owners (`madeByLabel`), gone with the agent.
+const madeByText = (space) => `Made by ${space.madeByLabel || 'a set-up agent'}`;
 
 // Draws the mark into `box` (emptied first). `space`: a space as the server lists it. `show` is false for anyone who can't choose Keep
 // (a member sees no mark). `api(method, url, body)` is the page's own; `word(w, opts)` its words; `onKept(space)` is told after the
 // server has cleared the mark; `onError(text)` gets a refusal's sentence.
 export function drawMadeMark(box, space, { show = true, api, word, onKept = () => {}, onError = () => {} }) {
   const on = Boolean(show && space && typeof space.madeBy === 'string' && space.madeBy);
-  const stamp = on ? `${space.id}|${space.name}` : '';
+  const stamp = on ? `${space.id}|${space.name}|${madeByText(space)}` : '';
   if (box.dataset.drawn === stamp && box.hidden === !on) return; // a list that draws again every few seconds leaves it, and its focus, alone
   box.dataset.drawn = stamp;
   box.replaceChildren();
@@ -18,7 +19,7 @@ export function drawMadeMark(box, space, { show = true, api, word, onKept = () =
   if (!on) return;
   const chip = document.createElement('span');
   chip.className = 'sdk-status made-mark';
-  chip.textContent = MADE_BY;
+  chip.textContent = madeByText(space);
   const keep = document.createElement('button');
   keep.type = 'button';
   keep.className = 'btn btn-small made-keep';

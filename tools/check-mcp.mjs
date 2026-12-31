@@ -181,7 +181,8 @@ try {
     const agent = (await call(server, 'POST', '/api/users', { cookie, body: { agent: true, displayName: name } })).json.user;
     for (const id of spaces) {
       const sp = (await call(server, 'GET', `/api/spaces/${id}`, { cookie: admin })).json.space;
-      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.onBehalfOf.key, agent.key] } }), `${name} joins`);
+      ok(await call(server, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { members: [...sp.members, agent.onBehalfOf.key] } }), `${name}'s person joins`);
+      ok(await call(server, 'PATCH', `/api/users/${agent.key}/spaces/${id}`, { cookie, body: { member: true } }), `${name} joins`);
     }
     const token = (await call(server, 'POST', `/api/users/${agent.key}/token`, { cookie })).json.token;
     return { key: agent.key, token };
@@ -692,8 +693,7 @@ try {
     const S = await madeAgent({ kind: 'setup', displayName: 'Builder' });
     const theirs = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Theirs', members: [mia.key] } })).json.space.id;
     const O = await madeAgent({ displayName: 'Reader' });
-    const sp = (await call(server, 'GET', `/api/spaces/${theirs}`, { cookie: admin })).json.space;
-    ok(await call(server, 'PATCH', `/api/spaces/${theirs}`, { cookie: admin, body: { members: [...sp.members, O.key] } }), 'the ordinary agent joins');
+    ok(await call(server, 'PATCH', `/api/users/${O.key}/spaces/${theirs}`, { cookie: admin, body: { member: true } }), 'the ordinary agent joins');
     const column = (body) => call(server, 'PATCH', '/api/roles/setup', { cookie: admin, body });
     const usedBy = async (who) => (await call(server, 'GET', '/api/agent/me', who.T)).json.limits;
     let made = null;
@@ -775,7 +775,7 @@ try {
       assert.equal(asked.json.ask.state, 'waiting');
       assert.ok(!(await call(server, 'GET', `/api/spaces/${made.id}`, { cookie: admin })).json.space.members.includes(mia.key), 'nothing changes yet');
       const bell = (await call(server, 'GET', '/api/notifications', { cookie: olga })).json.notifications;
-      assert.equal(bell.filter((x) => x.title === 'Builder (set-up agent) asks to add Mia to Lisbon Secret 7732.').length, 1, `one bell line for an owner: ${JSON.stringify(bell.map((x) => x.title))}`);
+      assert.equal(bell.filter((x) => x.title === 'Builder (admin\'s set-up agent) asks to add Mia to Lisbon Secret 7732.').length, 1, `one bell line for an owner: ${JSON.stringify(bell.map((x) => x.title))}`);
       const status = result(await tool(server, 'ask_status', { id: asked.json.ask.id }, S.T), 'ask_status');
       assert.deepEqual(status.json, (await call(server, 'GET', `/api/agent/asks/${asked.json.ask.id}`, S.T)).json);
       assert.deepEqual([status.json.ask.state, status.json.ask.person, status.json.ask.space], ['waiting', mia.key, made.id]);

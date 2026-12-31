@@ -85,7 +85,7 @@ function seededApp(secrets = strong) {
       // An agent account, turned off (plan-agent-access.md): the marks are kept in a copy; its token (tokens.json) is not. A
       // `chatPost` left from before the Agent column (plan-agent-matrix.md) is dropped when the record is read.
       // A set-up agent (plan-admin-agent.md): its kind is kept in a copy too.
-      { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', off: true, limits: { reads: { perMinute: 30 }, writes: { perDay: 100 } }, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
+      { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', madeBy: 'ownerkey', off: true, limits: { reads: { perMinute: 30 }, writes: { perDay: 100 } }, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
       // An ordinary agent and the person it belongs to (plan-agent-owners.md): kept, or a restore would drop the agent.
       { key: 'agentown', login: 'agent-agentown', displayName: 'ChatGPT', role: 'member', passwordHash: null, agent: true, onBehalfOf: 'ownerkey', off: true, offByOwner: true, createdAt: '2026-01-01T00:00:00.000Z' },
     ],
@@ -180,7 +180,7 @@ test('the copy carries only allowed fields, keeps each of them as it is, and non
   const back = loadStore(copy).store.data;
   assert.deepEqual(back.users.map((u) => [u.key, u.login, u.role, u.themeMode, u.passwordHash, u.linkToken, u.mfa]), [['ownerkey', 'owner', 'owner', 'light', null, null, null], ['bosskey1', 'boss', 'admin', undefined, null, null, null], ['newowner', 'newowner', 'owner', undefined, null, null, null], ['demoper1', 'mia', 'member', undefined, null, null, null], ['agentkey', 'agent-agentkey', 'member', undefined, null, null, null], ['agentown', 'agent-agentown', 'member', undefined, null, null, null]]);
   assert.equal(back.users.find((u) => u.key === 'demoper1').demo, true, 'a demo person stays marked in the copy');
-  assert.deepEqual(['agent', 'kind', 'off', 'chatPost'].map((f) => back.users.find((u) => u.key === 'agentkey')[f]), [true, 'setup', true, undefined], 'an agent stays an agent of its kind and turned off in the copy, with no chatPost');
+  assert.deepEqual(['agent', 'kind', 'madeBy', 'off', 'chatPost'].map((f) => back.users.find((u) => u.key === 'agentkey')[f]), [true, 'setup', 'ownerkey', true, undefined], 'an agent stays an agent of its kind, with who made it, and turned off in the copy, with no chatPost');
   assert.deepEqual([back.users.find((u) => u.key === 'agentown').agent, back.users.find((u) => u.key === 'agentown').onBehalfOf], [true, 'ownerkey'], 'an ordinary agent stays its person\'s in the copy');
   assert.deepEqual([back.users.find((u) => u.key === 'agentown').offByOwner, back.users[0].agentLimits, back.users[0].agentsOff], [true, { reads: { perDay: 500 } }, true], 'an owner\'s Off and the limits too');
   assert.equal(back.spaces.find((x) => x.id === 'trip01').madeBy, 'agentkey', 'the set-up agent\'s mark survives a copy');
