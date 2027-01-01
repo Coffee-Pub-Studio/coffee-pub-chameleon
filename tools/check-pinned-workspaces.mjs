@@ -173,8 +173,8 @@ try {
   const A = (await expect('space A', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Alpha', members: [keys.mod, keys.member], template: 'mine' } })).json.space;
   const B = (await expect('space B', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Beta', members: [keys.mod, keys.member], template: 'std', starter: false } })).json.space;
   const C = (await expect('space C', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Gamma', members: [keys.member], template: 'std', starter: false } })).json.space;
-  await expect('mona moderates Alpha', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${A.id}`, { token: admin, body: { permissions: { moderator: true } } });
-  await expect('mona moderates Beta', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${B.id}`, { token: admin, body: { permissions: { moderator: true } } });
+  await expect('mona moderates Alpha', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${A.id}`, { token: admin, body: { level: 'moderator' } });
+  await expect('mona moderates Beta', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${B.id}`, { token: admin, body: { level: 'moderator' } });
   const T = { admin };
   for (const [who, login] of [['mod', 'mona'], ['member', 'mia'], ['other', 'otto']]) T[who] = (await call('POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token;
   const L = (id) => `/api/spaces/${id}/layouts`;

@@ -511,11 +511,11 @@ await atest('who may change the target: the owner, the admin, a moderator of thi
   const can = async (user, over) => run(user, over).h['budget.can']();
   assert.equal(await can({ role: 'owner' }), true);
   assert.equal(await can({ role: 'admin' }), true);
-  assert.equal(await can({ role: 'member', spaces: { S1: { permissions: { moderator: true } } } }), true, 'a moderator of this space');
-  assert.equal(await can({ role: 'member', spaces: { S2: { permissions: { moderator: true } } } }), false, 'a moderator of another');
-  assert.equal(await can({ role: 'member', spaces: { S1: { permissions: { moderator: false } } } }), false);
+  assert.equal(await can({ role: 'member', spaces: { S1: { level: 'moderator' } } }), true, 'a moderator of this space');
+  assert.equal(await can({ role: 'member', spaces: { S2: { level: 'moderator' } } }), false, 'a moderator of another');
+  assert.equal(await can({ role: 'member', spaces: { S1: { level: 'member' } } }), false);
   assert.equal(await can({ role: 'member' }), false, 'a member');
-  assert.equal(await can({ role: 'guest', spaces: { S1: { permissions: { moderator: true } } } }), false, 'a guest');
+  assert.equal(await can({ role: 'guest', spaces: { S1: { level: 'moderator' } } }), false, 'a guest');
   assert.equal(await can(401), false, 'nobody signed in');
   assert.equal(await can({ role: 'owner' }, { scope: 'environment' }), false, 'outside a space');
   assert.equal(await can({ role: 'owner' }, { keyed: true }), false, 'a keyed page');

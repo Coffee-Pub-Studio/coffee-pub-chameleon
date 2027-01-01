@@ -69,7 +69,7 @@ try {
   const keys = { mod: await mk('mona'), member: await mk('mia'), other: await mk('otto'), owner: await mk('olga', 'owner') };
   const G = (await expect('a games space', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Quest', members: [keys.mod, keys.member], template: 'games', starter: false } })).json.space;
   const P = (await expect('a project space', 200, 'POST', '/api/spaces', { token: admin, body: { name: 'Launch', members: [keys.mod, keys.member], template: 'project', starter: false } })).json.space;
-  await expect('mona moderates Quest', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${G.id}`, { token: admin, body: { permissions: { moderator: true } } });
+  await expect('mona moderates Quest', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${G.id}`, { token: admin, body: { level: 'moderator' } });
   const T = { admin };
   for (const [who, login] of [['mod', 'mona'], ['member', 'mia'], ['other', 'otto'], ['owner', 'olga']]) T[who] = (await call('POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token;
   const L = (id) => `/api/spaces/${id}/layouts`;

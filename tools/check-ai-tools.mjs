@@ -688,7 +688,7 @@ try {
     for (const name of Object.keys(people)) tok[name] = await login(name, 'memberpass1234');
     const space = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Athens', members: Object.values(people).map((u) => u.key) } })).json.space;
     const other = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Porto', members: [people.pat.key] } })).json.space;
-    await call('PATCH', `/api/users/${people.mo.key}/spaces/${space.id}`, { cookie: owner, body: { permissions: { moderator: true } } });
+    await call('PATCH', `/api/users/${people.mo.key}/spaces/${space.id}`, { cookie: owner, body: { level: 'moderator' } });
     for (const id of ['research', 'todo']) {
       await call('POST', `/api/modules/bundled/${id}/install`, { cookie: owner, body: {} });
       assert.equal((await call('PATCH', `/api/modules/${id}`, { cookie: owner, body: { enabled: true, allSpaces: true } })).status, 200);

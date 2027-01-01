@@ -207,7 +207,7 @@ try {
   const B = must(await as(admin, 'POST', '/api/spaces', { name: 'Oslo', members: ['out', 'tmp'].map(K) }), 201, 'space B').json.space;
   must(await as(admin, 'PATCH', `/api/spaces/${A.id}`, { members: ['ada', 'lis', 'nol', 'mod', 'tmp'].map(K) }), 200, 'members of A');
   must(await as(admin, 'PATCH', `/api/spaces/${B.id}`, { members: ['out', 'tmp'].map(K) }), 200, 'members of B');
-  must(await as(admin, 'PATCH', `/api/users/${K('mod')}/spaces/${A.id}`, { permissions: { moderator: true } }), 200, 'mod moderates A');
+  must(await as(admin, 'PATCH', `/api/users/${K('mod')}/spaces/${A.id}`, { level: 'moderator' }), 200, 'mod moderates A');
   for (const dir of [path.join(ROOT, 'modules', 'vault'), holderDir, spotDir]) must(await as(admin, 'POST', '/api/modules', buildModule(dir).zip, 'application/zip'), 201, `install ${dir}`);
   for (const id of ['vault', 'holder', 'spot']) must(await as(admin, 'PATCH', `/api/modules/${id}`, { enabled: true, allSpaces: true }), 200, `turn on ${id}`);
   const guestToken = must(await as(admin, 'POST', `/api/spaces/${A.id}/guest-link`, {}), 200, 'guest link').json.space.guestToken;

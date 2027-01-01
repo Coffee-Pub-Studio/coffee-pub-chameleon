@@ -2346,13 +2346,13 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     },
     // The space's budget target (plan-budget-module.md, decision 5). Whether this person may change it: the space's owner,
     // the admin, or a moderator of this space (the rule Set up uses: GET /api/me, hasOwnerRights or
-    // user.spaces[<id>].permissions.moderator). The server decides again on every save. False for a guest and anywhere
+    // user.spaces[<id>].level === 'moderator'). The server decides again on every save. False for a guest and anywhere
     // but a space.
     async 'budget.can'() {
       if (module.budget !== true || scope !== 'space' || !spaceId || keyed || guestToken) return false;
       try {
         const me = (await api('GET', '/api/me')).user;
-        return Boolean(me) && me.role !== 'guest' && (['owner', 'admin'].includes(me.role) || Boolean(me.spaces?.[spaceId]?.permissions?.moderator));
+        return Boolean(me) && me.role !== 'guest' && (['owner', 'admin'].includes(me.role) || me.spaces?.[spaceId]?.level === 'moderator');
       } catch (err) {
         return false;
       }

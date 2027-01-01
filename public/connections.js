@@ -86,7 +86,7 @@ function wordsFor(id, hosted) {
     };
     case 'guests': return {
       name: `${word('guest', { cap: true })} door`, gives: `Lets ${spaces} open to ${word('guest', { many: true })} who have no account.`,
-      steps: ['Set ENABLE_GUEST_DOOR to true.', RESTART, `Open a ${word('space')}'s Configuration and turn on Visiting ${word('guest', { many: true })}.`],
+      steps: ['Set ENABLE_GUEST_DOOR to true.', RESTART, `Open a ${word('space')}'s Configuration and turn on ${word('guest', { many: true, cap: true })} from the sign-in page.`],
     };
     case 'agreements': return {
       name: 'Terms to agree to', gives: 'Everyone agrees to your terms, or a beta NDA, before coming in.',

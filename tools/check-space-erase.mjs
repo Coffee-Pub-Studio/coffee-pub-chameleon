@@ -87,7 +87,7 @@ for (const asId of [null, 'lobby']) {
     env.visits.mark(bo.key, id); // when Bo last entered it (server/visits.js, Today)
     env.noteActivity(MOD, 'saved a', ann.key, `space:${id}`);
     env.invites.set(`${id}-i`, { id: `${id}-i`, from: ann.key, to: bo.key, spaceId: id, at: Date.now() });
-    store.setSpacePrefs(bo.key, id, { permissions: { moderator: true } });
+    store.setSpacePrefs(bo.key, id, { level: 'moderator' });
     store.setPinnedSpaces(bo.key, [...store.pinnedSpaces(store.userByKey(bo.key)), id]); // pinned in their rail (plan-left-nav-cards.md)
     const pics = store.imageDir(bo.key, id);
     fs.mkdirSync(pics, { recursive: true });
@@ -204,7 +204,7 @@ try {
   const spaceB = await makeSpace('B', [modB]);
   const spaceC = await makeSpace('C', []);
   for (const [key, id] of [[modA, spaceA], [modB, spaceB]]) {
-    const r = await call('PATCH', `/api/users/${key}/spaces/${id}`, { token: admin, body: { permissions: { moderator: true } } });
+    const r = await call('PATCH', `/api/users/${key}/spaces/${id}`, { token: admin, body: { level: 'moderator' } });
     assert.equal(r.status, 200, r.text);
   }
   const upDir = upDirOf(spaceC);

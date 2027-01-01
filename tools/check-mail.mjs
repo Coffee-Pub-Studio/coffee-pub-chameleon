@@ -967,9 +967,9 @@ try {
     // Ana moderates a space that is open to guests.
     const anaKey = (await call(server, 'GET', '/api/me', { cookie: ana })).json.user.key;
     const space = (await call(server, 'POST', '/api/spaces', { cookie: olga, body: { name: 'Cellar', members: [anaKey] } })).json.space.id;
-    const ticked = await call(server, 'PATCH', `/api/users/${anaKey}/spaces/${space}`, { cookie: admin, body: { permissions: { moderator: true } } });
+    const ticked = await call(server, 'PATCH', `/api/users/${anaKey}/spaces/${space}`, { cookie: admin, body: { level: 'moderator' } });
     is(ticked, 200, 'Ana is a moderator');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8')).users.find((u) => u.key === anaKey).spaces[space].permissions.moderator, true);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8')).users.find((u) => u.key === anaKey).spaces[space].level, 'moderator');
     is(await call(server, 'PATCH', `/api/spaces/${space}`, { cookie: olga, body: { entry: 'guests' } }), 200, 'open to guests');
     const door = await call(server, 'POST', '/api/guest-door', { body: { name: 'Sam', versions: {} } });
     assert.ok(door.status < 300 && cookieOf(door), `a guest comes in: ${door.status} ${door.text}`);

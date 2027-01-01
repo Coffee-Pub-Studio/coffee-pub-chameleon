@@ -1733,7 +1733,7 @@ await live('writing: only an owner turns it on, and only for a space linked thro
 await live('set up for writes: a moderator, and issues to move', async () => {
   const mod = ok(await call('POST', '/api/users', { token: S.admin, body: { login: 'mod', displayName: 'Mo Derator', role: 'member', password: 'modpass12345678' } }), 'mod', 201).json.user.key;
   ok(await call('PATCH', `/api/spaces/${S.bugs}`, { token: S.admin, body: { members: [(await call('GET', '/api/users', { token: S.admin })).json.users.find((u) => u.login === 'mia').key, mod] } }), 'in the space');
-  ok(await call('PATCH', `/api/users/${mod}/spaces/${S.bugs}`, { token: S.admin, body: { permissions: { moderator: true } } }), 'moderates');
+  ok(await call('PATCH', `/api/users/${mod}/spaces/${S.bugs}`, { token: S.admin, body: { level: 'moderator' } }), 'moderates');
   S.mod = ok(await call('POST', '/api/login', { body: { login: 'mod', password: 'modpass12345678' } }), 'mod signs in').json.token;
   S.modKey = mod;
   const L = gh.label;

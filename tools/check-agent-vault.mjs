@@ -210,7 +210,7 @@ try {
   const S1 = await space('Bug Squash', [K('mia'), K('lis'), K('mod')]);
   const S2 = await space('Elsewhere', [K('out')]);
   const S3 = await space('Shut', [K('mia')]);
-  ok(await call(server, 'PATCH', `/api/users/${K('mod')}/spaces/${S1}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'mod moderates Bug Squash');
+  ok(await call(server, 'PATCH', `/api/users/${K('mod')}/spaces/${S1}`, { cookie: admin, body: { level: 'moderator' } }), 'mod moderates Bug Squash');
   const makeAgent = async (name, spaces) => {
     // Each agent is one person's: a person's agents share their limits.
     const mine = `of${name.toLowerCase()}`;

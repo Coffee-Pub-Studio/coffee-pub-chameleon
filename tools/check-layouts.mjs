@@ -594,7 +594,7 @@ try {
   const space = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Trip', members: [patUser.key, samUser.key], template: 'bare' } })).json.space;
   const S = space.id;
   const L = `/api/spaces/${S}/layouts`;
-  await expect('sam made moderator', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${S}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  await expect('sam made moderator', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${S}`, { cookie: owner, body: { level: 'moderator' } });
   const pat = await login('pat', 'memberpass1234');
   const sam = await login('sam', 'memberpass1234');
   const out = await login('out', 'memberpass1234');
@@ -706,7 +706,7 @@ try {
   const camp = (await call('POST', '/api/spaces', { cookie: owner2, body: { name: 'Camp', members: [patUser.key, samUser.key], template: 'bare' } })).json.space;
   assert.ok(!('defaultLayout' in camp), 'a new space stores no default: its template\'s first shown row is its first tab');
   const C = `/api/spaces/${camp.id}`;
-  await expect('sam made moderator of Camp', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${camp.id}`, { cookie: owner2, body: { permissions: { moderator: true } } });
+  await expect('sam made moderator of Camp', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${camp.id}`, { cookie: owner2, body: { level: 'moderator' } });
   const night = (await expect('moderator saves shared in Camp', 201, 'POST', `${C}/layouts`, { cookie: sam2, body: { ...SHB, name: 'Game night', shared: true } })).json.layout;
   const plan = (await expect('owner saves shared in Camp', 201, 'POST', `${C}/layouts`, { cookie: owner2, body: { ...SHB, name: 'Planning', shared: true } })).json.layout;
   const ownCamp = (await expect('owner adds a workspace of their own in Camp', 201, 'POST', `${C}/workspaces`, { cookie: owner2, body: { name: 'Mine' } })).json.workspace;
@@ -1144,7 +1144,7 @@ try {
     const W = (await call('POST', '/api/spaces', { cookie: owner2, body: { name: 'Wks', members: [patUser.key, samUser.key], template: 'bare' } })).json.space.id;
     const WL = `/api/spaces/${W}/layouts`;
     const WP = `/api/spaces/${W}`;
-    await expect('sam moderates Wks', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${W}`, { cookie: owner2, body: { permissions: { moderator: true } } });
+    await expect('sam moderates Wks', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${W}`, { cookie: owner2, body: { level: 'moderator' } });
     await expect('guests in Wks', 200, 'PATCH', WP, { cookie: owner2, body: { allowGuests: true } });
     const wGuest = `?guest=${encodeURIComponent((await expect('Wks guest link', 200, 'POST', `${WP}/guest-link`, { cookie: owner2, body: {} })).json.space.guestToken)}`;
     const read = async (cookie = pat3, query = '') => (await expect('read', 200, 'GET', `${WL}${query}`, { cookie })).json;

@@ -138,7 +138,7 @@ await test('a server of one environment: its owners and admin read it, nobody el
   }
   const space = await send(S, 'POST', '/api/spaces', { headers: { cookie: admin }, body: { name: 'Studio', members: [people.mo.key, people.pat.key] } });
   assert.equal(space.status, 200, space.text);
-  const mod = await send(S, 'PATCH', `/api/users/${people.mo.key}/spaces/${space.json.space.id}`, { headers: { cookie: admin }, body: { permissions: { moderator: true } } });
+  const mod = await send(S, 'PATCH', `/api/users/${people.mo.key}/spaces/${space.json.space.id}`, { headers: { cookie: admin }, body: { level: 'moderator' } });
   assert.equal(mod.status, 200, mod.text);
 
   // An agent's token, and the stream key, open nothing here.

@@ -124,8 +124,8 @@ export async function seedSpace(call, count) {
   const A = await space('Alpha', [keys.mod, keys.member, keys.member2, keys.agent]);
   const B = await space('Beta', [keys.modB, keys.member]);
   await expect('Alpha takes guests', 200, 'PATCH', `/api/spaces/${A}`, { who: admin, body: { entry: 'guests' } });
-  await expect('mona moderates Alpha', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${A}`, { who: admin, body: { permissions: { moderator: true } } });
-  await expect('mox moderates Beta', 200, 'PATCH', `/api/users/${keys.modB}/spaces/${B}`, { who: admin, body: { permissions: { moderator: true } } });
+  await expect('mona moderates Alpha', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${A}`, { who: admin, body: { level: 'moderator' } });
+  await expect('mox moderates Beta', 200, 'PATCH', `/api/users/${keys.modB}/spaces/${B}`, { who: admin, body: { level: 'moderator' } });
   const T = { admin };
   for (const [who, login] of [['owner', 'olive'], ['mod', 'mona'], ['member', 'mia'], ['member2', 'sam'], ['other', 'otto'], ['modB', 'mox']]) T[who] = (await expect(`${login} signs in`, 200, 'POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token;
   T.agent = { bearer: (await expect('the agent\'s token', 201, 'POST', `/api/users/${keys.agent}/token`, { who: admin })).json.token };

@@ -52,7 +52,7 @@ try {
   // A space made before the template changed: from Projects, then made as an old one was.
   const made = await expect('a space on Projects', 200, 'POST', '/api/spaces', { who: T.admin, body: { name: 'Old plan', description: 'Kept as it is', starter: false, template: 'project', members: [keys.mod, keys.member, keys.agent] } });
   const S = made.json.space.id;
-  await expect('mona moderates it', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${S}`, { who: T.admin, body: { permissions: { moderator: true } } });
+  await expect('mona moderates it', 200, 'PATCH', `/api/users/${keys.mod}/spaces/${S}`, { who: T.admin, body: { level: 'moderator' } });
   const seeded = await layouts(S);
   same(seeded.shared.map((l) => l.name), [SHARED.name], 'a new space has the template\'s shared workspace');
   const old = seeded.shared[0].id;

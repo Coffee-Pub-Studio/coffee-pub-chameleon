@@ -451,7 +451,7 @@ try {
   if (!todo.json.module?.enabled) await expect('todo on', 200, 'PATCH', '/api/modules/todo', { cookie: admin, body: { enabled: true } });
   S = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Trip', members: [pat.key, sam.key, moUser.key, rate.key, agent.key] } })).json.space.id;
   const T = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Other trip', members: [outUser.key, rate.key] } })).json.space.id;
-  await expect('mo moderates', 200, 'PATCH', `/api/users/${moUser.key}/spaces/${S}`, { cookie: admin, body: { permissions: { moderator: true } } });
+  await expect('mo moderates', 200, 'PATCH', `/api/users/${moUser.key}/spaces/${S}`, { cookie: admin, body: { level: 'moderator' } });
   const sessions = { owner: await sessionOf('olive', 'memberpass1234'), pat: await sessionOf('pat', 'memberpass1234'), sam: await sessionOf('sam', 'memberpass1234'), mo: await sessionOf('mo', 'memberpass1234'), out: await sessionOf('out', 'memberpass1234'), rate: await sessionOf('rate', 'memberpass1234') };
   for (const id of [S, T]) await expect('guests allowed', 200, 'PATCH', `/api/spaces/${id}`, { cookie: admin, body: { allowGuests: true } });
   const guestS = `guest=${encodeURIComponent((await expect('guest link', 200, 'POST', `/api/spaces/${S}/guest-link`, { cookie: admin, body: {} })).json.space.guestToken)}`;

@@ -278,7 +278,7 @@ try {
   const made = await asAdmin('POST', '/api/spaces', { name: 'Launch', members: [mia.key, mo.key] });
   assert.equal(made.status, 200, made.text);
   const space = made.json.space;
-  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${space.id}`, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${space.id}`, { level: 'moderator' })).status, 200);
   const other = (await asAdmin('POST', '/api/spaces', { name: 'Other', members: [mia.key] })).json.space;
   { const r = await asAdmin('POST', '/api/modules/bundled/pm-plans/install'); assert.equal(r.status, 201, r.text); }
   assert.equal((await asAdmin('PATCH', '/api/modules/pm-plans', { enabled: true, spaces: [space.id, other.id] })).status, 200);

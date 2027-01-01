@@ -18,7 +18,7 @@
  *     a delete action, in its own words, and none for a module without one or with only a `destructive` action; its key can
  *     never be a module's own permission key.
  * Live, on throwaway servers:
- *   - with AGENT_TOKENS on, GET /api/roles has `columns` (the four, then agent), `never` (guest, agent) and the "Agents"
+ *   - with AGENT_TOKENS on, GET /api/roles has `columns` (the five, then agent), `never` (visitor, guest, agent) and the "Agents"
  *     rows with agentOnly; the Agent column's defaults are today's (read Chat and see members on, Send chat messages off,
  *     module rows at their member default, every never row off); a never row on PATCH is 400 with its sentence; an
  *     agent-only row on a person's column is 400;
@@ -365,9 +365,9 @@ try {
     const r = await call(server, 'GET', '/api/roles', { cookie: admin });
     ok(r, 'roles');
     roles = r.json;
-    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'guest', 'agent']);
+    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'visitor', 'guest', 'agent']);
     assert.deepEqual(Object.keys(roles.roles), roles.columns);
-    assert.deepEqual(Object.keys(roles.never).sort(), ['agent', 'guest']);
+    assert.deepEqual(Object.keys(roles.never).sort(), ['agent', 'guest', 'visitor']);
     const keys = roles.permissions.map((p) => p.key);
     for (const k of roles.never.agent) assert.ok(keys.includes(k), `never names ${k}, which is no row`);
     for (const k of ['conference', 'sendPictures', 'react', 'shareScreen', 'privateCall', 'startAside', 'canMute', 'canKick', 'canInvite', 'manageComments', 'useAi', 'image_profile', 'module.vault.see_all', 'module.todo.clear']) {
@@ -476,7 +476,7 @@ try {
       assert.ok(group.length > 1 && !group.slice(0, -1).some((k) => k.endsWith('.agentDeleteDirect')), `${id}: after the module's own rows`);
       assert.equal(r.roles.agent[key], false, `${id}: off by default`);
       assert.ok(!r.never.agent.includes(key), `${id}: tickable for an agent`);
-      for (const col of ['moderator', 'member', 'guest']) assert.ok(!r.roles[col][key], `${id}: no ${col} has it`);
+      for (const col of ['moderator', 'member', 'visitor', 'guest']) assert.ok(!r.roles[col][key], `${id}: no ${col} has it`);
     }
     assert.equal(r.permissions.find((p) => p.key === 'module.todo.agentDeleteDirect').label, 'Delete tasks without asking');
     assert.ok(!keys.includes('module.vault.agentDeleteDirect'), 'a module without a delete action has no row');
@@ -527,9 +527,9 @@ try {
     const r = await call(server, 'GET', '/api/roles', { cookie: admin2 });
     ok(r, 'roles');
     assert.deepEqual(Object.keys(r.json).sort(), ['columns', 'never', 'permissions', 'roles']);
-    assert.deepEqual(r.json.columns, ['owner', 'moderator', 'member', 'guest']);
+    assert.deepEqual(r.json.columns, ['owner', 'moderator', 'member', 'visitor', 'guest']);
     assert.deepEqual(Object.keys(r.json.roles), r.json.columns);
-    assert.deepEqual(Object.keys(r.json.never), ['guest']);
+    assert.deepEqual(Object.keys(r.json.never), ['visitor', 'guest']);
     assert.ok(!r.json.permissions.some((p) => p.agentOnly || p.key === 'agentMembers'), 'no agent rows');
     refused(await call(server, 'PATCH', '/api/roles/agent', { cookie: admin2, body: { chat: true } }), 404, 'no such role', 'the agent column');
     ok(await call(server, 'PATCH', '/api/roles/member', { cookie: admin2, body: { chat: false } }), 'a person\'s column as before');

@@ -146,8 +146,8 @@ try {
   const inv = await make('Closed', null, [keys.mod, keys.member]);
   const acc = await make('Accounts', 'accounts', [keys.mod, keys.member]);
   const gst = await make('Guests', 'guests', [keys.mod, keys.member]);
-  assert.equal((await call('PATCH', `/api/users/${keys.mod}/spaces/${inv}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
-  for (const id of [acc, gst]) await call('PATCH', `/api/users/${keys.mod}/spaces/${id}`, { token: admin, body: { permissions: { moderator: true } } });
+  assert.equal((await call('PATCH', `/api/users/${keys.mod}/spaces/${inv}`, { token: admin, body: { level: 'moderator' } })).status, 200);
+  for (const id of [acc, gst]) await call('PATCH', `/api/users/${keys.mod}/spaces/${id}`, { token: admin, body: { level: 'moderator' } });
   const T = {
     owner: await signIn('olive', 'memberpass1234'),
     mod: await signIn('mona', 'memberpass1234'),

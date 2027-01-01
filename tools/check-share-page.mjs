@@ -336,7 +336,7 @@ try {
   const members = ['pat', 'mo', 'max'].map((w) => people[w].key);
   const trip = (await json('POST', '/api/spaces', admin, { name: 'Rome Secret Trip', members: [...members, agent.key] })).json.space;
   const other = (await json('POST', '/api/spaces', admin, { name: 'Oslo', members: [people.lou.key, people.mo.key] })).json.space;
-  for (const w of ['mo', 'max']) same((await json('PATCH', `/api/users/${people[w].key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200, `${w} moderates the trip`);
+  for (const w of ['mo', 'max']) same((await json('PATCH', `/api/users/${people[w].key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200, `${w} moderates the trip`);
   same((await json('POST', '/api/modules/bundled/travel/install', admin, {})).status < 300, true, 'the bundled Itinerary installs');
   same((await json('PATCH', '/api/modules/travel', admin, { enabled: true })).status, 200, 'the Itinerary turns on');
   same((await json('POST', '/api/modules/bundled/vault/install', admin, {})).status < 300, true, 'the bundled Vault installs');
@@ -534,7 +534,7 @@ try {
   same((await json('PATCH', `/api/spaces/${trip.id}`, admin, { members: ['pat', 'max'].map((w) => people[w].key) })).status, 200, 'the maker is taken out of the space');
   same((await pub(T, '', { ip: '10.0.3.2' })).json, ENDED, 'the link has ended');
   same((await json('PATCH', `/api/spaces/${trip.id}`, admin, { members })).status, 200, 'and put back');
-  same((await json('PATCH', `/api/users/${people.mo.key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200, 'a moderator again');
+  same((await json('PATCH', `/api/users/${people.mo.key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200, 'a moderator again');
   same((await pub(T, '', { ip: '10.0.3.3' })).status, 200, 'it opens again');
 
   // --- the space deleted, the module turned off ---------------------------------------------------------------------

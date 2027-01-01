@@ -347,7 +347,7 @@ try {
   const out = await makeUser('ola'); // in no space
   const campaign = (await asAdmin('POST', '/api/spaces', { name: 'Dragon', members: [mia.key, mo.key], template: 'games' })).json.space;
   const trip = (await asAdmin('POST', '/api/spaces', { name: 'Lisbon', members: [mia.key, mo.key] })).json.space;
-  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${campaign.id}`, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${campaign.id}`, { level: 'moderator' })).status, 200);
   const ctx2 = (who, space) => who('GET', `/api/modules/travel/context?scope=space&space=${space}`);
   const stored = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, 'app.json'), 'utf8')).spaces.find((s) => s.id === id);
 
@@ -400,7 +400,7 @@ try {
     const stranger = await out.as('GET', `/api/spaces/${campaign.id}`);
     assert.equal(stranger.text.includes('Gaming') || stranger.text.includes('games'), false, 'an outsider reads what an unseen space reads');
     const plain = (await asAdmin('POST', '/api/spaces', { name: 'Plain', members: [mo.key] })).json.space;
-    assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${plain.id}`, { permissions: { moderator: true } })).status, 200);
+    assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${plain.id}`, { level: 'moderator' })).status, 200);
     const none = (await mo.as('GET', `/api/spaces/${plain.id}`)).json.space;
     assert.equal(none.template, 'travel', "a space made with none named records the environment's");
     assert.equal(none.templateName, templates.get('travel').name, 'and a moderator reads its name like any other');

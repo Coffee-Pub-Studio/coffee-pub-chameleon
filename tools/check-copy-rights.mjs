@@ -132,7 +132,7 @@ try {
     cookies[name] = await login(name);
   }
   const S = (await ok('POST', '/api/spaces', { name: 'Lisbon', starter: false, members: [users.sam, users.mia, users.olga] })).space.id;
-  await ok('PATCH', `/api/users/${users.mia}/spaces/${S}`, { permissions: { moderator: true } });
+  await ok('PATCH', `/api/users/${users.mia}/spaces/${S}`, { level: 'moderator' });
   const guestToken = (await call('POST', `/api/spaces/${S}/guest-link`)).json?.space?.guestToken || (await call('GET', `/api/spaces/${S}`)).json?.space?.guestToken;
   assert.ok(guestToken, 'the space has a guest link');
   const asGuest = (method, url, body) => request(server, method, `${url}${url.includes('?') ? '&' : '?'}guest=${encodeURIComponent(guestToken)}`, { body });

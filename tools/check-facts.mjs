@@ -227,7 +227,7 @@ try {
     if (!r.json.module?.enabled) await expect(`${id} on`, 200, 'PATCH', `/api/modules/${id}`, { cookie: admin, body: { enabled: true } });
   }
   const S = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Trip', members: [patUser.key, samUser.key, moUser.key] } })).json.space.id;
-  await expect('mo moderates', 200, 'PATCH', `/api/users/${moUser.key}/spaces/${S}`, { cookie: admin, body: { permissions: { moderator: true } } });
+  await expect('mo moderates', 200, 'PATCH', `/api/users/${moUser.key}/spaces/${S}`, { cookie: admin, body: { level: 'moderator' } });
   const pat = await login('pat', 'memberpass1234');
   const sam = await login('sam', 'memberpass1234');
   const mo = await login('mo', 'memberpass1234');
@@ -432,7 +432,7 @@ try {
   ok(guestRead.status === 401 && !guestRead.text.includes('budget'), `a guest cannot read Set up's record (${guestRead.status})`);
   // A moderator of another space is not a moderator here.
   const S2 = (await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Other', members: [samUser.key] } })).json.space.id;
-  await expect('sam moderates the other space', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${S2}`, { cookie: admin, body: { permissions: { moderator: true } } });
+  await expect('sam moderates the other space', 200, 'PATCH', `/api/users/${samUser.key}/spaces/${S2}`, { cookie: admin, body: { level: 'moderator' } });
   const samHere = await call('PATCH', P, { cookie: sam, body: { budget: { amount: 1 } } });
   assert.deepEqual([samHere.status, samHere.json], [403, ownersOnly], 'a moderator elsewhere may not set it here');
   ok((await call('GET', P, { cookie: sam })).status === 403, 'nor read Set up\'s record here');

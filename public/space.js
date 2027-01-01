@@ -3184,7 +3184,7 @@ const phaseChipWanted = () => Boolean(currentSpace) && !inAside() && !viewingHom
 // Owners, the admin and the space's moderators edit the dates (PATCH /api/spaces/:id); a member reads them.
 function canEditPhases() {
   if (!currentSpace || inAside() || !me || guestToken || me.role === 'guest') return false;
-  return hasOwnerRights(me) || Boolean(me.spaces?.[currentSpace.id]?.permissions?.moderator);
+  return hasOwnerRights(me) || me.spaces?.[currentSpace.id]?.level === 'moderator';
 }
 function phaseToday() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function phaseTimeline() {
@@ -3894,7 +3894,7 @@ function paintSpaceSwitcher(seg, icon) {
 // --- Set up (space-setup.js) ----------------------------------------------------------------------------
 // Edit's place (plan-one-bar.md, decision 5, step 4; plan-setup-panel.md, steps 1 to 3): a `setup` tool in the top bar's
 // right zone before the bell and your picture (step 7), for owners, the admin and this space's moderators (GET /api/me:
-// hasOwnerRights, or user.spaces[<id>].permissions.moderator). Pressing it puts `body.setting-up` on, shows the tool
+// hasOwnerRights, or user.spaces[<id>].level === 'moderator'). Pressing it puts `body.setting-up` on, shows the tool
 // pressed, turns the space's name in the bar into an input (in the switcher's place, placeSetupName below) and opens
 // the side panel with its sections (a full-screen sheet on a phone); pressing it again is Cancel. The address fragment
 // picks the section (#details, #members, #phases, #layout, #tags, #ai, a module's place #module-<id>, #modules for the first
@@ -3913,7 +3913,7 @@ setupNameInput.className = 'setup-bar-name';
 setupNameInput.maxLength = 40;
 setupNameInput.autocomplete = 'off';
 setupNameInput.setAttribute('aria-label', 'Name');
-const isModeratorHere = () => Boolean(currentSpace && me?.spaces?.[currentSpace.id]?.permissions?.moderator);
+const isModeratorHere = () => Boolean(currentSpace) && me?.spaces?.[currentSpace.id]?.level === 'moderator';
 const canSetUp = () => Boolean(currentSpace) && !inAside() && !viewingHome && !guestToken && Boolean(me) && me.role !== 'guest' && (hasOwnerRights(me) || isModeratorHere());
 const setupShown = () => canSetUp(); // shown while open too, pressed (nav.setActive in enterSetup and leaveSetup); a member has none
 // The panel's sections in the address: the fragment it opened with, and the section shown while it is open; gone with it.
@@ -6440,7 +6440,7 @@ function dropSharedChat() {
 function canModerateChat() {
   if (!currentSpace || currentSpace.isAside || !me || me.role === 'guest') return false;
   if (hasOwnerRights(me)) return true;
-  return Boolean(me.spaces?.[currentSpace.id]?.permissions?.moderator);
+  return me.spaces?.[currentSpace.id]?.level === 'moderator';
 }
 // Who sees a message is the author's to change, both ways, on any stored message (plan-chat-model.md, decisions 3 and
 // 9). Pictures are never stored and a guest's command echo stays on their page, so neither is a button; guests share

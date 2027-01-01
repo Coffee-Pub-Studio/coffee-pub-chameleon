@@ -223,7 +223,7 @@ try {
   await test('a moderator who joined on their own leaves as anyone does, and still removes nobody else', async () => {
     await join('sam', open);
     await join('otto', open);
-    assert.equal((await call(server, 'PATCH', `/api/users/${K.sam}/spaces/${open}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
+    assert.equal((await call(server, 'PATCH', `/api/users/${K.sam}/spaces/${open}`, { token: admin, body: { level: 'moderator' } })).status, 200);
     assert.equal((await leave('sam', open, K.otto)).status, 403);
     assert.equal((await leave('sam', open)).status, 200);
     assert.equal((await call(server, 'GET', `/api/spaces/${open}`, { token: T.sam })).status, 403, 'no Set up any more');
@@ -238,15 +238,15 @@ try {
       ['an owner PATCH', () => call(server, 'PATCH', `/api/spaces/${id}`, { token: T.olive, body: { members: [] } })],
     ]) {
       await join('sam', id);
-      assert.equal((await call(server, 'PATCH', `/api/users/${K.sam}/spaces/${id}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
+      assert.equal((await call(server, 'PATCH', `/api/users/${K.sam}/spaces/${id}`, { token: admin, body: { level: 'moderator' } })).status, 200);
       assert.equal((await call(server, 'GET', `/api/spaces/${id}`, { token: T.sam })).status, 200, `${how}: a moderator opens Set up`);
       await patch(id, { members: [K.sam, K.mia] });
-      assert.equal((await mine('sam'))[id].permissions.moderator, true, `${how}: an owner's change to others leaves the tick`);
+      assert.equal((await mine('sam'))[id].level, 'moderator', `${how}: an owner's change to others leaves the tick`);
       const gone = await off();
       assert.equal(gone.status, 200, `${how}: ${gone.text}`);
-      assert.equal(stored().users.find((u) => u.key === K.sam).spaces[id].permissions.moderator, false, `${how}: not stored`);
+      assert.equal(stored().users.find((u) => u.key === K.sam).spaces[id].level, undefined, `${how}: not stored`);
       await join('sam', id);
-      assert.equal((await mine('sam'))[id].permissions.moderator, false, `${how}: back in, not ticked`);
+      assert.equal((await mine('sam'))[id].level, 'member', `${how}: back in, not ticked`);
       assert.equal((await call(server, 'GET', `/api/spaces/${id}`, { token: T.sam })).status, 403, `${how}: no Set up`);
       await patch(id, { members: [] });
     }

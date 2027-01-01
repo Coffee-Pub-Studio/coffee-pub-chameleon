@@ -212,7 +212,7 @@ async function main() {
       const made2 = {};
       for (const [login, displayName] of [['mia', 'Mia'], ['max', 'Max']]) { const r = await adm('POST', '/api/users', { login, displayName, role: 'member', password: PASSWORD }); expect(r.status === 201, `limits: could not make ${login}`); made2[login] = r.json.user; }
       const camp = (await adm('POST', '/api/spaces', { name: 'Camp', description: '', members: [made2.max.key, ag.key] })).json.space;
-      expect((await adm('PATCH', `/api/users/${made2.max.key}/spaces/${camp.id}`, { permissions: { moderator: true } })).status === 200, 'limits: could not make Max a moderator');
+      expect((await adm('PATCH', `/api/users/${made2.max.key}/spaces/${camp.id}`, { level: 'moderator' })).status === 200, 'limits: could not make Max a moderator');
       await signIn('mia', lim); await signIn('max', lim);
       // Three reads by the agent itself, so there is something used today.
       const made = await adm('POST', `/api/users/${ag.key}/token`, { expires: '30d' });
@@ -665,19 +665,19 @@ async function main() {
         const s = document.getElementById('roles-agent-never');
         return { heads, rows, groups, summary: s.querySelector('summary').textContent.trim(), sentence: [...s.querySelectorAll('.sdk-more-body p')].map((p) => p.textContent).join(' '), sentenceShown: !s.hidden && s.getClientRects().length > 0 }; // under the grid, behind its own disclosure
       })()`);
-      // Without the Agent column: four columns, no Agents group, no sentence.
+      // Without the Agent column: five columns, no Agents group, no sentence.
       {
         const t = await open(1280, 'dark', 'admin', plain);
         await go(t, '/admin#roles');
         await t.waitFor('#roles-table tbody tr');
         const g = await grid(t);
-        expect(g.heads.length === 4 && !g.heads.includes('Agent'), `AGENT_TOKENS off: the columns are ${g.heads.join(', ')}`);
+        expect(g.heads.length === 5 && !g.heads.includes('Agent'), `AGENT_TOKENS off: the columns are ${g.heads.join(', ')}`);
         expect(!g.groups.includes('Agents') && !g.sentenceShown, 'AGENT_TOKENS off: the grid shows the Agents group or the agent sentence');
         expect(t.problems.length === 0, `roles grid, agents off: ${t.problems.join('; ')}`);
         await t.close();
       }
       const roles = (await call('admin', 'GET', '/api/roles')).json;
-      expect(roles.columns.join() === 'owner,moderator,member,guest,agent', `the server's columns are ${roles.columns}`);
+      expect(roles.columns.join() === 'owner,moderator,member,visitor,guest,agent', `the server's columns are ${roles.columns}`);
       const neverAgent = new Set(roles.never.agent);
       const SENTENCE = "For objects, an agent deletes only where you tick Delete without asking, and only what it made; anything else waits for a person's approval. With Ask to delete ticked it may ask, and nothing goes until an owner, the admin or that space's moderator approves each one. Tags are separate. With \"Rename, recolour and delete a space's tags\" ticked, an agent changes and deletes tags at once, and a deleted tag can't be brought back. It never clears a module, changes roles, makes tokens or other agents, changes this environment's settings or billing, uses the host console, works outside its own spaces, or becomes a moderator, owner or admin. An agent also can't do what the person it belongs to can't.";
       for (const [width, mode] of [[1280, 'dark'], [390, 'dark']]) {
@@ -685,11 +685,11 @@ async function main() {
         await go(t, '/admin#roles');
         await t.waitFor('#roles-table tbody tr');
         const g = await grid(t);
-        expect(g.heads.join() === 'Owner,Moderator,Member,Guest,Agent', `at ${width}: the columns are ${g.heads.join(', ')}`);
-        expect(g.rows.length > 5 && g.rows.every((r) => r.cells === 6 && r.boxes.length === 5), `at ${width}: a row is not six cells wide (the cells are not aligned)`);
+        expect(g.heads.join() === 'Owner,Moderator,Member,Visitor,Guest,Agent', `at ${width}: the columns are ${g.heads.join(', ')}`);
+        expect(g.rows.length > 5 && g.rows.every((r) => r.cells === 7 && r.boxes.length === 6), `at ${width}: a row is not seven cells wide (the cells are not aligned)`);
         // A never cell has no box, and every other cell of the Agent column has one.
         const bad = g.rows.filter((r) => r.perm !== null || r.boxes.some(Boolean)).filter((r) => {
-          const key = r.perm; const agentBox = r.boxes[4];
+          const key = r.perm; const agentBox = r.boxes[5];
           return key && (neverAgent.has(key) ? agentBox : !agentBox);
         });
         expect(bad.length === 0, `at ${width}: the Agent column's boxes are not the server's never list (${bad.map((r) => r.label).join(', ')})`);
@@ -703,7 +703,7 @@ async function main() {
         expect(g.groups.includes('Agents') && agentRows.length >= 1, `at ${width}: the Agents group is not drawn`);
         for (const p of agentRows) {
           const row = g.rows.find((r) => r.perm === p.key);
-          expect(row && row.boxes.join() === 'false,false,false,false,true', `at ${width}: the "${p.label}" row's boxes are ${row && row.boxes} (only the Agent column has one)`);
+          expect(row && row.boxes.join() === 'false,false,false,false,false,true', `at ${width}: the "${p.label}" row's boxes are ${row && row.boxes} (only the Agent column has one)`);
         }
         expect(g.sentenceShown && g.summary === 'What an agent never does' && g.sentence.trim() === SENTENCE, `at ${width}: the sentence under the grid reads "${g.sentence.trim()}"`);
         expect(await t.eval(`(() => { const s = document.getElementById('roles-agent-never'); const w = document.querySelector('.sdk-table-wrap'); return !!(w.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) && s.closest('#manage-content-roles') !== null; })()`), `at ${width}: the sentence is not under the grid`);
@@ -979,22 +979,22 @@ async function main() {
       const sr = await rowOf(t, made.key);
       expect(sr.name === "Claude (admin's set-up agent)" && sr.sub === 'Owner: admin \u00b7 Sets up spaces', `its row reads ${JSON.stringify(sr)}`);
       const roles = (await call('admin', 'GET', '/api/roles', undefined, setup)).json;
-      expect(roles.columns.join() === 'owner,moderator,member,guest,agent,setup', `the server's columns are ${roles.columns}`);
+      expect(roles.columns.join() === 'owner,moderator,member,visitor,guest,agent,setup', `the server's columns are ${roles.columns}`);
       await go(t, '/admin#roles');
       await t.waitFor('#roles-table tbody tr');
       const g = await t.eval(`(() => ({
         heads: [...document.querySelectorAll('#roles-table thead th')].slice(1).map((h) => h.textContent.trim()),
         rows: [...document.querySelectorAll('#roles-table tbody tr:not(.sdk-table-group)')].map((tr) => ({ key: (tr.querySelector('input') || { dataset: {} }).dataset.perm || null, cells: tr.children.length, boxes: [...tr.querySelectorAll('td')].map((td) => !!td.querySelector('input')) })),
       }))()`);
-      expect(g.heads.join() === 'Owner,Moderator,Member,Guest,Agent,Set-up agent', `the columns are ${g.heads.join(', ')}`);
-      expect(g.rows.every((r) => r.cells === 7), 'a row is not seven cells wide');
+      expect(g.heads.join() === 'Owner,Moderator,Member,Visitor,Guest,Agent,Set-up agent', `the columns are ${g.heads.join(', ')}`);
+      expect(g.rows.every((r) => r.cells === 8), 'a row is not eight cells wide');
       for (const key of ['agentMakeSpaces', 'agentChangeSpaces', 'agentAskPeople']) {
         const row = g.rows.find((r) => r.key === key);
-        expect(row && row.boxes.join() === 'false,false,false,false,false,true', `the ${key} row's boxes are ${row && row.boxes}`);
+        expect(row && row.boxes.join() === 'false,false,false,false,false,false,true', `the ${key} row's boxes are ${row && row.boxes}`);
       }
       const members = g.rows.find((r) => r.key === 'agentMembers');
-      expect(members && members.boxes.join() === 'false,false,false,false,true,false', `the agentMembers row's boxes are ${members && members.boxes}`);
-      expect(g.rows.filter((r) => r.key && !['agentMakeSpaces', 'agentChangeSpaces', 'agentAskPeople'].includes(r.key)).every((r) => !r.boxes[5]), 'a box under Set-up agent on a row it can never have');
+      expect(members && members.boxes.join() === 'false,false,false,false,false,true,false', `the agentMembers row's boxes are ${members && members.boxes}`);
+      expect(g.rows.filter((r) => r.key && !['agentMakeSpaces', 'agentChangeSpaces', 'agentAskPeople'].includes(r.key)).every((r) => !r.boxes[6]), 'a box under Set-up agent on a row it can never have');
       await press(t, '#roles-table input[data-role="setup"][data-perm="agentMakeSpaces"]');
       await sleep(500);
       expect((await call('admin', 'GET', '/api/roles', undefined, setup)).json.roles.setup.agentMakeSpaces === true, 'a tick in the Set-up agent column did not save');
@@ -1284,7 +1284,7 @@ async function main() {
       const max = users.find((u) => u.login === 'max');
       const agent = (await adm('POST', '/api/users', { agent: true, displayName: 'Claude' })).json.user;
       const camp = (await adm('POST', '/api/spaces', { name: 'Camp', members: [agent.key, mia.key, max.key] })).json.space.id;
-      expect((await adm('PATCH', `/api/users/${max.key}/spaces/${camp}`, { permissions: { moderator: true } })).status === 200, 'review: Max is not a moderator');
+      expect((await adm('PATCH', `/api/users/${max.key}/spaces/${camp}`, { level: 'moderator' })).status === 200, 'review: Max is not a moderator');
       for (const id of ['polls', 'todo']) {
         expect((await adm('POST', `/api/modules/bundled/${id}/install`, {})).status === 201, `review: ${id} did not install`);
         expect((await adm('PATCH', `/api/modules/${id}`, { enabled: true, allSpaces: true })).status === 200, `review: ${id} is not on`);
@@ -1436,7 +1436,7 @@ async function main() {
           expect(drawn.map((r) => r.key).sort().join() === direct.map((p) => p.key).sort().join(), `direct ${width}: the grid draws ${drawn.map((r) => r.key)}, the server lists ${direct.map((p) => p.key)}`);
           for (const r of drawn) {
             const p = direct.find((x) => x.key === r.key);
-            expect(r.label === p.label && r.group === p.group && r.boxes.join() === 'false,false,false,false,true' && (width !== 1280 || r.checked.join() === 'false'), `direct ${width}: the row ${r.key} reads ${JSON.stringify(r)}`);
+            expect(r.label === p.label && r.group === p.group && r.boxes.join() === 'false,false,false,false,false,true' && (width !== 1280 || r.checked.join() === 'false'), `direct ${width}: the row ${r.key} reads ${JSON.stringify(r)}`);
             const inGroup = rows.filter((x) => x.group === r.group);
             expect(inGroup[inGroup.length - 1].key === r.key, `direct ${width}: ${r.key} is not last in ${r.group}`);
           }

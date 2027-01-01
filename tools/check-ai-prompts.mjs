@@ -250,7 +250,7 @@ try {
   const mk = async (name) => (await call('POST', '/api/users', { cookie: owner, body: { login: name, displayName: name, role: 'member', password: 'memberpass1234' } })).json.user;
   const [pat, sam, quin, mo, kit] = [await mk('pat'), await mk('sam'), await mk('quin'), await mk('mo'), await mk('kit')];
   const space = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Trip', members: [pat.key, sam.key, quin.key, mo.key, kit.key] } })).json.space;
-  await call('PATCH', `/api/users/${mo.key}/spaces/${space.id}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  await call('PATCH', `/api/users/${mo.key}/spaces/${space.id}`, { cookie: owner, body: { level: 'moderator' } });
   const other = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Elsewhere', members: [pat.key] } })).json.space;
   const tok = { pat: await login('pat', 'memberpass1234'), sam: await login('sam', 'memberpass1234'), quin: await login('quin', 'memberpass1234'), mo: await login('mo', 'memberpass1234'), kit: await login('kit', 'memberpass1234') };
   const A = `/api/spaces/${space.id}/ai`;

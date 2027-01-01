@@ -202,7 +202,7 @@ try {
   const alice = await mk('alice', 'member');
   const mod = await mk('mod', 'member');
   const space = (await call('POST', '/api/spaces', { token: owner, body: { name: 'One', members: [alice.key, mod.key] } })).json.space;
-  await call('PATCH', `/api/users/${mod.key}/spaces/${space.id}`, { token: owner, body: { permissions: { moderator: true } } });
+  await call('PATCH', `/api/users/${mod.key}/spaces/${space.id}`, { token: owner, body: { level: 'moderator' } });
   const aliceT = await signIn('alice', 'memberpass1234');
   const modT = await signIn('mod', 'memberpass1234');
   const stream = (await call('GET', '/api/me', { token: owner })).json.streamKey;

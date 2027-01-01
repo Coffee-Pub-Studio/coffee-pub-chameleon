@@ -192,7 +192,7 @@ try {
   const keys = ['ana', 'ben', 'mod'].map((k) => people[k].key);
   const S = ok(await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...keys, agent.key] } }), 'Camp').space.id;
   const T = ok(await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Other', members: [...keys, people.out.key] } }), 'Other').space.id;
-  ok(await call('PATCH', `/api/users/${people.mod.key}/spaces/${S}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Mod is a moderator');
+  ok(await call('PATCH', `/api/users/${people.mod.key}/spaces/${S}`, { cookie: admin, body: { level: 'moderator' } }), 'Mod is a moderator');
   const token = ok(await call('POST', `/api/users/${agent.key}/token`, { cookie: admin }), 'its token', 201).token;
   ok(await call('PATCH', '/api/roles/agent', { cookie: admin, body: { chat: true, chatRead: true } }), 'an agent that may post');
   const guestToken = ok(await call('POST', `/api/spaces/${S}/guest-link`, { cookie: admin, body: {} }), 'a guest link').space.guestToken;

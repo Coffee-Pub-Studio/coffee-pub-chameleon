@@ -211,7 +211,7 @@ try {
 
   await test('the column: shown with AGENT_SETUP, only its three rows, all off; never rows are 400; its rows are no one else\'s', async () => {
     const roles = (await call(server, 'GET', '/api/roles', { cookie: admin })).json;
-    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'guest', 'agent', 'setup']);
+    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'visitor', 'guest', 'agent', 'setup']);
     const rows = roles.permissions.filter((p) => p.column === 'setup');
     assert.deepEqual(rows.map((p) => p.key), ['agentMakeSpaces', 'agentChangeSpaces', 'agentAskPeople']);
     assert.deepEqual(rows.map((p) => p.label), ['Make spaces', 'Rename and change spaces', 'Ask to add people']);
@@ -310,7 +310,7 @@ try {
     refused(await C(made.id, { name: 'X' }), 404, 'no such space', 'not a member any more');
     ok(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: admin, body: { members: [S.user.key, mia.key] } }), 'back');
     ok(await C(made.id, { name: 'Lisbon 2027' }), 'its own again');
-    ok(await call(server, 'PATCH', `/api/users/${mia.key}/spaces/${made.id}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Mia moderates the one she is added to');
+    ok(await call(server, 'PATCH', `/api/users/${mia.key}/spaces/${made.id}`, { cookie: admin, body: { level: 'moderator' } }), 'Mia moderates the one she is added to');
     refused(await call(server, 'PATCH', `/api/spaces/${made.id}`, { cookie: miaC, body: { madeBy: null } }), 403, 'owners only', 'nor a moderator');
   });
 
@@ -323,7 +323,7 @@ try {
       ['GET', `/api/modules/todo/data?scope=space&space=${made.id}`], ['GET', '/api/objects/kinds'],
       ['PATCH', `/api/spaces/${made.id}`, { name: 'x' }], ['DELETE', `/api/spaces/${made.id}`], ['POST', '/api/spaces', { name: 'x' }],
       ['GET', `/api/spaces/${made.id}`], ['PUT', `/api/spaces/${made.id}/image`], ['GET', '/api/users'], ['PATCH', '/api/settings', { setupAgents: true }],
-      ['PATCH', `/api/users/${mia.key}/spaces/${made.id}`, { permissions: { moderator: true } }], ['POST', `/api/users/${S.user.key}/token`],
+      ['PATCH', `/api/users/${mia.key}/spaces/${made.id}`, { level: 'moderator' }], ['POST', `/api/users/${S.user.key}/token`],
     ]) refused(await call(server, method, url, { ...S.T, body }), 403, CANT, `set-up agent: ${method} ${url}`);
     ok(await call(server, 'GET', `/api/spaces/${made.id}/members`, O.T), 'the ordinary agent still reads members');
     for (const r of SETUP_OWN) {
@@ -499,7 +499,7 @@ try {
 
   await test('the moderator tick and taking off: approve does it, decline does not', async () => {
     const tick = (await ask(A, porto.id, { ask: 'moderator', person: mia.key, on: true })).json.ask.id;
-    const flag = async () => (await call(server, 'GET', `/api/users/${mia.key}`, { cookie: admin })).json.user.spaces[porto.id].permissions.moderator;
+    const flag = async () => (await call(server, 'GET', `/api/users/${mia.key}`, { cookie: admin })).json.user.spaces[porto.id].level === 'moderator';
     assert.equal(await flag(), false, 'not yet');
     ok(await answer(A, tick, 'approve'), 'approved');
     assert.equal(await flag(), true, 'Mia moderates Porto');
@@ -712,7 +712,7 @@ try {
     refused(await call(server, 'GET', '/api/agent/me', S.T), 401, INVALID, 'its token');
     ok(await call(server, 'GET', '/api/agent/me', O.T), 'the ordinary agent');
     const roles = (await call(server, 'GET', '/api/roles', { cookie: admin })).json;
-    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'guest', 'agent']);
+    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'visitor', 'guest', 'agent']);
     assert.ok(!('setup' in roles.never) && !roles.permissions.some((p) => p.column === 'setup'), 'no set-up rows');
     refused(await call(server, 'PATCH', '/api/roles/setup', { cookie: admin, body: { agentMakeSpaces: true } }), 404, 'no such role', 'the set-up column');
     const settings = (await call(server, 'GET', '/api/settings', { cookie: admin })).json.settings;
@@ -729,7 +729,7 @@ try {
   await test('AGENT_SETUP without AGENT_TOKENS: off, and said so at start', async () => {
     assert.match(server.out, /AGENT_SETUP=true needs AGENT_TOKENS=true too/);
     const roles = (await call(server, 'GET', '/api/roles', { cookie: admin })).json;
-    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'guest']);
+    assert.deepEqual(roles.columns, ['owner', 'moderator', 'member', 'visitor', 'guest']);
     refused(await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, kind: 'setup' } }), 403, 'Agents are off on this server.', 'a set-up agent');
   });
   await server.stop();

@@ -177,17 +177,17 @@ try {
   const real = await call('POST', 'eps', '/api/spaces', { name: 'Real Trip', description: 'Mine.', members: [mia.json.user.key, epsKey], starter: false }, epsOwner);
   assert.ok(real.status < 300, real.text);
   const realId = real.json.space.id;
-  assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${realId}`, { permissions: { moderator: true } }, epsOwner)).status, 200);
+  assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${realId}`, { level: 'moderator' }, epsOwner)).status, 200);
   const refusedMod = await ask('eps', { demo: 'travel', modules: ['todo', 'polls'] });
   assert.equal(refusedMod.status, 409, refusedMod.text);
   assert.equal(refusedMod.json.error, 'The demo person "mia" is a moderator of "Real Trip", a real trip, so the demo is not loaded. Take away their moderator tick there, or remove the account first.');
   await unchanged('eps', epsBefore, 'a moderator of a real space');
   assert.equal((await call('POST', 'eps', '/api/login', { login: 'mia', password: OWNER_PASSWORD })).status, 200, 'her old password still works');
   // Not a moderator of the real space any more, and a moderator of a demo space (the marker): the load goes through.
-  assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${realId}`, { permissions: { moderator: false } }, epsOwner)).status, 200);
+  assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${realId}`, { level: 'member' }, epsOwner)).status, 200);
   const marked = await call('POST', 'eps', '/api/spaces', { name: 'An older demo', description: 'A demo with made-up people. Old.', members: [mia.json.user.key, epsKey], starter: false }, epsOwner);
   assert.ok(marked.status < 300, marked.text);
-  assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${marked.json.space.id}`, { permissions: { moderator: true } }, epsOwner)).status, 200);
+  assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${marked.json.space.id}`, { level: 'moderator' }, epsOwner)).status, 200);
   const fine = await ask('eps', { demo: 'travel', modules: ['maps'] });
   assert.equal(fine.status, 200, fine.text);
   assert.ok(fine.json.turnedOn.some((m) => m.id === 'maps'), 'a demo space moderator may be loaded, and the ticked module came on');
@@ -201,14 +201,14 @@ try {
   assert.ok(open.status < 300, open.text);
   const openId = open.json.space.id;
   assert.equal((await call('PATCH', 'zeta', `/api/spaces/${openId}`, { entry: 'accounts' }, zOwner)).status, 200, 'the space is open to accounts');
-  assert.equal((await call('PATCH', 'zeta', `/api/users/${zmia.json.user.key}/spaces/${openId}`, { permissions: { moderator: true } }, zOwner)).status, 200);
+  assert.equal((await call('PATCH', 'zeta', `/api/users/${zmia.json.user.key}/spaces/${openId}`, { level: 'moderator' }, zOwner)).status, 200);
   assert.equal((await call('DELETE', 'zeta', `/api/spaces/${openId}/members/${zmia.json.user.key}`, undefined, zOwner)).status, 200, 'she is taken out of the space');
   const left = await ask('zeta', { demo: 'travel', modules: ['todo'] });
   assert.equal(left.status, 200, left.text);
   assert.ok(left.json.turnedOn.some((m) => m.id === 'todo'), 'the ticked module came on');
   const zAgain = (await call('PATCH', 'zeta', `/api/spaces/${openId}`, { members: [zmia.json.user.key, zKey] }, zOwner));
   assert.equal(zAgain.status, 200, zAgain.text);
-  assert.equal((await call('GET', 'zeta', `/api/users/${zmia.json.user.key}`, undefined, zOwner)).json.user.spaces[openId].permissions.moderator, false, 'added again, she is not its moderator');
+  assert.equal((await call('GET', 'zeta', `/api/users/${zmia.json.user.key}`, undefined, zOwner)).json.user.spaces[openId].level, 'member', 'added again, she is not its moderator');
 
   // A member limit smaller than the demo needs: refused before a module comes on or an account is made.
   const tBefore = await onIds('theta');

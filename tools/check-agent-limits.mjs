@@ -246,7 +246,7 @@ try {
   const camp = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [one.of, one.key, two.of, two.key, mia.key, max.key] } })).json.space.id;
   // An agent is put in a space by its own person (a members list adds nobody's).
   for (const a of [one, two]) ok(await call(server, 'PATCH', `/api/users/${a.key}/spaces/${camp}`, { cookie: a.cookie, body: { member: true } }), 'its person adds it');
-  ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
+  ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { level: 'moderator' } }), 'Max moderates Camp');
   const miaCookie = await signIn(server, 'mia', 'mia-password-1');
   const maxCookie = await signIn(server, 'max', 'max-password-1');
   const olga = await signIn(server, 'olga', 'olga-password-1');

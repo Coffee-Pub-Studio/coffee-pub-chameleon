@@ -267,7 +267,7 @@ try {
     for (const l of ['mia', 'lee', 'sam']) assert.equal(users.filter((u) => u.login === l).length, 1, `one ${l}`);
   });
 
-  await step('(e2) a rerun keeps Visiting guests and Request access; a demo left closed stays closed (plan-guest-today.md, step 1)', async () => {
+  await step('(e2) a rerun keeps Guests from the sign-in page and Request access; a demo left closed stays closed (plan-guest-today.md, step 1)', async () => {
     const G = await boot({ ENABLE_GUEST_DOOR: 'true' });
     const guestList = async () => {
       const door = await fetch(`${G.base}/api/guest-door`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Visitor' }) });
@@ -286,7 +286,7 @@ try {
     assert.notEqual(again.space.id, travel.space.id, 'a new space');
     assert.ok(!again.skipped.some((x) => x.module === 'guests'), JSON.stringify(again.skipped));
     const now = (await G.api('GET', `/api/spaces/${again.space.id}`)).json.space;
-    assert.equal(now.entry, 'guests', 'Visiting guests is kept');
+    assert.equal(now.entry, 'guests', 'Guests from the sign-in page is kept');
     assert.equal(now.requestAccess, true, 'Request access is kept');
     assert.deepEqual((await guestList()).map((x) => x.id), [again.space.id], 'after the reset a guest still sees it, under its new id');
     const gamesAgain = await G.run({ templateId: 'games' });

@@ -648,7 +648,7 @@ try {
   n += 1;
 
   // Moderators and owners never see another's private messages.
-  await call('PATCH', `/api/users/${ids.sam}/spaces/${S}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  await call('PATCH', `/api/users/${ids.sam}/spaces/${S}`, { cookie: owner, body: { level: 'moderator' } });
   await nobodyElseSees('sam as moderator');
   const modDelete = await call('DELETE', `/api/spaces/${S}/chat/${asked.json.id}`, { cookie: sam });
   assert.deepEqual([modDelete.status, modDelete.json.error], [404, 'no such message'], "a moderator cannot delete someone's private message");
@@ -744,8 +744,8 @@ try {
   assert.ok(mia && mod && max && oli, 'four more accounts');
   const C = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Clearing', members: [mia.key, mod.key, max.key] } })).json.space.id;
   const D = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Elsewhere', members: [max.key] } })).json.space.id;
-  assert.equal((await call('PATCH', `/api/users/${mod.key}/spaces/${C}`, { cookie: owner, body: { permissions: { moderator: true } } })).status, 200);
-  assert.equal((await call('PATCH', `/api/users/${max.key}/spaces/${D}`, { cookie: owner, body: { permissions: { moderator: true } } })).status, 200);
+  assert.equal((await call('PATCH', `/api/users/${mod.key}/spaces/${C}`, { cookie: owner, body: { level: 'moderator' } })).status, 200);
+  assert.equal((await call('PATCH', `/api/users/${max.key}/spaces/${D}`, { cookie: owner, body: { level: 'moderator' } })).status, 200);
   const cookies = { admin: owner, mia: await login('mia', 'memberpass1234'), mod: await login('mod', 'memberpass1234'), max: await login('max', 'memberpass1234'), oli: await login('oli', 'memberpass1234') };
   const keys = { admin: null, mia: mia.key, mod: mod.key, max: max.key, oli: oli.key };
   await listenLive(`/api/live?space=${C}`, owner);

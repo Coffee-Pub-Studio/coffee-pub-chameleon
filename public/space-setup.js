@@ -208,14 +208,14 @@ export function tabOfField(f, tabs = null, homes = {}) {
 }
 
 // The four switches of Who can enter, from the stored fields: `open` (Members of the space; off = closed for set up),
-// `accounts` (all the environment's members), `invited` (Invited guests: the guest link) and `visiting` (Visiting guests, from
-// the sign-in page). The nesting is the radios' own: Visiting guests needs All members.
+// `accounts` (all the environment's members), `invited` (Invited guests: the guest link) and `visiting` (Guests from
+// the sign-in page). The nesting is the radios' own: Guests from the sign-in page needs All members.
 export function entrySwitches(draft = {}) {
   const entry = draft.entry === 'accounts' || draft.entry === 'guests' ? draft.entry : 'invited';
   return { open: draft.closed !== true, accounts: entry !== 'invited', invited: draft.allowGuests !== false, visiting: entry === 'guests' };
 }
-// The draft after one switch is turned on or off. Visiting guests on turns All members on; All members off turns Visiting
-// guests off; closing changes only `closed`, so reopening restores exactly what was set.
+// The draft after one switch is turned on or off. Guests from the sign-in page on turns All members on; All members off turns them
+// off; closing changes only `closed`, so reopening restores exactly what was set.
 export function withEntrySwitch(draft = {}, which, on) {
   const next = { ...draft };
   const now = entrySwitches(draft);
@@ -697,11 +697,11 @@ export function createSpaceSetup(deps) {
           ${switchRow('setup-open', '<span id="setup-open-label"></span>')}
           ${switchRow('setup-entry-accounts', `All <span id="setup-environment-name"></span> ${esc(membersWord())}`)}
           ${switchRow('setup-allow-guests', esc(`Invited ${guestsMany}`))}
-          ${switchRow('setup-entry-guests', esc(`Visiting ${guestsMany}`))}
+          ${switchRow('setup-entry-guests', esc(`${word('guest', { many: true, cap: true })} from the sign-in page`))}
         </div>
         ${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}
         ${hintHtml(`The host has ${esc(word('guest'))} sign-in off, so this does nothing yet.`, 'setup-door-note', { hidden: true })}
-        ${moreHtml(`<p>${esc(membersWord(true))} of the ${esc(spaceWord())} come in. All ${esc(membersWord())} see it on Home and can join it.</p><p>Invited ${esc(guestsMany)} come in with a ${esc(word('guest'))} link. Visiting ${esc(guestsMany)} come in from the sign-in page with just a name.</p><p>Closing it for set up keeps what the other switches say.</p>`, { id: 'setup-entry-more' })}
+        ${moreHtml(`<p>${esc(membersWord(true))} of the ${esc(spaceWord())} come in. All ${esc(membersWord())} see it on Home and can join it.</p><p>Invited ${esc(guestsMany)} come in with a ${esc(word('guest'))} link. ${esc(word('guest', { many: true, cap: true }))} from the sign-in page come in with just a name.</p><p>Closing it for set up keeps what the other switches say.</p>`, { id: 'setup-entry-more' })}
         ${switchRow('setup-request-access', 'People can ask to come in', 'They see the name, picture and description, and can ask.')}`, { titleId: 'setup-entry-heading' }));
       parts.push(groupHtml('waiting', 'Waiting to come in', '<div id="setup-waiting"></div><p class="setup-links-status" id="setup-waiting-status" role="status" aria-live="polite"></p>'));
     }
@@ -1498,7 +1498,7 @@ export function createSpaceSetup(deps) {
   }
 
   // The four switches of Who can enter from the draft (entrySwitches). Closed for set up dims the other three, which keep
-  // their values; Visiting guests is dimmed too while the host's guest sign-in is off, with one line saying so.
+  // their values; Guests from the sign-in page is dimmed too while the host's guest sign-in is off, with one line saying so.
   function paintEntry() {
     const sw = entrySwitches(state.draft);
     const closed = !sw.open;
@@ -2468,7 +2468,7 @@ export function createSpaceSetup(deps) {
     if (!state || state.space.id !== space.id) return;
     if (record) { takeServerSpace(record); takeCall(record, lookCall); }
     takePhaseSetup(phaseSetup, record && record.phases);
-    // Visiting guests does something only while the host's guest sign-in is on; the environment's name is in the second switch.
+    // Guests from the sign-in page does something only while the host's guest sign-in is on; the environment's name is in the second switch.
     const branding = await api('GET', '/api/branding').catch(() => ({}));
     if (!state || state.space.id !== space.id) return;
     state.door = Boolean(branding.guestDoor);

@@ -120,7 +120,7 @@ try {
   assert.equal(r.status, 200, r.text);
   assert.deepEqual(r.json.space.members, [mia], 'a member who adds a space is one of its members');
   const miaMe = (await call('GET', '/api/me', { token: miaToken })).json.user;
-  assert.equal(miaMe.spaces[r.json.space.id].permissions.moderator, true, 'and its moderator');
+  assert.equal(miaMe.spaces[r.json.space.id].level, 'moderator', 'and its moderator');
   r = await call('POST', '/api/spaces', { token: miaToken, body: { name: 'No', starter: false } });
   assert.equal(r.status, 403, 'a member cannot set an owner-only field');
   assert.match(r.json.error, /^Only owners can set that for a new space\.$/);

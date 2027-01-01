@@ -1101,7 +1101,7 @@ try {
   const other = (await json('POST', '/api/spaces', admin, { name: 'Oslo', members: [people.lou.key] })).json.space;
   await json('PATCH', `/api/spaces/${trip.id}`, admin, { members });
   await json('PATCH', `/api/spaces/${other.id}`, admin, { members: [people.lou.key] });
-  assert.equal((await json('PATCH', `/api/users/${people.mo.key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await json('PATCH', `/api/users/${people.mo.key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200);
   const up = await send(A, 'POST', '/api/modules', { cookie: admin, headers: { 'content-type': 'application/zip' }, body: shelfZip() });
   same(up.status, 201, `a module that declares library installs: ${up.text}`);
   const libFolder = await send(A, 'POST', '/api/modules', { cookie: admin, headers: { 'content-type': 'application/zip' }, body: shelfZip([{ key: 'maps', label: 'Maps', type: 'files', scope: 'environment', folder: 'library' }]) });

@@ -121,7 +121,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth, takeAddress, addressOfResource } = require('./oauth');
-const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
+const { DEFAULT_THEME, Store, VISITOR, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseSets = require('./phase-set'); // a set of phases and its measure, a template's or a space's own (plan-space-phases.md)
@@ -1791,7 +1791,7 @@ function requirementsFirst(list) {
 // choice for the old key (Manage > Roles, settings.roles) is carried to the new key, once, and the old key removed, so
 // nobody gains or loses anything by the rename. By shape: once the old key is gone there is nothing left to carry, so
 // running it again does nothing. Run for every installed module, after anything is installed or updated. Recorded in
-// the module's activity and the log. (Per-space grants hold only the Moderator tick, never a module's key.)
+// the module's activity and the log. (A person's level in a space is no grant: it names no module's key.)
 function carryReplacedGrants(env) {
   const where = BASE_DOMAIN && env.slug ? `[${env.slug}] ` : '';
   for (const m of env.modules.list()) {
@@ -2316,7 +2316,7 @@ function publicUser(req, u, opts = {}) {
     spaces[space.id] = {
       images: Object.fromEntries(SLOTS.map((slot) => [slot, !!u.spaces[space.id]?.images?.[slot]])),
       useDefaultImages: u.spaces[space.id]?.useDefaultImages !== false,
-      permissions: store.spaceFlags(u.key, space.id), // the stored ticks, for the profile page
+      level: store.spaceLevel(u.key, space.id), // moderator, member or visitor there
       effective: store.spacePermissions(u.key, space.id), // what they can actually do there
       // Whether they hold an address for this space (plan-space-calendars.md, section 1), for the same people who see
       // the personal one: never its hash.
@@ -2440,9 +2440,9 @@ function isIn(user, space) {
   return Boolean(user && space && space.members.includes(user.key)
     && spaceAccess.mayEnter({ key: user.key, owner: hasOwnerRights(user), moderates: moderates(user, space) ? [space.id] : [] }, space));
 }
-// A member ticked as this space's moderator (Manage > People, the space's permissions).
+// A member whose level in this space is moderator.
 function moderates(user, space) {
-  return Boolean(user && space && space.members.includes(user.key) && store.spaceFlags(user.key, space.id).moderator);
+  return Boolean(user && space && space.members.includes(user.key) && store.spaceLevel(user.key, space.id) === 'moderator');
 }
 // A space answered to the person who changed it: whole for those who edit the budget (owners, the admin, a moderator
 // of that space), without the budget for anyone else (a member's guest link).
@@ -3462,7 +3462,7 @@ function cantOpenFor(env, t) {
   for (const id of ids) {
     const manifest = manifests.get(id);
     for (const p of manifest?.permissions || []) {
-      const d = permissionDefaults(p.default);
+      const d = permissionDefaults(p.default, p.key === manifest.access?.read);
       for (const role of Object.keys(rolePermissions)) rolePermissions[role][`module.${id}.${p.key}`] = d[role];
       if (manifest.library && vaultTypes.GUEST_LOCKED.includes(p.key)) rolePermissions.guest[`module.${id}.${p.key}`] = false;
     }
@@ -3710,12 +3710,12 @@ function demoAsked(req, env, verb) {
 }
 // Whether this demo is in the environment now: a marked space with its name.
 const demoPresent = (env, demoFile) => env.store.spaces.some((sp) => sp.name === demoFile.name && String(sp.description || '').startsWith(demoLoader.MARKER));
-// The stored moderator ticks of a login on every space there is, member or not (the API lists only a person's present spaces).
+// The stored moderator levels of a login on every space there is, member or not (the API lists only a person's present spaces).
 function demoModeratesOf(env) {
   return (login) => {
     const u = env.store.userByLogin(login);
     if (!u || !u.spaces) return [];
-    return Object.entries(u.spaces).filter(([, e]) => e && e.permissions && e.permissions.moderator === true)
+    return Object.entries(u.spaces).filter(([, e]) => e && e.level === 'moderator')
       .map(([id]) => env.store.spaceById(id)).filter(Boolean)
       .map((sp) => ({ name: sp.name, description: sp.description, member: sp.members.includes(u.key) }));
   };
@@ -7426,7 +7426,7 @@ app.post('/api/spaces', (req, res) => {
   // `starter: false` makes the space without its template's starter content (the demo loader's own space).
   if (wanted !== undefined && typeof wanted !== 'boolean') return res.status(400).json({ error: 'starter must be true or false.' });
   const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key, byMember: !owner });
-  if (!owner) store.setSpacePrefs(user.key, made.id, { permissions: { moderator: true } });
+  if (!owner) store.setSpacePrefs(user.key, made.id, { level: 'moderator' });
   tellAdded(addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
   // two spaces made at once each get their own, and nothing else reaches a space before it has its starter content.
@@ -7462,7 +7462,7 @@ app.get('/api/spaces/:id', requireUser, (req, res) => {
 // plan-settings-cleanup.md decision 12, so there is no `defaultLayout`) and `budget` (the target,
 // plan-budget-module.md, decision 5) and `tone` (the space's colour, plan-left-nav-cards.md; Thomas, 2026-12-21: "Moderators too") and `agentsOff` (whether agents may work here, plan-agent-owners.md, choice 13) and nothing else: any other field in a moderator's body is "owners only". The values go through store.updateSpace's rules, the same as
 // an owner's. Whether the page may offer Set up comes from /api/me: hasOwnerRights, or
-// user.spaces[<id>].permissions.moderator.
+// user.spaces[<id>].level ('moderator').
 const MODERATOR_SPACE_FIELDS = ['phases', 'phaseSet', 'phasesOff', 'tabs', 'budget', 'closed', 'call', 'tone', 'agentsOff'];
 app.patch('/api/spaces/:id', requireUser, (req, res) => {
   const body = req.body || {};
@@ -7505,7 +7505,7 @@ const phaseCover = {
     const perms = modulePerms(who, space.id);
     const mayWrite = (who.user && hasOwnerRights(who.user)) || modules.enabledAll().some(({ manifest, entry }) => manifest.scope.includes('space')
       && modules.onInSpace(entry, manifest, space.id) && moduleSpaceAccess(entry, who, space) && moduleCan(manifest, perms, 'write'));
-    return mayWrite ? null : `Only someone who can write in ${word('module', { a: true })} that is on in this ${word('space')} can move its dates.`;
+    return mayWrite ? null : roleRefusal(perms, 'write', `Only someone who can write in ${word('module', { a: true })} that is on in this ${word('space')} can move its dates.`);
   },
   // Moves the end: { moved: false } or { moved: true, phases, before, label } (`before` the dates as they were, `label` the
   // main phase's name). Throws with a status when the day is too far or the phase rule refuses the dates.
@@ -8242,14 +8242,14 @@ app.post('/api/users/:key/asks/:id', requireManagerOf, (req, res) => {
       }
       // The store calls a person's Set up runs: the members list, taking one off, the moderator tick.
       const membersBefore = [...space.members];
-      const tickBefore = store.spaceFlags(a.person, space.id).moderator === true;
+      const tickBefore = store.spaceLevel(a.person, space.id) === 'moderator';
       if (a.ask === 'add') store.updateSpace(space.id, { members: [...space.members, a.person] });
       else if (a.ask === 'remove') { store.removeMember(space.id, a.person); endAgentAsks(); }
-      else store.setSpacePrefs(a.person, space.id, { permissions: { moderator: a.on } });
+      else store.setSpacePrefs(a.person, space.id, { level: a.on ? 'moderator' : 'member' });
       // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
       const now = store.spaceById(space.id);
       if (a.ask === 'remove') endCallsOfRemoved(now, membersBefore);
-      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceFlags(a.person, space.id).moderator === true, by: owner.key, byName: asker, userByKey: addedUsers }));
+      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceLevel(a.person, space.id) === 'moderator', by: owner.key, byName: asker, userByKey: addedUsers }));
       else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
   } catch (err) {
@@ -8698,7 +8698,7 @@ function undoAgentFile(req, res, given, match) {
 // admin anywhere, and that space's moderators. Never an agent.
 function agentReviewer(user, spaceId) {
   if (!user || user.agent) return false;
-  return hasOwnerRights(user) || Boolean(store.spaceFlags(user.key, spaceId).moderator);
+  return hasOwnerRights(user) || store.spaceLevel(user.key, spaceId) === 'moderator';
 }
 // Whose asks and changes in `space` this person answers, sees and undoes, as a test of an agent's key, or null for none: every
 // agent's for a reviewer (agentReviewer); for anyone else in the space only their own agents' (plan-agent-owners.md, decision 4).
@@ -9077,7 +9077,7 @@ function setupAskProblem({ ask, person, on }, space) {
   if (ask === 'add' && inIt) return `They are in this ${word('space')} already.`;
   if (ask !== 'add' && !inIt) return `They are not in this ${word('space')}.`;
   if (ask === 'moderator') {
-    const is = Boolean(who.spaces?.[space.id]?.permissions?.moderator);
+    const is = store.spaceLevel(who.key, space.id) === 'moderator';
     if (on && is) return `They are its ${word('moderator')} already.`;
     if (!on && !is) return `They are not its ${word('moderator')}.`;
   }
@@ -9562,16 +9562,19 @@ app.delete('/api/users/:key/images/:slot', requireOwner, (req, res) => {
 // campaigns with two different characters). Admin-only, same as the
 // defaults themselves.
 // Per-space settings for one member: which pictures apply there, and what
-// they're allowed to do (Permissions on their profile's Spaces tab).
+// their level there (on their profile's Spaces tab). Owners and the admin only.
+// `level` is moderator, member or visitor there (400 for anything else, and for an agent anything but member).
 // { member: true } instead adds an agent to the space, by its person only and only into a space they are in
 // (plan-agent-owners.md, decision 3); DELETE /api/spaces/:id/members/:key takes it off.
 app.patch('/api/users/:key/spaces/:spaceId', requireManagerOf, (req, res) => {
   if ((req.body || {}).member !== undefined) return addOwnAgentToSpace(req, res);
   if (!isOwner(req)) return requireOwner(req, res);
-  const tickBefore = store.spaceFlags(req.params.key, req.params.spaceId).moderator === true;
+  const { level, useDefaultImages } = req.body || {};
+  if (level === undefined && useDefaultImages === undefined) return res.status(400).json({ error: 'Send a level or useDefaultImages: there is nothing to change.' });
+  const tickBefore = store.spaceLevel(req.params.key, req.params.spaceId) === 'moderator';
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
-  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceFlags(req.params.key, req.params.spaceId).moderator === true, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
-  liveAccessChanged(); // the moderator tick, say: what they may read there is asked again now
+  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceLevel(req.params.key, req.params.spaceId) === 'moderator', by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+  liveAccessChanged(); // their level: what they may read there is asked again now
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 function addOwnAgentToSpace(req, res) {
@@ -10079,8 +10082,13 @@ function modulePerms(who, spaceId) {
 
 function moduleCan(manifest, perms, need) {
   const guard = need && manifest.access?.[need];
+  if (!guard && need === 'write' && perms[VISITOR]) return false; // a visitor writes in no module, one that asks for no permission included
   return !guard || Boolean(perms[`module.${manifest.id}.${guard}`]);
 }
+
+// What a refused permission says: a visitor asking to write is told so by name, anyone else `otherwise`.
+const visitorRefusal = () => `${word('visitor', { many: true, cap: true })} can't change this ${word('space')}.`;
+const roleRefusal = (perms, need, otherwise) => (perms[VISITOR] && need !== 'read' ? visitorRefusal() : otherwise);
 
 // Resolve the module, scope and permission for a data call. Sends the error
 // itself and returns null when the caller may not.
@@ -10132,7 +10140,7 @@ function moduleAccessAt({ manifest, entry }, who, scope, space, need) {
   // access.personWrite where it names one, else access.write. Everything else that needs `write` (the AI, link previews,
   // notify, schedule) takes access.write in every scope.
   const guard = need === 'own' ? (scope === 'person' && manifest.access?.personWrite ? 'personWrite' : 'write') : need;
-  if (!moduleCan(manifest, perms, guard)) return { status: 403, error: `your role can't do that in this ${word('module')}` };
+  if (!moduleCan(manifest, perms, guard)) return { status: 403, error: roleRefusal(perms, need, `your role can't do that in this ${word('module')}`) };
   if (shutFromGuests(who, manifest, spaceId)) return { status: 403, error: guestsShutRefusal(manifest) };
   return { ctx: { manifest, entry, scope, spaceId, scopeKey: scopeKeyOf(scope, { spaceId, userKey: who.user?.key }), who, perms, by: who.system ? issuesLib.SYSTEM_BY : who.user?.key || 'guest', hide: hiddenFor(who, manifest, spaceId) } };
 }
@@ -10266,7 +10274,7 @@ app.put('/api/spaces/:id/attention/:module', (req, res) => {
   const found = modules.enabled(req.params.module);
   if (!found) return res.status(404).json({ error: `There is no such ${word('module')}.` });
   if (!attentionModule(req.params.module, ctx)) return res.status(403).json({ error: `That ${word('module')} is not available here for you.` });
-  if (!moduleCan(found.manifest, ctx.perms, 'write')) return res.status(403).json({ error: `Your role can't do that in this ${word('module')}.` });
+  if (!moduleCan(found.manifest, ctx.perms, 'write')) return res.status(403).json({ error: roleRefusal(ctx.perms, 'write', `Your role can't do that in this ${word('module')}.`) });
   const { report, error } = cleanAttention(req.body);
   if (error) return res.status(400).json({ error });
   attention.set(ctx.space.id, ctx.who.user.key, found.manifest.id, report);
@@ -10278,7 +10286,7 @@ app.delete('/api/spaces/:id/attention/:module', (req, res) => {
   const found = modules.enabled(req.params.module);
   if (!found) return res.status(404).json({ error: `There is no such ${word('module')}.` });
   if (!attentionModule(req.params.module, ctx)) return res.status(403).json({ error: `That ${word('module')} is not available here for you.` });
-  if (!moduleCan(found.manifest, ctx.perms, 'write')) return res.status(403).json({ error: `Your role can't do that in this ${word('module')}.` });
+  if (!moduleCan(found.manifest, ctx.perms, 'write')) return res.status(403).json({ error: roleRefusal(ctx.perms, 'write', `Your role can't do that in this ${word('module')}.`) });
   attention.clear(ctx.space.id, ctx.who.user.key, found.manifest.id);
   res.json({ ok: true });
 });
@@ -10313,7 +10321,7 @@ function factsWriter(req, res, ctx) {
   const found = modules.enabled(req.params.module);
   if (!found) return void res.status(404).json({ error: `There is no such ${word('module')}.` });
   if (!attentionModule(req.params.module, ctx)) return void res.status(403).json({ error: `That ${word('module')} is not available here for you.` });
-  if (!moduleCan(found.manifest, ctx.perms, 'write')) return void res.status(403).json({ error: `Your role can't do that in this ${word('module')}.` });
+  if (!moduleCan(found.manifest, ctx.perms, 'write')) return void res.status(403).json({ error: roleRefusal(ctx.perms, 'write', `Your role can't do that in this ${word('module')}.`) });
   return found;
 }
 app.put('/api/spaces/:id/facts/:module', (req, res) => {
@@ -10363,7 +10371,7 @@ function tagsModule(ctx, from, res, need) {
   if (manifest.tags !== true) return void res.status(403).json({ error: `That ${word('module')} does not use tags.` });
   const refused = moduleSpaceRefusal(entry, ctx.who, ctx.space, `That ${word('module')}`);
   if (refused) return void res.status(403).json({ error: `${refused}.` });
-  if (!moduleCan(manifest, ctx.perms, 'read') || (need === 'write' && !moduleCan(manifest, ctx.perms, 'write'))) return void res.status(403).json({ error: `Your role can't do that in this ${word('module')}.` });
+  if (!moduleCan(manifest, ctx.perms, 'read') || (need === 'write' && !moduleCan(manifest, ctx.perms, 'write'))) return void res.status(403).json({ error: roleRefusal(ctx.perms, need, `Your role can't do that in this ${word('module')}.`) });
   if (shutFromGuests(ctx.who, manifest, ctx.space.id)) return void res.status(403).json({ error: guestsShutRefusal(manifest) });
   return found;
 }
@@ -10409,7 +10417,7 @@ app.post('/api/spaces/:id/tags', (req, res) => {
 function tagsManager(req, res) {
   const ctx = tagsFor(req, res);
   if (!ctx) return null;
-  if (!ctx.who.user || !ctx.perms.manageTags) return void res.status(403).json({ error: tagRefusal('rename, recolour or delete') });
+  if (!ctx.who.user || !ctx.perms.manageTags) return void res.status(403).json({ error: roleRefusal(ctx.perms, 'write', tagRefusal('rename, recolour or delete')) });
   if (!tagsBodyOk(req, res)) return null;
   const from = req.query.from;
   if (from !== undefined && !tagsModule(ctx, from, res, 'read')) return null;
@@ -10526,7 +10534,7 @@ function layoutSpaceFor(req, res) {
   if (!space || closedTo(req, space)) return void res.status(entryStatus(req, space)).json(entryBody(req, space, `There is no such ${word('space')}.`));
   const allowed = who.user ? hasOwnerRights(who.user) || userIsIn(who.user, space) : who.guestSpace.id === space.id;
   if (!allowed) return void res.status(403).json({ error: `You are not in that ${word('space')}.` });
-  const canShare = Boolean(who.user) && (hasOwnerRights(who.user) || Boolean(store.spaceFlags(who.user.key, space.id).moderator));
+  const canShare = Boolean(who.user) && (hasOwnerRights(who.user) || store.spaceLevel(who.user.key, space.id) === 'moderator');
   // canSetDefault: who may PATCH the space's tabs (the name stays; the first shown tab opens first, plan-settings-cleanup.md
   // decision 12) -- owners, the admin and this space's moderators: the same people who share layouts.
   return { who, space, canShare, canSetDefault: canShare };
@@ -11721,7 +11729,7 @@ function liveAccessChanged() {
 function chatModerator(who, space) {
   if (!who.user || space.aside) return false; // nobody runs an aside's chat: each deletes their own
   if (hasOwnerRights(who.user)) return true;
-  return Boolean(store.spaceFlags(who.user.key, space.id).moderator);
+  return store.spaceLevel(who.user.key, space.id) === 'moderator';
 }
 
 // --- who a message names, and who is told (GitHub #2304; server/chat-mentions.js) ------------------------------------------
@@ -12524,6 +12532,7 @@ const aiPolicy = createAiPolicy({
 function aiRoleWord(user, space) {
   if (hasOwnerRights(user)) return word('owner');
   if (space && moderates(user, space)) return word('moderator');
+  if (space && store.spaceLevel(user.key, space.id) === 'visitor') return word('visitor');
   return ['moderator', 'member', 'guest'].includes(user.role) ? word(user.role) : word('member');
 }
 // The summaries (no text) of every object `who` may read in one place ({ scope: 'space', space } or { scope: 'environment' }),
@@ -15194,7 +15203,7 @@ mountSpaceDashboard(app, {
   // Whether the module routes count the person in the space (moduleSpaceRefusal's rule): a member, an owner or the admin.
   inSpace: (user, space) => hasOwnerRights(user) || userIsIn(user, space),
   lastWorkspaceOf: (user, space) => {
-    const canShare = hasOwnerRights(user) || Boolean(store.spaceFlags(user.key, space.id).moderator);
+    const canShare = hasOwnerRights(user) || store.spaceLevel(user.key, space.id) === 'moderator';
     const found = { who: { user, guestSpace: null }, space, canShare, canSetDefault: canShare };
     const id = lastLayoutFor(found, barFor(found));
     return id ? { workspace: id } : null;
@@ -15227,7 +15236,7 @@ app.post('/api/objects/links', (req, res) => {
     if (!who.user) return res.status(403).json({ error: `${word('guest', { many: true })} can only use ${word('module', { a: true })} in ${word('space', { a: true })}` });
     perms = modulePerms(who, null);
   }
-  if (!moduleCan(found.manifest, perms, 'write')) return res.status(403).json({ error: `your role can't do that in this ${word('module')}` });
+  if (!moduleCan(found.manifest, perms, 'write')) return res.status(403).json({ error: roleRefusal(perms, 'write', `your role can't do that in this ${word('module')}`) });
   // A copy of another module's object (GitHub #857): its links change only for whoever may change its original; one they
   // may not see is answered as an object that is not there (below, nothing is kept).
   const copies = from.scope === 'space' && takesCopies(found.manifest) ? copySight(who) : null;
@@ -15418,7 +15427,7 @@ function busPlace(who, moduleId, scope, space, need) {
     perms = modulePerms(who, null);
     scopeKey = 'environment';
   }
-  if (!moduleCan(manifest, perms, need)) throw refError(403, `your role can't do that in this ${word('module')}`);
+  if (!moduleCan(manifest, perms, need)) throw refError(403, roleRefusal(perms, need, `your role can't do that in this ${word('module')}`));
   return { found, scopeKey, spaceId, perms };
 }
 
@@ -19495,7 +19504,7 @@ function settingsPlace(req, res, scope) {
     const space = store.spaceById(String(req.query.space || req.body?.space || ''));
     if (!space || closedTo(req, space)) return void res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
     // A moderator is a member ticked as one in that space (an owner ticks it on the member's profile).
-    if (!(hasOwnerRights(user) || (userIsIn(user, space) && store.spaceFlags(user.key, space.id).moderator))) return void res.status(403).json({ error: `only ${word('owner', { a: true })} or the ${word('space')}'s ${word('moderator', { many: true })} change its settings` });
+    if (!(hasOwnerRights(user) || (userIsIn(user, space) && store.spaceLevel(user.key, space.id) === 'moderator'))) return void res.status(403).json({ error: `only ${word('owner', { a: true })} or the ${word('space')}'s ${word('moderator', { many: true })} change its settings` });
     return { user, ctx: { spaceId: space.id }, space };
   }
   return void res.status(404).json({ error: 'no such kind of setting' });
@@ -20346,7 +20355,7 @@ function noticeIsSettled(n, userKey) {
     return addedNotices.settled(n, userKey, {
       space: (id) => store.spaceById(id),
       isMember: (id, key) => spaceAccess.isMember({ key }, store.spaceById(id)), // listed, closed for now or not
-      moderator: (key, id) => store.spaceFlags(key, id).moderator === true,
+      moderator: (key, id) => store.spaceLevel(key, id) === 'moderator',
       role: (key) => store.userByKey(key)?.role || null,
     });
   }

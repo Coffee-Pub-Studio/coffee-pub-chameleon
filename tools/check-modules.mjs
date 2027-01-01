@@ -236,9 +236,9 @@ test('a permission\'s defaults are keyed by the editable roles: moderator, membe
   assert.deepEqual(perm({ member: true }), { member: true, guest: false, moderator: true });
   assert.deepEqual(perm({ member: true, moderator: false }), { member: true, guest: false, moderator: false });
   // What the Roles grid reads (ModuleManager.permissionList), from the stored manifest as its author wrote it.
-  assert.deepEqual(permissionDefaults({ member: true, guest: true, moderator: true }), { moderator: true, member: true, guest: true });
-  assert.deepEqual(permissionDefaults({ member: true }), { moderator: false, member: true, guest: false }, 'a missing moderator stays off, as before');
-  assert.deepEqual(permissionDefaults(undefined), { moderator: false, member: false, guest: false });
+  assert.deepEqual(permissionDefaults({ member: true, guest: true, moderator: true }), { moderator: true, member: true, visitor: false, guest: true });
+  assert.deepEqual(permissionDefaults({ member: true }), { moderator: false, member: true, visitor: false, guest: false }, 'a missing moderator stays off, as before');
+  assert.deepEqual(permissionDefaults(undefined), { moderator: false, member: false, visitor: false, guest: false });
 });
 
 // Every bundled module's own permissions (modules/<id>/module.json) against the rule install applies, so a key the

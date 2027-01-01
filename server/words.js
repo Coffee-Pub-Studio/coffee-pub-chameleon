@@ -18,7 +18,7 @@
 // The server's sentences that name a level or role go through word() (or fill(), for fixed text such as a
 // permission's label), never a typed word: tools/check-names.mjs --words holds them to it.
 
-const KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'guest'];
+const KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest'];
 // The host's own words: always their defaults.
 const FIXED = ['host', 'admin'];
 // The words that may be changed, by the owner or by a template (decision 6). Every other key is locked.
@@ -52,6 +52,7 @@ const DEFAULTS = Object.freeze({
   owner: { one: 'owner', many: 'owners' },
   moderator: { one: 'moderator', many: 'moderators' },
   member: { one: 'member', many: 'members' },
+  visitor: { one: 'visitor', many: 'visitors' },
   guest: { one: 'guest', many: 'guests' },
 });
 

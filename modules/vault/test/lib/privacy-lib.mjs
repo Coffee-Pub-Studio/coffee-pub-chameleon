@@ -82,7 +82,7 @@ export async function boot(name, { extraMembers = 0 } = {}) {
   await ok('admin', 'PATCH', '/api/modules/vault', { enabled: true });
   const members = ['noor', 'mia', 'lee', 'sam', 'ana', 'ben', 'chloe'].map((l) => keys[l]);
   const trip = (await ok('admin', 'POST', '/api/spaces', { name: 'Rome in October', members })).space.id;
-  await ok('admin', 'PATCH', `/api/users/${keys.mia}/spaces/${trip}`, { permissions: { moderator: true } });
+  await ok('admin', 'PATCH', `/api/users/${keys.mia}/spaces/${trip}`, { level: 'moderator' });
   for (const l of ['noor', 'mia', 'lee', 'sam', 'ana', 'ben', 'chloe', 'zed']) await signIn(l);
   const file = async (who, fileName, visibility, people, space = trip) => {
     const q = new URLSearchParams({ space, name: fileName });

@@ -125,15 +125,25 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   store.extraPermissions = () => modules.permissionList(); // enabled modules' permissions join the Roles grid
   // The permissions guests never have, whatever is stored for them: a library module's (server/vault-types.js) and changing the
   // space's tags (server/tags.js).
-  store.guestLocked = () => [
+  const moduleGuestLocked = () => [
     ...modules.enabledAll().filter(({ manifest }) => manifest.library).flatMap(({ manifest }) => GUEST_LOCKED.map((k) => `module.${manifest.id}.${k}`)),
     // and a module's `share` when it shares a page (plan-share-link.md, decision 4): never a guest's.
     ...modules.enabledAll().filter(({ manifest }) => manifest.share && manifest.share.page && !manifest.library).map(({ manifest }) => `module.${manifest.id}.share`),
     // and a module's `booking` (plan-booking-pages.md, "Who may publish"): never a guest's.
     ...modules.enabledAll().filter(({ manifest }) => manifest.booking).map(({ manifest }) => `module.${manifest.id}.booking`),
+  ];
+  store.guestLocked = () => [
+    ...moduleGuestLocked(),
     'manageTags',
     // and the comments' (server/comments.js; plan-comments.md, decision 4): guests have no comments in the first version.
     'comment', 'manageComments',
+  ];
+  // The permissions a visitor never has (plan-space-roles.md: "a visitor writes nowhere but Chat and comments"): each module's
+  // write permission, what a guest never has of a module, and changing the space's tags.
+  store.visitorLocked = () => [
+    ...modules.enabledAll().filter(({ manifest }) => manifest.access?.write).map(({ manifest }) => `module.${manifest.id}.${manifest.access.write}`),
+    ...moduleGuestLocked(),
+    'manageTags',
   ];
   // The module rows the Roles grid's Agent column may tick: those guarding what an agent can reach (server/agent-routes.js).
   store.agentModuleKeys = () => modules.enabledAll().flatMap(({ manifest }) => agentModuleKeys(manifest));
@@ -178,7 +188,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
       else keys = store.userByKey(to) && (!spaceId || hasOwnerRights(store.userByKey(to)) || (store.spaceById(spaceId)?.members || []).includes(to)) ? [to] : [];
       // A space closed for set up sends its content only to the people who may enter it (spaceAccess.mayEnter).
       const closed = spaceId ? store.spaceById(spaceId) : null;
-      const mayEnter = (k) => !spaceAccess.isClosed(closed) || spaceAccess.mayEnter({ key: k, owner: hasOwnerRights(store.userByKey(k)), moderates: store.spaceFlags(k, closed.id).moderator ? [closed.id] : [] }, closed);
+      const mayEnter = (k) => !spaceAccess.isClosed(closed) || spaceAccess.mayEnter({ key: k, owner: hasOwnerRights(store.userByKey(k)), moderates: store.spaceLevel(k, closed.id) === 'moderator' ? [closed.id] : [] }, closed);
       // An agent account (plan-agent-access.md) is never sent a notification.
       return keys.filter((k) => store.userByKey(k) && !store.userByKey(k).agent && mayEnter(k) && moduleCan(found.manifest, store.spacePermissions(k, spaceId), 'read') && seesOriginal(k));
     },

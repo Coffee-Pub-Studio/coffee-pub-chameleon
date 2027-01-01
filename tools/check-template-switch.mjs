@@ -218,7 +218,7 @@ try {
     const member = cookieOf(await call(server, '', 'POST', '/api/login', { body: { login: 'opener', password: 'opener-password-1' } }));
     const asMember = (method, url, body) => call(server, '', method, url, { cookie: member, body });
     assert.deepEqual(await asMember('PATCH', `/api/spaces/${side}`, { layout: { shape: 'one', areas: [null] } }).then((x) => [x.status, x.json]), [403, { error: 'owners only' }], 'a member');
-    assert.equal((await as('PATCH', `/api/users/${key}/spaces/${side}`, { permissions: { moderator: true } })).status, 200);
+    assert.equal((await as('PATCH', `/api/users/${key}/spaces/${side}`, { level: 'moderator' })).status, 200);
     assert.equal((await asMember('PATCH', `/api/spaces/${side}`, { layout: { shape: 'one', areas: [null] } })).status, 403, 'a member who moderates the space may not send it either');
     assert.equal('layout' in stored(), false, 'still nothing stored');
     const editor = await asMember('GET', '/api/environment/templates/travel');

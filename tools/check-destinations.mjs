@@ -619,7 +619,7 @@ try {
     assert.equal((await call('PUT', '/api/modules/dest-tasks/data/task:three', { token: aliceT, body: { value: { title: 'Passport' } } })).status, 200);
     // Members may only read the To-do; Alice moderates the Keep, where the moderator's column may edit.
     await role({ 'module.dest-tasks.edit': false });
-    assert.equal((await call('PATCH', `/api/users/${alice}/spaces/${keep}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
+    assert.equal((await call('PATCH', `/api/users/${alice}/spaces/${keep}`, { token: admin, body: { level: 'moderator' } })).status, 200);
     try {
       const ask = (token, ref, body = {}) => call('POST', `/api/bus/actions/request${body.guest ? `?guest=${encodeURIComponent(body.guest)}` : ''}`, { token, body: { from: 'dest-dates', action: 'dest-tasks:setTaskDue', input: { task: ref, date: '2026-10-05' }, scope: 'environment', ...body, guest: undefined } });
       const listed = async (token, ref) => {
@@ -666,7 +666,7 @@ try {
       assert.equal((await ask(aliceT, lisbon, { scope: 'space', space: keep })).status, 200);
       refused(await ask(bobT, lisbon, { scope: 'space', space: keep }), 403, "your role can't do that in this module");
     } finally {
-      assert.equal((await call('PATCH', `/api/users/${alice}/spaces/${keep}`, { token: admin, body: { permissions: { moderator: false } } })).status, 200);
+      assert.equal((await call('PATCH', `/api/users/${alice}/spaces/${keep}`, { token: admin, body: { level: 'member' } })).status, 200);
       await role({ 'module.dest-tasks.edit': true });
     }
   });

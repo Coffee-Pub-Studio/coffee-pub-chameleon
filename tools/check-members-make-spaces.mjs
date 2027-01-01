@@ -110,9 +110,9 @@ try {
     assert.deepEqual([...s.members].sort(), [ctx.lee, ctx.sam].sort());
     const sam = await me('sam');
     assert.equal(sam.role, 'member', 'still a member of the environment');
-    assert.equal(sam.spaces[s.id].permissions.moderator, true, 'its moderator');
+    assert.equal(sam.spaces[s.id].level, 'moderator', 'its moderator');
     const lee = await me('lee');
-    assert.equal(Boolean(lee.spaces[s.id]?.permissions?.moderator), false, 'the people added are not');
+    assert.equal((lee.spaces[s.id]?.level === 'moderator'), false, 'the people added are not');
     // As its moderator: Set up's read and a moderator's fields; the name stays the owners'.
     assert.equal((await api('GET', `/api/spaces/${s.id}`, undefined, 'sam')).status, 200);
     assert.equal((await api('PATCH', `/api/spaces/${s.id}`, { closed: true }, 'sam')).status, 200);
@@ -144,9 +144,9 @@ try {
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const mia = await me('mia');
     assert.equal(mia.role, 'member');
-    assert.equal(mia.spaces[r.json.space.id].permissions.moderator, true);
-    assert.equal(mia.spaces[ctx.trip].permissions.moderator, true, 'still Lisbon\'s');
-    assert.equal(Boolean(mia.spaces[ctx.second]?.permissions?.moderator), false, 'and not Kyoto\'s');
+    assert.equal(mia.spaces[r.json.space.id].level, 'moderator');
+    assert.equal(mia.spaces[ctx.trip].level, 'moderator', 'still Lisbon\'s');
+    assert.equal((mia.spaces[ctx.second]?.level === 'moderator'), false, 'and not Kyoto\'s');
     refused(await api('GET', '/api/users', undefined, 'mia'), 403, /^owners only$/, 'no environment-wide reads');
     refused(await api('PATCH', '/api/settings', { environmentName: 'Mia\'s' }, 'mia'), 403, null, 'no environment settings');
   });
@@ -270,7 +270,7 @@ try {
           await sleep(1500);
           const made = (await api('GET', '/api/presence', undefined, 'sam')).json.spaces.find((x) => x.name === name);
           assert.ok(made && made.mine, 'made, and theirs');
-          assert.equal((await me('sam')).spaces[made.id].permissions.moderator, true, 'its moderator');
+          assert.equal((await me('sam')).spaces[made.id].level, 'moderator', 'its moderator');
           assert.equal(await tab.eval(`document.body.classList.contains('setting-up')`), true, 'Set up opens on the new space');
           await shot(tab, `member-made-${width}-${mode}`);
           await tab.close();
