@@ -31,6 +31,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
   "notices": [ { "...": "see Notices" } ],
   "spaces": [ { "...": "see The space rows" } ],
   "start": null,
+  "counts": { "todo": { "open": 12, "late": 2 } },
   "brief": true,
   "getStarted": { "...": "see Get started" }
 }
@@ -47,6 +48,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
 | `changed` | What is new, a space at a time. At most 50. See Changed. |
 | `notices` | The person's unread bell notices. At most 50. See Notices. |
 | `spaces` | One row for each space the person is in and may enter, in the order Home draws them. At most 100. See The space rows. |
+| `counts` | The left column's numbers. See Counts. |
 | `brief` | `true` when the person may use **Brief me** (see below); the page draws the button only then. |
 | `start` | `null` when there is a next step. Otherwise `{ "reason": "nothing" }` (the person is in at least one space and nothing needs them) or `{ "reason": "no-spaces" }` (they are in none). The page draws it only while Get started is not shown. |
 | `getStarted` | What this person still has to set up, or `null` for an account with no list. See Get started. |
@@ -150,6 +152,17 @@ A space with no mark yet (neither Home's nor its own) gives no entry, since ther
 | `visited` | When the person last entered the space (ISO), or `null`. |
 
 `phases`, in a sequential measure: `{ measure, words, label, tally, pace, next, countdown, said, segments }`. `words` is the status strip's chip ("Booking · day 2 of 3", "Trip · 12 days to go"); `label` is `{ of, name, color }` ("Phase 2 of 5"); `tally` is "3 of 9 done" or `''`; `pace` is `{ state, days, left, words, said, tone }` for that phase, or `null`; `next` is "Trip in 3 days" or `''`; `countdown` is `{ days, words }` or `null`; `said` is the whole line for a screen reader; `segments` are the strip's, for the thin track. In the parallel measure it is `{ measure: "parallel", words, label, tally, pace, said, bars }`, with the strip's bars.
+
+## Counts
+
+`counts` is `{ "todo": { "open": 12, "late": 2 } }`, for the number on To-do in the left column. It is `{}` while the To-do destination is not shown to this person (its option is off, no module gives it, or their role may not read that module at environment level). The agent read has no `counts`.
+
+The module is the destination's main one (`server/destinations.js`), and its kinds with `today.due` are counted (`openDue` in `server/today-walk.js`):
+
+- `open`: objects not done that are this person's by the rule for `due` rows (with a `people` field, those it names; else everyone who can write there). An object with no day counts.
+- Read from the spaces the rest of Today reads, the environment's own list and, for a module with a personal scope, the person's own. Nothing the person cannot read is counted.
+- A copy is not counted when its original is.
+- `late`: of the open ones, those whose due day in `tz` is before `day`. Due today is not late.
 
 ## `POST /api/today/brief`
 

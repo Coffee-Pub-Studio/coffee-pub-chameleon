@@ -4,7 +4,7 @@
 // space), from the top bar's foot to the window's foot. From top to bottom (the corrected rail Thomas approved, 2026-12-21):
 //
 //   1. the Today area: a slightly tinted band, a hairline under it, holding one white card: your places (showPlaces: Today, then
-//      the destinations the person keeps on, each a link with a count where their Today read gives one), a divider, then All
+//      the destinations the person keeps on, each a link with a count where there is one (placeCount)), a divider, then All
 //      <spaces> with its "N need you" mark, last, in the same place in and out of a project. Out of a project it is the row
 //      selected where Today would be (the view out of a project is the All <spaces> view) and a press shows Home's cards; in a
 //      project it opens the view out of a project in place (aria-expanded; again, Escape, or a pick closes it);
@@ -100,7 +100,7 @@ export function placeOn(id, choice = {}) {
 // (Today's count; null while it is not read). `current`: the place whose page shows ('today', a destination's id, or '').
 // Pure, for check-left-column.
 const PLACE_ORDER = ['today', 'calendar', 'todo', 'members', 'map'];
-export function columnPlaces({ destinations = [], needs = null, current = '', choice = {} } = {}) {
+export function columnPlaces({ destinations = [], needs = null, current = '', choice = {}, counts = {} } = {}) {
   const out = [{ id: 'today', icon: 'sun', label: 'Today', href: '/', count: Number.isInteger(needs) && needs > 0 ? needs : 0 }];
   for (const d of Array.isArray(destinations) ? destinations : []) {
     if (!d || typeof d.id !== 'string' || !/^[a-z][a-z0-9-]{1,31}$/.test(d.id) || d.id === 'today' || !placeOn(d.id, choice)) continue;
@@ -109,7 +109,29 @@ export function columnPlaces({ destinations = [], needs = null, current = '', ch
   }
   const rank = (p) => { const i = PLACE_ORDER.indexOf(p.id); return i < 0 ? PLACE_ORDER.length : i; };
   return out.map((p, i) => ({ ...p, at: i })).sort((x, y) => rank(x) - rank(y) || x.at - y.at)
-    .map(({ at, ...p }) => ({ ...p, current: p.id === current }));
+    .map(({ at, ...p }) => ({ ...p, ...placeCount(p, counts), current: p.id === current }));
+}
+
+// What a place's count says. `words` follows the row's name, so the number is never read bare. Today's is the solid badge
+// (needs you); the others are quiet (data-tone="quiet"): `calendar` events today, `todo` { open, late } (my open to-dos, `late`
+// how many of them are overdue), `members` people online now. Nothing at 0 or when not known. Pure, for check-left-column.
+const whole = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
+export function placeCount(place, counts = {}) {
+  if (place.id === 'today') return place.count ? { words: `${place.count} need${place.count === 1 ? 's' : ''} you` } : {};
+  const got = counts?.[place.id];
+  const count = whole(place.id === 'todo' ? got?.open : got);
+  if (!count) return {};
+  if (place.id === 'calendar') return { count, quiet: true, words: `${count} event${count === 1 ? '' : 's'} today` };
+  if (place.id === 'members') return { count, quiet: true, words: `${count} online now` };
+  if (place.id !== 'todo') return {};
+  const late = Math.min(whole(got.late), count);
+  return { count, quiet: true, ...(late ? { late: true } : {}), words: `${count} open to-do${count === 1 ? '' : 's'}${late ? `, ${late} overdue` : ''}` };
+}
+
+// How many are online now, from GET /api/presence's `users`, as the Members page says it: the person's ties only (`tied`,
+// which is never set on the person asking, nor in a guest's answer), never an agent, never themselves. Pure, for check-left-column.
+export function onlineCount(users = [], me = '') {
+  return (Array.isArray(users) ? users : []).filter((u) => u && u.tied === true && !u.agent && u.key !== me && (u.present || u.online)).length;
 }
 
 // The mark on All projects (plan-left-nav-cards.md): how many of the person's spaces need them,
@@ -156,7 +178,7 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
   el.hidden = true;
   el.innerHTML = `
     <div class="space-nav-body">
-      <button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" hidden><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-mark" hidden></span><span class="space-nav-count" aria-hidden="true" hidden></span></button>
+      <button type="button" class="core-link space-nav-row space-nav-all" id="space-nav-all" hidden><i class="fa-solid fa-layer-group fa-fw" aria-hidden="true"></i><span class="core-label"></span><span class="space-nav-mark" hidden></span><span class="sdk-badge space-nav-count" aria-hidden="true" hidden></span></button>
       <div class="space-nav-rename"></div>
       <div class="space-nav-temporary" hidden></div>
       <div class="space-nav-current" hidden></div>
@@ -595,11 +617,19 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
       a.innerHTML = `<i class="fa-solid fa-${p.icon} fa-fw" aria-hidden="true"></i><span class="core-label"></span>`;
       a.querySelector('.core-label').textContent = p.label;
       if (p.count) {
+        if (p.late) {
+          const mark = doc.createElement('span');
+          mark.className = 'sdk-mark space-nav-late';
+          mark.dataset.kind = 'late';
+          mark.setAttribute('aria-hidden', 'true'); // said in the row's name
+          a.append(mark);
+        }
         const c = doc.createElement('span');
-        c.className = 'space-nav-count';
+        c.className = 'sdk-badge space-nav-count';
+        if (p.quiet) c.dataset.tone = 'quiet';
         c.textContent = p.count > 99 ? '99+' : String(p.count);
         a.append(c);
-        a.setAttribute('aria-label', `${p.label}, ${p.count} need${p.count === 1 ? 's' : ''} you`);
+        a.setAttribute('aria-label', `${p.label}, ${p.words}`);
       }
       return a;
     }));
@@ -629,9 +659,10 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
         if (b.hasAttribute('data-tip') && !ours) continue;
         if (b.hasAttribute('title')) { b.dataset.navTitle = b.getAttribute('title'); b.removeAttribute('title'); }
         const words = b.querySelector('.core-label, .crumb-label')?.textContent.trim() || b.dataset.navTitle || b.getAttribute('aria-label');
-        // A place's count goes with its name in the strip, where the count is a dot on its icon.
-        const count = b.querySelector(':scope > .space-nav-count')?.textContent;
-        if (count && words) { const said = `${words} (${count})`; if (b.dataset.tip !== said) b.dataset.tip = said; b.dataset.navTip = ''; continue; }
+        // A place's count goes with its name in the strip, where the count is a dot on its icon: the row's own name says
+        // what the number is ("Calendar, 2 events today").
+        const said = b.classList.contains('space-nav-place') && b.getAttribute('aria-label');
+        if (said && words) { if (b.dataset.tip !== said) b.dataset.tip = said; b.dataset.navTip = ''; continue; }
         if (!words) continue;
         if (b.dataset.tip !== words) b.dataset.tip = words;
         b.dataset.navTip = '';

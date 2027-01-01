@@ -191,8 +191,8 @@ try {
     const tab = await open('/', 'mia', 1280);
     await tab.waitFor('#space-nav a[href="/members"], #space-nav [data-place="members"]');
     await sleep(900);
-    const places = await tab.eval(`[...document.querySelectorAll('#space-nav .space-nav-places > *')].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim())`);
-    assert.equal(places[places.length - 1], 'Members', places.join());
+    const places = await tab.eval(`[...document.querySelectorAll('#space-nav .space-nav-places > *')].filter((e) => e.getClientRects().length).map((e) => e.querySelector('.core-label').textContent)`);
+    assert.equal(places[places.length - 1], 'Members', places.join()); // its count is beside its name, not part of it
     await tab.click('#space-nav a[href="/members"], #space-nav [data-place="members"]');
     await sleep(2500);
     await shot(tab, 'in-page');

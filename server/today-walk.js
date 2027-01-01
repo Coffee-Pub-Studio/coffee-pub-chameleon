@@ -10,6 +10,7 @@
 //   walk(user, { only, kinds }, visit)   every readable object of the wanted kinds, one visit.row(ctx) each (a copy whose
 //                                        original the person may not see left out); visit.door(space, manifest) once for each
 //                                        module the person may read in a space; visit.space(space, view) for each space read
+//   openDue(user, moduleId, tz, today)    how many of one module's `today.due` objects are the person's and not done
 //   changesSince(user, homes, cutoffs, { tz })  what others made, changed and finished after each space's cutoff (ms), and
 //                                        their Chat messages; never the person's own
 //   phasesOf, factsChips, hereOf, askRows, finishedDay, weekOf, weekItem, onRow, shown, keyOf: as Today has always read them
@@ -92,6 +93,8 @@ function weekOf(today, items) {
     return { day, entries: list.slice(0, WEEK_PER_DAY), more: Math.max(0, list.length - WEEK_PER_DAY) };
   });
 }
+// Today's rule for whom a `today.due` object is: the people its `people` field names, else everyone who may write there.
+const dueIsFor = (t, value, userKey, mayWrite) => (t.people ? [].concat(value[t.people] ?? []).includes(userKey) : mayWrite);
 // A list with a copy left out when its original is in it too (one pair offered once). `summaryOf(x)` gives each one's summary.
 function onePerPair(list, summaryOf) {
   const seen = new Set(list.map((x) => keyOf(summaryOf(x).ref)));
@@ -131,9 +134,9 @@ function makeWalk(deps) {
   // hands its own for the one space it reads (server/space-dashboard.js).
   // `own`: read what is in no space instead, the environment's objects and the person's own (refScope's `environment` and
   // `person`); a row's `space` and `spaceView` are then null. `withText`: summaries with the object's own words (keptRows).
-  // `limit`: at most this many rows looked at. `visit.kind` gets { manifest, produce } once for each place a kind is read in.
+  // `module`: only this module's objects. `limit`: at most this many rows looked at. `visit.kind` gets { manifest, produce } once for each place a kind is read in.
   // Answers { scanned, cut }: how many rows were looked at, and whether it stopped at `limit` with more to read.
-  function walk(user, { only = null, kinds = (p) => p.today, now = Date.now(), spacesOf = readableSpacesOf, own = false, withText = false, limit = Infinity } = {}, visit = {}) {
+  function walk(user, { only = null, kinds = (p) => p.today, now = Date.now(), spacesOf = readableSpacesOf, own = false, withText = false, limit = Infinity, module = null } = {}, visit = {}) {
     const who = { user, guestSpace: null };
     const pairs = pairIndex();
     const sight = copySight(who);
@@ -142,6 +145,7 @@ function makeWalk(deps) {
     const permsAt = (id) => { if (!permsBy.has(id)) permsBy.set(id, modulePerms(who, id)); return permsBy.get(id); };
     for (const found of modules.enabledAll()) {
       const { manifest } = found;
+      if (module && manifest.id !== module) continue;
       const wanted = manifest.refs.produces.filter(kinds);
       const readable = own ? [] : spacesOf(found, who).filter((space) => !only || only.has(space.id));
       if (visit.door) for (const space of readable) visit.door(space, manifest);
@@ -188,6 +192,23 @@ function makeWalk(deps) {
       }
     }
     return { scanned, cut: false };
+  }
+
+  // One module's open to-dos, as the person may read them: its `today.due` objects not done and theirs (dueIsFor, with or
+  // without a day), in the spaces Today walks and in no space (the environment's list, their own), a pair counted once.
+  // `late`: of those, the ones whose due day in `tz` is before `today`. Answers { open, late }.
+  function openDue(user, moduleId, tz, today) {
+    const found = [];
+    const visit = {
+      row({ produce, mayWrite, value, summary, done }) {
+        if (!done && dueIsFor(produce.today, value, user.key, mayWrite)) found.push(summary);
+      },
+    };
+    const opts = { module: moduleId, kinds: (p) => p.today?.due };
+    walk(user, opts, visit);
+    walk(user, { ...opts, own: true }, visit);
+    const counted = onePerPair(found, (s) => s);
+    return { open: counted.length, late: counted.filter((s) => dueOf(s, tz)?.day < today).length };
   }
 
   // What is new in each space since its cutoff (`cutoffs`: space id -> ms): Chat messages and the objects others made or
@@ -484,7 +505,7 @@ function makeWalk(deps) {
         // due: not done and its day has come; for the people it names, else for everyone who may write there.
         if (t.due && !done) {
           const due = dueOf(summary, tz);
-          const forMe = t.people ? [].concat(value[t.people] ?? []).includes(user.key) : mayWrite;
+          const forMe = dueIsFor(t, value, user.key, mayWrite);
           // Late rows are `needs`' (overdue first); the week holds the day itself and the six after.
           if (due && inWeek(due.day) && forMe) weekPool.push({ summary, item: weekItem(base, 'due', due.day, due.isDay ? null : new Date(due.ms).toISOString()) });
           if (due && due.day <= today && forMe) {
@@ -531,7 +552,7 @@ function makeWalk(deps) {
     return space ? { id: space.id, name: space.name, icon: spaceIcon(space) } : null;
   }
 
-  return { walk, gather, changesSince, recent, newCount, askRows, phasesOf, bandsOf, factsChips, hereOf };
+  return { walk, gather, openDue, changesSince, recent, newCount, askRows, phasesOf, bandsOf, factsChips, hereOf };
 }
 
 module.exports = {

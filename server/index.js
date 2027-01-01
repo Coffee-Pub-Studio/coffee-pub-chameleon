@@ -14676,6 +14676,8 @@ const todayParts = {
   objectSummary,
   markPair,
   pairIndex: () => moduleLinks.pairIndex(),
+  // The main module of a destination as the top bar shows it to this person, or null (the left column's counts).
+  destinationModule: (user, id) => destinations.resolveDestination(id, destinationContext({ user, guestSpace: null }))?.main.manifest.id || null,
   copySight,
   moduleCan,
   modulePerms,

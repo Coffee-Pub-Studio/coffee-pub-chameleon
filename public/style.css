@@ -11039,18 +11039,16 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   flex: 1 1 auto;
 }
 
-.space-nav-count {
-  flex: none;
-  min-width: calc(var(--space-4) + var(--space-0));
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-small);
+/* A place's count is the shared badge (.sdk-badge, system.css) in its small-cornered box here, never a circle. Today's and All
+   <spaces>' are solid (needs you); the other places' are the quiet tone (data-tone="quiet"). The late mark (.sdk-mark) sits
+   before To-do's count while a to-do of yours is overdue. */
+.space-nav .space-nav-count {
+  clip-path: none;
+}
+
+.space-nav .space-nav-count:not([data-tone]) {
   background: var(--micro-fill);
   color: var(--text-on-accent);
-  font-size: var(--text-11);
-  font-weight: 700;
-  line-height: calc(var(--space-4) + var(--space-0));
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The small labels ("Pinned", "Needs you", "Everything else", "You can join"). */
@@ -11283,6 +11281,21 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   padding: 0;
   font-size: 0;
   line-height: 0;
+}
+
+/* Folded, a quiet count's dot is muted, not the solid one of "needs you"; an overdue to-do shows the late mark in its place. */
+.space-nav.space-nav-folded .space-nav-row > .space-nav-count[data-tone="quiet"] {
+  background: var(--text-muted);
+}
+
+.space-nav.space-nav-folded .space-nav-row > .space-nav-late {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+
+.space-nav.space-nav-folded .space-nav-row > .space-nav-late + .space-nav-count {
+  display: none;
 }
 
 .space-nav.space-nav-folded .space-nav-current-list {

@@ -924,7 +924,8 @@
      Removable     .sdk-chip-removable  24px, 12px   a tag with a trailing x button (.sdk-chip-x)
      Status label  .sdk-status          24px, 12px   a condition, in words, with a tint fill
      Count         .sdk-badge           18px, 11px   a neutral number after a label or in a chip; data-tone="ok" is green (something to act on);
-                                                     one digit is a circle, two or more a box with the small corner
+                                                     one digit is a circle, two or more a box with the small corner. data-tone="quiet"
+                                                     is a count to know, beside a solid one that asks for you: always the small-cornered box
      Micro count   .sdk-badge-micro     14px, 9px    an accent number on the corner of an icon-only button (the parent is positioned by this block)
      Dot           .sdk-dot             7px          where a number is not useful
    Selected is aria-pressed, aria-selected, aria-checked or .on: the quiet selected fill (--fill-selected) with --text-selected. A category
@@ -1225,6 +1226,14 @@
 .sdk-badge[data-tone="ok"] {
   background: var(--status-ok-fill);
   color: var(--status-ok-on-fill);
+}
+
+/* Quiet: a count to know, not one that asks for you (the left column's Calendar, To-do and people, beside Today's solid
+   one). The neutral fill, a step stronger so it reads on a tinted or selected row, in the small-cornered box at every width. */
+.sdk-badge[data-tone="quiet"] {
+  background: color-mix(in srgb, var(--ink-neutral) 18%, transparent);
+  color: var(--text-primary);
+  clip-path: none;
 }
 
 /* The micro count: a 14px badge, 9px numbers, 3px in from the top and right of an icon-only button or tab (the parent is positioned).

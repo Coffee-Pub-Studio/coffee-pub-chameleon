@@ -22,7 +22,7 @@
 // The answer, for the page (public/today.js):
 //
 //   GET /api/today?tz=<IANA zone>
-//   { day, since, next, needs, on, week, changed, notices, spaces, start }
+//   { day, since, next, needs, on, week, changed, notices, spaces, start, counts }
 //     day      the person's today, 'YYYY-MM-DD', in `tz` (else the server's zone)
 //     since    when they last saw Home (ISO time), or null before the first POST /api/today/seen
 //     getStarted  what this person still has to set up, { hidden, left, rows } or null (server/get-started.js)
@@ -85,6 +85,10 @@
 //                          Not in the agent read.
 //                visited   when the person last entered it (the visits record, ISO), or null
 //     start    null, or { reason: 'no-spaces' | 'nothing' } when there is no next step
+//     counts   { todo?: { open, late } }: the left column's numbers. `todo`, only while the To-do destination is shown to this
+//              person: its main module's `today.due` objects not done and theirs by the due rule (the people it names, else
+//              everyone who may write there), with or without a day, in the spaces read here and the environment's own list, a
+//              copy not counted beside its original; `late` those due before `day`. Not in the agent read.
 //     brief    true when Brief me may be drawn: the one AI policy lets this person use AI here (server/ai-policy.js)
 //
 //   POST /api/today/seen   {} marks Home seen now; { "space": "<id>" } marks that space entered now; { "space": "<id>",
@@ -116,10 +120,10 @@ const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 function mountToday(app, deps) {
   const {
     word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, spaceIcon, spaceTone,
-    brief = null, agentOf = () => null, getStarted = () => null,
+    brief = null, agentOf = () => null, getStarted = () => null, destinationModule = () => null,
   } = deps;
   // The walk over the person's objects (server/today-walk.js), shared with the Dashboard (server/space-dashboard.js).
-  const { gather, changesSince, newCount, askRows, phasesOf, factsChips, hereOf } = makeWalk(deps);
+  const { gather, openDue, changesSince, newCount, askRows, phasesOf, factsChips, hereOf } = makeWalk(deps);
 
   // What is new in each of the person's spaces since their mark there: the latest of Home's mark, the space's own entry and
   // the moment they last left it (the visits record's `left`, plan-project-dashboard.md, open question 2), so a space's New
@@ -220,10 +224,12 @@ function mountToday(app, deps) {
     };
     if (agent) return answer;
     const enterable = new Set(homes.map((r) => r.id));
+    const todo = destinationModule(user, 'todo');
     return {
       ...answer,
       notices: bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX),
       week: got.week,
+      counts: todo ? { todo: openDue(user, todo, tz, got.today) } : {},
       spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today, doors: got.doors, finished: got.finished, finishedBefore: got.finishedBefore }),
       start: next ? null : { reason: homes.length ? 'nothing' : 'no-spaces' },
     };
