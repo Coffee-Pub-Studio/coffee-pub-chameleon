@@ -29,6 +29,7 @@ Known defects and their workarounds are in [Known issues](known-issues.md).
   each player.
 - [Chameleon in OBS](userguides/userguide-obs.md) -- adding a player to OBS by hand.
 - [Manage](userguides/userguide-environment-settings.md) -- every tab of the Manage page, where an environment is set up.
+- [Setting up email](userguides/userguide-email.md) -- an environment's own mail account: picking the service, the settings it needs and sending a test.
 - [The welcome note](userguides/userguide-welcome-note.md) -- a short text an owner writes for people to read at their first sign-in, and how to read it again.
 - [Agents](userguides/userguide-agents.md) -- letting Claude, or another assistant, work in some spaces through a token: adding one, the token, turning it off and what it did.
 - [Connecting Claude](userguides/userguide-connecting-claude.md) -- giving an agent's token to Claude Code: the command, checking it, what to ask, the limits and what is not yet tried for the Claude apps.

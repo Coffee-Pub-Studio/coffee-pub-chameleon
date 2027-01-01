@@ -56,6 +56,32 @@ const mailWith = (transport, extra = {}) => mailLib.createMail({ configFor: () =
 const realLookup = dnsPromises.lookup;
 dnsPromises.lookup = async (name) => [{ address: name === 'inside.example.com' ? '169.254.169.254' : '93.184.216.34', family: 4 }];
 
+await test('the provider picker fills only what a mail account may hold, and is read back from the server name', async () => {
+  const { MAIL_PROVIDERS, OTHER_PROVIDER, providerOf } = await import('../public/mail-providers.js');
+  const ids = [...MAIL_PROVIDERS, OTHER_PROVIDER].map((p) => p.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.length <= 8, 'a short list: a select holds at most eight fixed choices');
+  for (const p of MAIL_PROVIDERS) {
+    assert.ok(mailLib.PORTS.includes(p.port), `${p.id}: port`);
+    assert.ok(mailLib.SECURITY.includes(p.security), `${p.id}: security`);
+    assert.equal(p.security === 'tls', p.port === 465, `${p.id}: 465 is TLS, and only 465`);
+    assert.equal(providerOf(p.server), p, `${p.id}: read back from its server`);
+    assert.equal(providerOf(` ${p.server.toUpperCase()} `), p, `${p.id}: however it was typed`);
+    assert.ok(p.help.some((words) => words.includes('From address')), `${p.id}: says which From address to use`);
+    assert.ok(p.help.some((words) => /password|key|token|credentials/i.test(words)), `${p.id}: says which password`);
+  }
+  assert.equal(providerOf('smtp.eu.mailgun.org').id, 'mailgun');
+  assert.equal(providerOf('email-smtp.eu-west-1.amazonaws.com').id, 'ses');
+  for (const name of ['', undefined, 'smtp.example.com', 'smtp.office365.com', 'smtp.gmail.com.example.com', 'email-smtp.x.amazonaws.com.example.com']) {
+    assert.equal(providerOf(name), OTHER_PROVIDER, `${name}: Other`);
+  }
+  // Only the server's name is kept: the picker is no field of the account and is never sent.
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'admin.html'), 'utf8');
+  assert.ok(html.indexOf('id="mail-provider"') > 0 && html.indexOf('id="mail-provider"') < html.indexOf('id="mail-server"'), 'the picker sits above Server');
+  assert.match(html, /<details class="sdk-more" id="mail-help">/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'public', 'mail-form.js'), 'utf8'), /const FIELDS = \['server', 'security', 'port', 'user', 'from', 'site'\];/);
+});
+
 await test('an address is checked for its shape and for line breaks', () => {
   assert.equal(mailLib.cleanAddress('  ana@example.com '), 'ana@example.com');
   for (const bad of ['', 'ana', 'ana@', '@example.com', 'ana@example', 'ana@example.com\r\nBcc: x@example.org', 'ana@exa mple.com', 'a\u0000@example.com', `${'a'.repeat(250)}@example.com`, 42, null, ['ana@example.com']]) {
