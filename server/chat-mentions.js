@@ -5,8 +5,9 @@
 //
 // A mention is an account's key and the name as it stands in the words: "@Mia Alvarez". A key whose name is not in the words is
 // no mention, so nobody is told of a message that does not show it. EVERYONE, "@everyone", is every member of the space, and can
-// never be an account's key (those hold letters and digits only).
+// never be an account's key (those hold letters and digits only). Nobody else is named by that word (saysEveryone).
 const { cleanMentions } = require('./comments');
+const { nameSkeleton, stripHidden } = require('./guest-door');
 
 const EVERYONE = '@everyone';
 const MAX_MENTIONS = 20;
@@ -14,6 +15,10 @@ const MAX_NAME = 40; // as the page writes a name into the words (mentionInsert,
 const KEY_RE = /^[a-z0-9]{4,40}$/;
 
 const mentionName = (name) => String(name || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME).trim();
+
+// A person whose name reads as "everyone" ("Everyone", lookalike letters, "everyone!"). "@everyone" in the words would look like the
+// whole space was called, so that person cannot be named.
+const saysEveryone = (name) => nameSkeleton(stripHidden(name)).replace(/[^\p{L}\p{N}]+/gu, '') === 'everyone';
 
 // What a request asks to name: { keys, everyone }, or { error }. Anything that is not a key is left out.
 function askedMentions(raw) {
@@ -26,7 +31,7 @@ function askedMentions(raw) {
 // Those of `people` ([{ key, who }]) whose "@name" stands in `text`, each once, in the order given. The longest name wins where
 // one starts another ("@Mia Alvarez" does not name Mia), and a longer word is not the name.
 function mentionsIn(text, people) {
-  const list = (Array.isArray(people) ? people : []).filter((p) => p && p.who);
+  const list = (Array.isArray(people) ? people : []).filter((p) => p && p.who && (p.key === EVERYONE || !saysEveryone(p.who)));
   if (!list.length) return [];
   const names = [...new Set(list.map((p) => p.who))].sort((a, b) => b.length - a.length);
   const re = new RegExp(`@(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'gu');
@@ -43,4 +48,4 @@ const storedMentions = (text, value) => mentionsIn(text, (Array.isArray(value) ?
 
 const sameMentions = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
 
-module.exports = { EVERYONE, MAX_MENTIONS, mentionName, askedMentions, mentionsIn, storedMentions, sameMentions };
+module.exports = { EVERYONE, MAX_MENTIONS, mentionName, saysEveryone, askedMentions, mentionsIn, storedMentions, sameMentions };

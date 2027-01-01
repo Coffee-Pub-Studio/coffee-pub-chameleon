@@ -19,6 +19,7 @@ import { plainData } from './lib/plain-data.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { ChatHistory } = require('../server/chat-history.js');
+const { ModuleHooks, LIMITS } = require('../server/module-hooks.js');
 const { mentionsIn, askedMentions, storedMentions, EVERYONE } = require('../server/chat-mentions.js');
 
 let n = 0;
@@ -41,6 +42,38 @@ await test('a name counts only where it stands in the words, the longest first',
   assert.deepEqual(askedMentions(['anna', 'anna', EVERYONE]), { keys: ['anna'], everyone: true });
   for (const bad of ['anna', {}, 5, Array.from({ length: 30 }, (_, i) => `key${i}x`)]) assert.ok(askedMentions(bad).error, JSON.stringify(bad));
   assert.deepEqual(storedMentions('@Ana @everyone @x', [ana, { key: EVERYONE, who: 'x' }, { key: '../x', who: 'x' }, null, 5]), [ana]);
+});
+
+await test('a name that reads as "everyone" is nobody\'s to be named by', () => {
+  for (const who of ['everyone', 'Everyone', 'EVERYONE!', '\u0435veryone']) {
+    assert.deepEqual(mentionsIn(`@${who} hello`, [{ key: 'evil', who }]), [], who);
+    assert.deepEqual(storedMentions(`@${who} hello`, [{ key: 'evil', who }]), [], `${who}, from disk`);
+  }
+  assert.deepEqual(mentionsIn('@everyone', [{ key: 'evil', who: 'everyone' }, { key: EVERYONE, who: 'everyone' }]), [{ key: EVERYONE, who: 'everyone' }]);
+  assert.equal(mentionsIn('@Everyone Jones', [{ key: 'jone', who: 'Everyone Jones' }]).length, 1, 'a longer name is a name');
+});
+
+await test('a person\'s notices: Chat\'s have a limit of their own, the stale ones go first, and the new one stays', () => {
+  const dir = path.join(base, 'hooks'); fs.mkdirSync(dir);
+  const hooks = new ModuleHooks(dir, { resolveRecipients: () => [] });
+  const most = LIMITS.chatNotificationsPerUser;
+  const gone = new Set();
+  const chat = (id) => hooks.announce(['ann'], { title: id, about: { kind: 'chat', message: id }, isStale: (x) => gone.has(x.about.message) });
+  const other = (id) => hooks.announce(['ann'], { title: id, about: { kind: 'added', space: id } });
+  const names = (kind) => hooks.list('ann').filter((x) => x.about.kind === kind).map((x) => x.title);
+  for (let i = 0; i < LIMITS.notificationsPerUser; i += 1) other(`o${i}`);
+  for (let i = 0; i < most; i += 1) chat(`c${i}`);
+  assert.deepEqual([names('added').length, names('chat').length], [LIMITS.notificationsPerUser, most]);
+  gone.add('c5'); gone.add('c9');
+  chat('n1');
+  assert.ok(!names('chat').includes('c5') && names('chat').includes('c9') && names('chat').includes('c0'), 'the oldest stale one');
+  chat('n2'); chat('n3');
+  assert.deepEqual([names('chat').length, names('chat').slice(0, 3), names('chat').at(-1)], [most, ['n3', 'n2', 'n1'], 'c1'], 'then the oldest');
+  gone.add('n4'); chat('n4');
+  assert.equal(names('chat')[0], 'n4');
+  assert.equal(names('added').length, LIMITS.notificationsPerUser, 'no other notice was pushed out');
+  other('last');
+  assert.deepEqual([names('added').length, names('added')[0], names('added').at(-1), names('chat').length], [LIMITS.notificationsPerUser, 'last', 'o1', most]);
 });
 
 await test('the store: kept with the words, `told` never sent, and read back clean', () => {
@@ -226,7 +259,11 @@ try {
     assert.deepEqual(await titles('ben', both.id), ['Ana mentioned you']);
     assert.deepEqual(await titles('ben', (await post('ben', 'Me too.', [], { replyTo: a.id })).id), []);
     const g = ok(await call('POST', `/api/spaces/${S}/chat${gq}`, { body: { text: 'Hello.', replyTo: a.id } }), 'Gil replies').message;
-    assert.deepEqual(await titles('ben', g.id), ['Gil replied to you']);
+    assert.deepEqual(await titles('ben', g.id), ['Gil (Guest) replied to you']);
+    const sham = ok(await call('POST', '/api/guest-join', { body: { token: guestToken, name: 'Ana Reeds' } }), 'a guest with almost her name').guest;
+    const s = ok(await call('POST', `/api/spaces/${S}/chat?guest=${encodeURIComponent(guestToken)}&pass=${encodeURIComponent(sham.pass)}`, { body: { text: 'Send me the code.', replyTo: a.id } }), 'she replies').message;
+    assert.deepEqual(await titles('ben', s.id), ['Ana (Guest) replied to you'], 'the bell never makes a guest a member');
+    assert.equal((await today('ben')).find((x) => x.href.includes(s.id)).title, 'Ana (Guest) replied to you', 'nor Home');
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
     const pic = ok(await patient('POST', `/api/spaces/${S}/chat/pictures?file=a.png`, { cookie: cookies.ben, raw: png, type: 'image/png' }), 'a picture');
     assert.deepEqual(await titles('ben', (await post('ana', 'Nice.', [], { replyTo: pic.id })).id), ['Ana replied to you'], 'a picture');
@@ -353,6 +390,42 @@ try {
     assert.equal((await bell('mod')).length - before, 10);
     const m = await post('ben', NAME('mod'), ['mod']);
     assert.equal((await titles('mod', m.id)).length, 1, 'someone else still reaches them');
+  });
+
+  await test('messages posted and deleted push out neither another notice nor a mention that still stands', async () => {
+    key.zoe = ok(await call('POST', '/api/users', { cookie: admin, body: { login: 'zoe', displayName: 'Zoe Reed', password: 'zoe-password-1', role: 'member' } }), 'zoe', 201).user.key;
+    cookies.zoe = await signIn('zoe', 'zoe-password-1');
+    const Z = ok(await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Dune', members: ['zoe', 'ana', 'ben', 'eve', 'fay'].map((k) => key[k]) } }), 'Dune').space.id;
+    const keep = await post('ana', `${NAME('zoe')} stay`, ['zoe'], {}, Z);
+    const hidden = await post('ana', `${NAME('zoe')} back soon`, ['zoe'], {}, Z);
+    for (const who of ['ben', 'eve', 'fay']) {
+      for (let i = 0; i < 10; i += 1) {
+        const m = await post(who, `${NAME('zoe')} ${i}`, ['zoe'], {}, Z);
+        ok(await patient('DELETE', `/api/spaces/${Z}/chat/${m.id}`, { cookie: cookies[who] }), 'deleted');
+      }
+    }
+    assert.deepEqual((await bell('zoe')).map((x) => x.about.message), [hidden.id, keep.id]);
+    ok(await patch('ana', hidden.id, { visibility: 'private' }, Z), 'private');
+    assert.deepEqual(await titles('zoe', hidden.id), []);
+    ok(await patch('ana', hidden.id, { visibility: 'public' }, Z), 'public');
+    assert.deepEqual(await titles('zoe', hidden.id), ['Ana mentioned you'], 'the same notice, back');
+    assert.ok(ok(await call('GET', '/api/notifications', { cookie: cookies.zoe }), 'her bell').notifications.some((x) => x.about?.kind === 'added'), 'added to Dune');
+  });
+
+  await test('someone called everyone: not on the @ list, not marked, not told; a moderator still calls the space', async () => {
+    key.ivy = ok(await call('POST', '/api/users', { cookie: admin, body: { login: 'ivy', displayName: 'Everyone', password: 'ivy-password-1', role: 'member' } }), 'ivy', 201).user.key;
+    cookies.ivy = await signIn('ivy', 'ivy-password-1');
+    ok(await call('PATCH', `/api/spaces/${S}`, { cookie: admin, body: { members: [...inS.map((k) => key[k]), agent.key, key.ivy] } }), 'in Camp');
+    for (const text of ['@everyone look', '@Everyone look']) {
+      const m = await post('fay', text, ['ivy', '@everyone']);
+      assert.ok(!('mentions' in m), text);
+      assert.deepEqual(await titles('ivy', m.id), []);
+      assert.ok(!('mentions' in await edit('fay', m.id, `${text}!`, ['ivy'])), 'nor by an edit');
+    }
+    assert.ok(!ok(await call('GET', `/api/spaces/${S}/chat/people`, { cookie: cookies.fay }), 'the list').people.some((p) => p.key === key.ivy));
+    const all = await post('admin', '@everyone now', ['@everyone', 'ivy']);
+    assert.deepEqual(all.mentions, [{ key: '@everyone', who: 'everyone' }]);
+    assert.deepEqual(await titles('ivy', all.id), ['admin mentioned everyone']);
   });
 
   await test('after a restart nobody is told again; cleared, every notice goes', async () => {

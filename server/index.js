@@ -82,7 +82,7 @@ const { mergeCall, cleanAwayMessage, AWAY_ALONE_MS } = require('./live');
 const { streamWriter } = require('./stream-write');
 const destinations = require('./destinations');
 const { fetchPreview, fetchImage, cachedImage, PreviewError, calendarUrl } = require('./link-preview');
-const { EVERYONE, askedMentions, mentionName } = require('./chat-mentions');
+const { EVERYONE, askedMentions, mentionName, saysEveryone } = require('./chat-mentions');
 const { findLink, readFields, CHAT_LINK_LIMITS } = require('./chat-links');
 const objectSync = require('./object-sync');
 const ics = require('./ics');
@@ -11596,11 +11596,15 @@ function tellChatPeople(space, messageId) {
   for (const key of ['mention', 'reply', 'everyone']) {
     for (const reply of [true, false]) {
       const keys = to.filter((k) => why.get(k) === key && (k === answered) === reply);
-      if (keys.length) moduleHooks.announce(keys, { title: chatNoticeTitle(m, key), href: `/?chat=${space.id}#message-${m.id}`, spaceId: space.id, about: { kind: 'chat', space: space.id, message: m.id, why: key, reply } });
+      if (keys.length) moduleHooks.announce(keys, { title: chatNoticeTitle(m, key), href: `/?chat=${space.id}#message-${m.id}`, spaceId: space.id, about: { kind: 'chat', space: space.id, message: m.id, why: key, reply }, isStale: (n, userKey) => !chatNoticeNow(n, userKey) });
     }
   }
 }
-const chatNoticeTitle = (m, why) => `${m.who.split(/\s+/)[0]} ${{ mention: 'mentioned you', reply: 'replied to you', everyone: 'mentioned everyone' }[why]}`;
+// The sender's first name; a guest's keeps its mark ("Olive (Guest)"), so it never reads as a member's.
+const chatNoticeName = (m) => (m.by === 'guest'
+  ? `${guestDoorLib.stripGuestMark(m.who, word('guest')).split(/\s+/)[0]} ${guestDoorLib.guestMark(word('guest'))}`
+  : m.who.split(/\s+/)[0]);
+const chatNoticeTitle = (m, why) => `${chatNoticeName(m)} ${{ mention: 'mentioned you', reply: 'replied to you', everyone: 'mentioned everyone' }[why]}`;
 // What a chat notice says now, { title, body, why }, or null once it is no news: the message is gone or private, no longer names
 // them, or they no longer read that chat. So an edit that takes a name out takes its notice back, and one that puts it back
 // shows the same notice, as read as it was.
@@ -11623,7 +11627,7 @@ app.get('/api/spaces/:id/chat/people', (req, res) => {
   const found = chatSpaceFor(req, res, 'chat', { aside: true });
   if (!found) return;
   if (!mayMention(req, found)) return res.status(403).json({ error: 'your role cannot do that' });
-  const people = chatMembers(found.space).filter((u) => u.key !== found.who.user.key).map((u) => ({ key: u.key, name: u.displayName }));
+  const people = chatMembers(found.space).filter((u) => u.key !== found.who.user.key && !saysEveryone(u.displayName)).map((u) => ({ key: u.key, name: u.displayName }));
   res.json({ people: people.sort((a, b) => a.name.localeCompare(b.name)), everyone: chatModerator(found.who, found.space) });
 });
 

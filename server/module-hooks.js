@@ -16,6 +16,7 @@ const { word } = require('./words');
 const LIMITS = {
   schedulesPerModule: 500,
   notificationsPerUser: 50,
+  chatNotificationsPerUser: 30, // Chat's own (about.kind 'chat'), counted apart, so they never push another notice out
   lateFireMs: 6 * 60 * 60 * 1000, // a schedule missed by more than this while the server was off is dropped
   pastGraceMs: 5 * 60 * 1000, // scheduling for a moment ago is fine; longer ago is a mistake
   horizonMs: 366 * 24 * 60 * 60 * 1000,
@@ -307,8 +308,9 @@ class ModuleHooks extends EventEmitter {
   // `spaceId` (optional) ties it to a space, as a module's notice is, so the bell and Today filter it by that space; `group`
   // (optional, see put) makes a newer unread one of the same group and space replace an older one.
   // `quiet`: stored but never shown (the person's bell is off for this kind; only the email queue reads it).
-  announce(userKeys, { title, body, href, about, spaceId = null, group, quiet = false }) {
-    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId }, userKeys, { title: clean(title, LIMITS.title), body, href, about, group, quiet }, 'host');
+  // `isStale(notice, userKey)` (optional, Chat's): of the notices that share its limit, those go first.
+  announce(userKeys, { title, body, href, about, spaceId = null, group, quiet = false, isStale }) {
+    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId }, userKeys, { title: clean(title, LIMITS.title), body, href, about, group, quiet, isStale }, 'host');
   }
 
   // `note.group` (core's own notices only, server/comments.js): while the person has an unread notice of the same source,
@@ -346,13 +348,27 @@ class ModuleHooks extends EventEmitter {
       // { kind: 'comment', module, object, thread }.
       if (note.about) n.about = note.about;
       list.unshift(n);
-      if (list.length > LIMITS.notificationsPerUser) list.length = LIMITS.notificationsPerUser;
+      this.trim(userKey, n, note.isStale);
       made.push({ userKey, notification: n });
     }
     // Stored first, then told: a listener that fails cannot lose a notification.
     if (made.length) this.write(this.notificationsFile, this.notifications);
     for (const m of made) this.tell('notification', m);
     return made.length;
+  }
+
+  // Keeps a person's list to its limits after `added` went in: Chat's notices have their own, and every other notice shares one.
+  // Past it a stale one goes first, then the oldest; never the one just added.
+  trim(userKey, added, isStale = () => false) {
+    const list = this.notifications[userKey];
+    const isChat = (n) => n.about?.kind === 'chat';
+    const alike = list.filter((n) => isChat(n) === isChat(added));
+    const over = alike.length - (isChat(added) ? LIMITS.chatNotificationsPerUser : LIMITS.notificationsPerUser);
+    if (over <= 0) return;
+    const oldest = alike.filter((n) => n !== added).reverse();
+    const stale = new Set(oldest.filter((n) => isStale(n, userKey)));
+    const gone = new Set([...stale, ...oldest.filter((n) => !stale.has(n))].slice(0, over));
+    this.notifications[userKey] = list.filter((n) => !gone.has(n));
   }
 
   // The record about the bundled modules (module-notices.js `plan`) is replaced; the agents' record kept beside it

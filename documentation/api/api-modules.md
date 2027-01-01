@@ -1000,11 +1000,12 @@ Chat is part of the space page, not a module (`public/chat-input.js`), but it as
 ## Mentions in Chat
 
 - The server keeps a name only when the sender may use it and "@Name" is in the words. Anyone else in `mentions` is left out and the message is still sent. A list of more than 20 people, or something that is not a list, is a 400.
-- A person can be named when they are a member of the space and may read its chat. Agents and guests can't be named, and name nobody. An owner who is not a listed member can't be named.
+- A person can be named when they are a member of the space and may read its chat. Agents and guests can't be named, and name nobody. An owner who is not a listed member can't be named. Nor can a person whose display name reads as "everyone": "@everyone" is only ever the whole space.
 - `@everyone` is kept only from an owner, the admin or a moderator of the space.
-- Each person named is told once, in the app only, never by email: "Lee mentioned you" or "Lee mentioned everyone". The author of the message a reply answers is told "Lee replied to you". One message gives one notice, and nobody is told of their own.
+- Each person named is told once, in the app only, never by email: "Lee mentioned you" or "Lee mentioned everyone". The author of the message a reply answers is told "Lee replied to you". A guest's name keeps its mark: "Gil (Guest) replied to you". One message gives one notice, and nobody is told of their own.
 - An edit tells only people who were not told before. Taking a name out, making the message private or deleting it takes the notice back; putting the name back shows the same notice, without telling again.
 - One sender can tell one person of 10 messages in 10 minutes (guests count as one sender). Past that a name is still marked.
+- A person keeps at most 30 Chat notices, counted apart from the 50 others, so they never push another notice out. Past 30, one whose message is gone or hidden goes first, then the oldest.
 - In an aside names are marked and nobody is told.
 - The notice has `about: { kind: "chat", space, message, why, reply }` (`why` is `mention`, `reply` or `everyone`) and the `href` `/?chat=<space>#message-<id>`. Its words are read from the message each time and are not kept with the notice.
 
