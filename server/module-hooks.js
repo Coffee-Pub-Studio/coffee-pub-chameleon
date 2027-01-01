@@ -120,6 +120,9 @@ class ModuleHooks extends EventEmitter {
     // Runs the timer's work inside this environment (server/index.js sets it to envContext.run for the environment),
     // so what a fired schedule tells its listeners reads this environment's services, not none.
     this.runIn = (fn) => fn();
+    // Whether the timer waits (server/environment.js: the environment is suspended). What came due meanwhile is then treated as
+    // after a server that was off: fired if it is not too late to matter, a repeating one at its next time.
+    this.paused = () => false;
     // Told of each failure below, for the server log (server/index.js sets it): ({ kind, module, err }); never throws back.
     this.onFault = null;
   }
@@ -145,6 +148,7 @@ class ModuleHooks extends EventEmitter {
   // The timer's tick: in this environment, and never able to stop the process.
   safeTick() {
     try {
+      if (this.paused()) return;
       this.runIn(() => this.tick());
     } catch (err) {
       console.error(`Module schedules could not run: ${err.stack || err.message}`);

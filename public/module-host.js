@@ -185,7 +185,9 @@ export function readTheme() {
 // calls carry it, so the server knows each guest on a link apart (plan-module-live.md, step 3). Held in memory only.
 const guestPasses = new Map();
 const passFor = (guest) => (guest && guestPasses.get(guest)) || null;
-const streamHub = createStreamHub({ passFor });
+// A refused stream says nothing of why, so one request asks: a suspended environment's answer loads the page again
+// (/agreement-redirect.js), also on a browser source, which makes no other request by itself.
+const streamHub = createStreamHub({ passFor, onRefused: () => { fetch('/api/branding').catch(() => {}); } });
 // A page the browser keeps in its back-forward cache closes its event streams as it goes (the browser allows few
 // connections to one site, and a kept page would hold them); one the browser brings back opens them again. A page that is
 // not kept is destroyed, and its streams end with it, after the modules' own pagehide (live.pageHide below) has sent its

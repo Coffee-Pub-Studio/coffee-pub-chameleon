@@ -97,11 +97,12 @@ function moduleCan(manifest, perms, need) {
 // with at rest in modules/secrets.json -- index.js's secretsKeyBuf, the same key as every two-step secret. Without it (a test
 // that does not need it) no key can be kept. `vaultDir` is the folder this environment's library files
 // (server/vault-store.js) keep their bytes in: index.js names it under VAULT_DIR; without it (a test), <dataDir>/vault.
+// `paused()` says whether the host suspended it: its schedules wait meanwhile.
 // `onVaultBytes(delta)` is told every change in what they keep (index.js's total for VAULT_MAX_GB).
 //
 // `serverLog`, when given, is the server log this environment writes to (index.js hands a single install's host log in, the
 // same folder); without it, one of its own in its server-log/ folder.
-function buildEnvironment(dataDir, { slug = null, admin = null, log = console.log, managed = () => null, secretsKey = null, vaultDir = null, onVaultBytes = () => {}, vaultSweepMs = 10000, serverLog: givenServerLog = null } = {}) {
+function buildEnvironment(dataDir, { slug = null, admin = null, log = console.log, managed = () => null, secretsKey = null, vaultDir = null, onVaultBytes = () => {}, vaultSweepMs = 10000, paused = null, serverLog: givenServerLog = null } = {}) {
   // The server log (plan-server-log.md): this environment's own lines, in its server-log/ folder. The key its address tags are
   // made with is set by index.js (the host's, on a host with environments). Made first, so the migration's result is a line.
   const serverLog = givenServerLog || new ServerLog(dataDir, { env: slug || '' });
@@ -195,6 +196,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
       return keys.filter((k) => store.userByKey(k) && !store.userByKey(k).agent && mayEnter(k) && moduleCan(found.manifest, store.spacePermissions(k, spaceId), 'read') && seesOriginal(k));
     },
   });
+  if (paused) moduleHooks.paused = paused;
   moduleHooks.start();
 
   const limiter = new auth.LoginLimiter();
