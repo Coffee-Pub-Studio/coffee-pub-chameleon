@@ -76,7 +76,7 @@ function seededApp(secrets = strong) {
         github: { id: 4242, login: 'owner-gh', at: '2026-01-06T00:00:00.000Z' },
         // Their email address, its confirmation and their notice switches (plan-added-notices.md, step 5): kept in the copy.
         email: 'owner@example.com', emailConfirmed: '2026-01-07T00:00:00.000Z', notices: { added: { bell: true, email: false }, role: { bell: true, email: true }, named: { bell: true, email: true } },
-        spaces: { trip01: { images: { player: 'p.png' }, useDefaultImages: false, level: 'visitor', joined: { by: 'self', at: '2026-01-02T00:00:00.000Z' }, calendarFeed: feed() } },
+        spaces: { trip01: { images: { player: 'p.png' }, useDefaultImages: false, level: 'visitor', joined: { by: 'self', at: '2026-01-02T00:00:00.000Z' }, calendarFeed: feed() }, trip02: { images: {}, useDefaultImages: true, leftVisitor: true } },
       },
       // A host admin's stand-in, as a zip a person wrote by hand might give it: a password, a link and a factor of its own.
       { key: 'bosskey1', login: 'boss', displayName: 'boss', role: 'admin', hostAdmin: true, passwordHash: `scrypt$${hex(16)}`, linkToken: token(24), mfa, firstPassword: { hash: hex(32), expiresAt: '2099-01-01T00:00:00.000Z' }, createdAt: '2026-01-01T00:00:00.000Z' },
@@ -95,7 +95,7 @@ function seededApp(secrets = strong) {
       { id: 'lobby', name: 'Lobby', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z' },
       {
         id: 'trip01', name: 'Trip', description: 'A trip', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z', profile: 'characters',
-        link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabsFrom: '0123456789abcdef', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
+        link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, joinAs: 'visitor', closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabsFrom: '0123456789abcdef', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
         aiOff: true, agentsOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true }, phaseSet: { measure: 'goals', phases: [{ id: 'main', label: 'Main', main: true, color: '#1e5fd0' }] }, phasesOff: true, phasesGone: [{ id: 'old', label: 'Old' }],
         budget: { amount: 1200, currency: 'EUR' }, starterDone: true, tone: '#00796b', opensOn: 'conference', madeBy: 'agentkey', ownerMade: true, guestLinkByOwner: true, // the set-up agent's mark (plan-admin-agent.md)
       },

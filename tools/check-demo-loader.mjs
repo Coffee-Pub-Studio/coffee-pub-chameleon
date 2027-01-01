@@ -280,7 +280,7 @@ try {
     const travel = await G.run();
     const games = await G.run({ templateId: 'games' });
     assert.deepEqual(await guestList(), [], 'a new demo is closed to guests');
-    assert.equal((await G.api('PATCH', `/api/spaces/${travel.space.id}`, { entry: 'guests', requestAccess: true })).status, 200);
+    assert.equal((await G.api('PATCH', `/api/spaces/${travel.space.id}`, { entry: 'guests', requestAccess: true, joinAs: 'visitor' })).status, 200);
     assert.deepEqual((await guestList()).map((x) => x.id), [travel.space.id], 'open to guests: a guest sees it');
     const again = await G.run();
     assert.notEqual(again.space.id, travel.space.id, 'a new space');
@@ -288,6 +288,7 @@ try {
     const now = (await G.api('GET', `/api/spaces/${again.space.id}`)).json.space;
     assert.equal(now.entry, 'guests', 'Guests from the sign-in page is kept');
     assert.equal(now.requestAccess, true, 'Request access is kept');
+    assert.equal(now.joinAs, 'visitor', 'and the level new people join as');
     assert.deepEqual((await guestList()).map((x) => x.id), [again.space.id], 'after the reset a guest still sees it, under its new id');
     const gamesAgain = await G.run({ templateId: 'games' });
     const g = (await G.api('GET', `/api/spaces/${gamesAgain.space.id}`)).json.space;

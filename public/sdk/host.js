@@ -7786,8 +7786,8 @@
       image: (url) => call('preview.image', { url }),
     },
 
-    // The people of the space this module is in: [{ key, name }] (empty outside a space's canvas). For choosing a person
-    // ("whose is it"): store their `key`, never the name.
+    // The people of the space this module is in: [{ key, name, level }] (empty outside a space's canvas). For choosing a person
+    // ("whose is it"): store their `key`, never the name. `level`: moderator (owners and the admin too), member or visitor there.
     people: () => call('people'),
 
     // Who is online right now, everyone, for a page that follows people (a keyed page about one of them):

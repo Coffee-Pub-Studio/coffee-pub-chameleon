@@ -474,14 +474,14 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   const moderator = (file.people.find((p) => p.moderator) || file.people[0]).login;
 
   // --- reset only the demo space, then make it ---
-  // Who may enter (Guests from the sign-in page: `entry`) and Request access are read from the space about to go and set on the new one, so a
+  // Who may enter (Guests from the sign-in page: `entry`), Request access and the level new people join as are read from the space about to go and set on the new one, so a
   // reset never closes a demo to guests (plan-guest-today.md, step 1). A read that fails is said in `skipped`, not hidden.
   let carried = null;
   for (const id of old) {
     const r = await call('caller', 'GET', `/api/spaces/${encodeURIComponent(id)}`);
     const was = r.status < 300 && r.json && r.json.space;
     if (!was) { skipped.push({ module: 'guests', why: `The old demo ${word('space')} could not be read (${(r.json && r.json.error) || `answered ${r.status}`}), so who could enter it was not kept.` }); continue; }
-    if (!carried) carried = { ...(was.entry ? { entry: was.entry } : {}), ...(was.requestAccess === true ? { requestAccess: true } : {}) };
+    if (!carried) carried = { ...(was.entry ? { entry: was.entry } : {}), ...(was.requestAccess === true ? { requestAccess: true } : {}), ...(was.joinAs ? { joinAs: was.joinAs } : {}) };
   }
   for (const id of old) { await ok('caller', 'DELETE', `/api/spaces/${id}`); say(`Removed the old demo ${word('space')}.`); }
   const members = [...new Set([...logins.map((l) => keys[l]), callerKey].filter(Boolean))];

@@ -121,7 +121,7 @@ const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
 const { createOauth, takeAddress, addressOfResource } = require('./oauth');
-const { DEFAULT_THEME, Store, VISITOR, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
+const { DEFAULT_THEME, Store, VISITOR, SPACE_LEVELS, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
 const phaseSets = require('./phase-set'); // a set of phases and its measure, a template's or a space's own (plan-space-phases.md)
@@ -2385,8 +2385,9 @@ function maySeeGuestLink(user, space) {
 // someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
 // So is the space's own set of phases with its switch and the ones it took out (plan-space-phases.md): anyone else reads the phases in
 // force (/look, GET /api/spaces/:id/phases, a module's context), and hidden ones are nobody's to be told but Set up's.
+// The level new people join as (joinAs) is the owners' setting, read in Set up alone.
 // Who made the space and its guest link (ownerMade, guestLinkByOwner) is the server's own to go by.
-const EDITORS_READ = ['ownerMade', 'guestLinkByOwner', 'budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
+const EDITORS_READ = ['ownerMade', 'joinAs', 'guestLinkByOwner', 'budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
 function withoutBudget(space) {
   if (!space || !EDITORS_READ.some((k) => k in space)) return space;
   return Object.fromEntries(Object.entries(space).filter(([k]) => !EDITORS_READ.includes(k)));
@@ -6918,6 +6919,8 @@ function presenceViewer(req) {
   const doorSpace = guest ? guestDoorSpace(req, guest) : null;
   return doorSpace ? { guestSpace: doorSpace.id } : null;
 }
+// { <key>: level } of a space's members, told with the member list and to the same people (owners and the admin read as moderators).
+const levelsIn = (space) => Object.fromEntries(space.members.map((key) => [key, store.spaceLevel(key, space.id)]));
 app.get('/api/presence', async (req, res) => {
   const viewer = presenceViewer(req);
   if (!viewer) return res.status(401).json({ error: 'sign in first' });
@@ -6933,7 +6936,7 @@ app.get('/api/presence', async (req, res) => {
     online: byKey,
     present: isPresent,
     describeUser: presenceUser,
-    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? { ...shownSpace(req, r), phaseStamp: phaseStampOf(r.id) } : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher; `phaseStamp`: phaseStampOf
+    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? { ...shownSpace(req, r), levels: levelsIn(r), phaseStamp: phaseStampOf(r.id) } : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher; `phaseStamp`: phaseStampOf
     activeSpace: activeSpaceId(byKey),
     tones: store.spaceTones(),
   });
@@ -7299,7 +7302,8 @@ app.get('/api/spaces', (req, res) => {
   res.json({ spaces: viewer.all ? spaces.map(({ template: _t, ...rest }) => rest) : spaces });
 });
 // POST /api/spaces/:id/join: a signed-in person enters a space that is open to accounts or to guests: they are added to
-// its members and it is marked as theirs to remove. A space they may not enter answers as an unknown id does.
+// its members at the level new people join as (store.joinSpace; nothing in the request chooses it) and it is marked as theirs to
+// remove. A space they may not enter answers as an unknown id does.
 app.post('/api/spaces/:id/join', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   const user = currentUser(req);
@@ -7368,9 +7372,10 @@ app.get('/api/spaces/:id/access-requests', requireUser, (req, res) => {
   const access = currentEnvironment().accessRequests;
   res.set('Cache-Control', 'no-store').json({ requests: access.pendingFor(space.id).map((r) => ({ ...accessWho(r), expiresAt: access.endsAt(r) })) });
 });
-// POST /api/spaces/:id/access-requests/:requestId { decision: 'approve' | 'deny' } (owners and the admin). An account that is
-// approved becomes a member of the space; a guest is let into it until their guest session ends. The same answer twice
-// changes nothing; the other answer, or one to a request that is over, is a 409.
+// POST /api/spaces/:id/access-requests/:requestId { decision: 'approve' | 'deny', level? } (owners and the admin). An account that is
+// approved is put in the space at `level` (moderator, member or visitor; left out, the level new people join as, or visitor for someone who left as one); a guest has
+// no level, and is let into it until their guest session ends. The same answer twice changes nothing; the other answer, or one
+// to a request that is over, is a 409.
 app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) => {
   const space = store.spaceById(req.params.id);
   if (!space || closedTo(req, space)) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
@@ -7381,14 +7386,27 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
   const found = access.find(space.id, String(req.params.requestId));
   if (!found) return res.status(404).json({ error: 'No such request.' });
   if (decision === 'approve' && found.key && !store.userByKey(found.key)) return res.status(409).json({ error: 'That person no longer has an account here.' });
+  const level = req.body.level;
+  if (level !== undefined) {
+    if (decision !== 'approve') return res.status(400).json({ error: 'level goes only with approve.' });
+    if (!found.key) return res.status(400).json({ error: `${word('guest', { a: true, cap: true })} has no level.` });
+    if (!SPACE_LEVELS.includes(level)) return res.status(400).json({ error: `level must be one of ${SPACE_LEVELS.join(', ')}.` });
+  }
+  const levelBefore = found.key && space.members.includes(found.key) ? store.spaceLevel(found.key, space.id) : null; // in already: added or let in meanwhile
   let result;
   try {
     result = access.decide(space.id, found.id, decision, currentUser(req).key);
     // Same step as the answer (nothing awaits between them), so a second approval never finds the first half done.
-    if (result.changed && decision === 'approve' && result.request.key) store.joinSpace(result.request.key, space.id, 'request');
+    if (result.changed && decision === 'approve' && result.request.key) store.joinSpace(result.request.key, space.id, 'request', level);
   } catch (err) {
     if (!err.status) return faultAnswer(req, res, 500, 'could not save the answer; try again', SERVER_SAY.record, err);
     return res.status(err.status).json({ error: err.message });
+  }
+  const levelNow = levelBefore === null ? null : store.spaceLevel(found.key, space.id);
+  if (levelNow !== levelBefore) { // as PATCH /api/users/:key/spaces/:spaceId does
+    tellAdded(addedNotices.roleChanged({ person: found.key, space, from: levelBefore, to: levelNow, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+    liveAccessChanged();
+    tellLivePresence([space.id]);
   }
   if (result.changed && result.request.key) {
     try {
@@ -7456,6 +7474,8 @@ app.get('/api/spaces/:id', requireUser, (req, res) => {
   for (const k of MODERATOR_SPACE_FIELDS) if (k in space) theirs[k] = space[k];
   res.json({ space: theirs, look: lookView(space.id), phaseSetup: phaseSetupOf(space), agents: agentsPlacedIn(space) });
 });
+// `levels` { <key>: level } gives the people this change adds their level there (none named: member), and `joinAs` ('member' or
+// 'visitor') is the level people who join by themselves come in at, and someone who left as a visitor is one again unless named: both the owners' alone.
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on
 // the timeline, plan-one-bar.md step 1), `phaseSet` and `phasesOff` (the space's own phases and hiding them, plan-space-phases.md, small
 // choice 6) and `tabs` (the owner's tabs, plan-workspaces.md decision 22; the first shown tab opens first,
@@ -8242,14 +8262,14 @@ app.post('/api/users/:key/asks/:id', requireManagerOf, (req, res) => {
       }
       // The store calls a person's Set up runs: the members list, taking one off, the moderator tick.
       const membersBefore = [...space.members];
-      const tickBefore = store.spaceLevel(a.person, space.id) === 'moderator';
+      const levelBefore = store.spaceLevel(a.person, space.id);
       if (a.ask === 'add') store.updateSpace(space.id, { members: [...space.members, a.person] });
       else if (a.ask === 'remove') { store.removeMember(space.id, a.person); endAgentAsks(); }
       else store.setSpacePrefs(a.person, space.id, { level: a.on ? 'moderator' : 'member' });
       // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
       const now = store.spaceById(space.id);
       if (a.ask === 'remove') endCallsOfRemoved(now, membersBefore);
-      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: tickBefore, to: store.spaceLevel(a.person, space.id) === 'moderator', by: owner.key, byName: asker, userByKey: addedUsers }));
+      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: levelBefore, to: store.spaceLevel(a.person, space.id), by: owner.key, byName: asker, userByKey: addedUsers }));
       else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
   } catch (err) {
@@ -9571,10 +9591,12 @@ app.patch('/api/users/:key/spaces/:spaceId', requireManagerOf, (req, res) => {
   if (!isOwner(req)) return requireOwner(req, res);
   const { level, useDefaultImages } = req.body || {};
   if (level === undefined && useDefaultImages === undefined) return res.status(400).json({ error: 'Send a level or useDefaultImages: there is nothing to change.' });
-  const tickBefore = store.spaceLevel(req.params.key, req.params.spaceId) === 'moderator';
+  const levelBefore = store.spaceLevel(req.params.key, req.params.spaceId);
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
-  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceLevel(req.params.key, req.params.spaceId) === 'moderator', by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+  const levelNow = store.spaceLevel(req.params.key, req.params.spaceId);
+  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: levelBefore, to: levelNow, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   liveAccessChanged(); // their level: what they may read there is asked again now
+  if (levelNow !== levelBefore) tellLivePresence([req.params.spaceId]); // presence tells everyone there their level
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 function addOwnAgentToSpace(req, res) {
@@ -20355,7 +20377,7 @@ function noticeIsSettled(n, userKey) {
     return addedNotices.settled(n, userKey, {
       space: (id) => store.spaceById(id),
       isMember: (id, key) => spaceAccess.isMember({ key }, store.spaceById(id)), // listed, closed for now or not
-      moderator: (key, id) => store.spaceLevel(key, id) === 'moderator',
+      level: (key, id) => store.spaceLevel(key, id),
       role: (key) => store.userByKey(key)?.role || null,
     });
   }

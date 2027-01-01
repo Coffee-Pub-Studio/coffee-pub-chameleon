@@ -9,7 +9,8 @@
  *      guest, link guest, signed out): the setting (owners only, 400 on bad values); a closed space without
  *      the switch is told exactly as an unknown id; a request-access space shows only its id, name, picture flag and
  *      description; asking, withdrawing, the owners' list, answering, two answers at once, the limits, the notices (a
- *      hostile name stays text), a guest's approval and its end, switching it off, deleting the space.
+ *      hostile name stays text), a guest's approval and its end, switching it off, deleting the space; the level a person
+ *      comes in at (plan-space-roles.md, step 2), and that nobody raises their own.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -664,6 +665,176 @@ try {
     assert.equal(third.status, 429);
     assert.match(third.json.error, /waiting/);
     assert.equal((await dAsk(d.ids.req, { token: d.tokens.out4 })).status, 201, 'an account still gets in line');
+  });
+
+  // Levels (plan-space-roles.md, step 2): "New people join as", an approval with a level, an owner's add with levels, and that
+  // nobody gives themselves a higher one.
+  const E = await startServer('e', { ACCESS_REQUESTS_PER_DAY: '50' });
+  const e = await world(E);
+  const eAs = (k) => ({ token: e.tokens[k] });
+  const levelOf = (k, id) => JSON.parse(fs.readFileSync(path.join(E.dataDir, 'app.json'), 'utf8')).users.find((u) => u.key === e.keys[k]).spaces[id]?.level || 'member';
+  const isIn = async (k, id) => (await E.call('GET', `/api/spaces/${id}`, eAs('admin'))).json.space.members.includes(e.keys[k]);
+  const ePatch = (id, k, body) => E.call('PATCH', `/api/spaces/${id}`, { ...eAs(k), body });
+  const eJoin = async (k, id, body) => assert.equal((await E.call('POST', `/api/spaces/${id}/join`, { ...eAs(k), body })).status, 200, `${k} joins`);
+  const eLeave = async (k, id, by = k) => assert.equal((await E.call('DELETE', `/api/spaces/${id}/members/${e.keys[k]}`, eAs(by))).status, 200, `${k} is off`);
+  const eSet = (k, id, level, by) => E.call('PATCH', `/api/users/${e.keys[k]}/spaces/${id}`, { ...eAs(by), body: { level } });
+  const eAsk = async (k) => {
+    assert.equal((await E.call('POST', `/api/spaces/${e.ids.req}/request`, eAs(k))).status, 201, `${k} asks`);
+    return E.access().requests.find((r) => r.key === e.keys[k] && r.state === 'pending').id;
+  };
+  const eAnswer = (rid, body, k = 'owner') => E.call('POST', `/api/spaces/${e.ids.req}/access-requests/${rid}`, { ...eAs(k), body });
+  const { req: R, open: O } = e.ids;
+
+  await test('joinAs: owners and the admin set it, member or visitor only; nobody else reads it', async () => {
+    for (const k of ['mod', 'member']) assert.equal((await ePatch(R, k, { joinAs: 'visitor' })).status, 403, k);
+    assert.equal((await ePatch(R, 'mod', { tone: '#00796b', joinAs: 'visitor' })).status, 403, 'nor beside a field a moderator has');
+    assert.equal((await ePatch(R, 'out1', { joinAs: 'visitor' })).status, 404);
+    for (const bad of ['moderator', 'owner', '', null, true, ['visitor']]) {
+      const r = await ePatch(R, 'owner', { joinAs: bad });
+      assert.deepEqual([r.status, r.json.error], [400, 'joinAs must be member or visitor.'], JSON.stringify(bad));
+    }
+    assert.equal((await ePatch(R, 'owner', { joinAs: 'visitor' })).json.space.joinAs, 'visitor');
+    assert.equal((await E.call('GET', `/api/spaces/${R}`, eAs('owner'))).json.space.joinAs, 'visitor');
+    for (const k of ['mod', 'member', 'out1']) for (const url of ['/api/spaces', '/api/presence']) assert.equal((await E.call('GET', url, eAs(k))).text.includes('joinAs'), false, `${k} ${url}`);
+    assert.equal((await E.call('GET', `/api/spaces/${R}`, eAs('mod'))).text.includes('joinAs'), false, 'nor a moderator in Set up');
+    assert.equal('joinAs' in (await ePatch(R, 'owner', { joinAs: 'member' })).json.space, false, 'member is stored as nothing');
+  });
+
+  await test('join uses joinAs, whatever the person sends', async () => {
+    await eJoin('out1', O, { level: 'moderator', joinAs: 'member' });
+    assert.equal(levelOf('out1', O), 'member');
+    assert.equal((await ePatch(O, 'owner', { joinAs: 'visitor' })).status, 200);
+    assert.equal(levelOf('out1', O), 'member', 'people already in keep their level');
+    await eJoin('out2', O, { level: 'moderator' });
+    assert.equal(levelOf('out2', O), 'visitor');
+    await eJoin('out2', O, { level: 'member' });
+    assert.equal(levelOf('out2', O), 'visitor', 'joining while in changes nothing');
+    assert.equal((await ePatch(O, 'owner', { joinAs: 'member' })).status, 200);
+  });
+
+  await test('nobody raises their own level: not by asking, not by leaving and joining again', async () => {
+    for (const level of ['member', 'moderator']) assert.equal((await eSet('out2', O, level, 'out2')).status, 403, level);
+    assert.equal((await eSet('mod', R, 'member', 'mod')).status, 403, 'a moderator changes no level, their own or not');
+    assert.equal((await eSet('member', R, 'visitor', 'mod')).status, 403);
+    assert.equal((await ePatch(O, 'out2', { levels: { [e.keys.out2]: 'member' } })).status, 403);
+    await eLeave('out2', O);
+    await eJoin('out2', O);
+    assert.equal(levelOf('out2', O), 'visitor', 'left and back: still a visitor');
+    assert.equal((await eSet('out1', O, 'visitor', 'owner')).status, 200);
+    await eLeave('out1', O, 'owner');
+    await eJoin('out1', O);
+    assert.equal(levelOf('out1', O), 'visitor', 'taken off and back too');
+    assert.equal((await eSet('out1', O, 'moderator', 'owner')).status, 200);
+    await eLeave('out1', O);
+    await eJoin('out1', O);
+    assert.equal(levelOf('out1', O), 'member', 'a moderator comes back as new people do');
+    await eLeave('out2', O);
+    assert.equal((await ePatch(O, 'owner', { members: [e.keys.out1, e.keys.out2] })).status, 200);
+    assert.equal(levelOf('out2', O), 'visitor', 'a saved member list keeps them a visitor');
+    await eLeave('out2', O, 'owner');
+    assert.equal((await ePatch(O, 'owner', { members: [e.keys.out1, e.keys.out2], levels: { [e.keys.out2]: 'member' } })).status, 200);
+    assert.equal(levelOf('out2', O), 'member', 'a level the owner names wins');
+    await eLeave('out2', O, 'owner');
+    await eJoin('out2', O);
+    assert.equal(levelOf('out2', O), 'member');
+  });
+
+  await test('an approval: the level chosen, else joinAs; refused values answer nothing', async () => {
+    let id = await eAsk('out1');
+    for (const [body, error] of [
+      [{ decision: 'approve', level: 'owner' }, 'level must be one of moderator, member, visitor.'], [{ decision: 'approve', level: null }, 'level must be one of moderator, member, visitor.'],
+      [{ decision: 'deny', level: 'visitor' }, 'level goes only with approve.'],
+    ]) {
+      const r = await eAnswer(id, body);
+      assert.deepEqual([r.status, r.json.error], [400, error], JSON.stringify(body));
+    }
+    assert.equal((await eAnswer(id, { decision: 'approve', level: 'member' }, 'mod')).status, 403, 'not a moderator');
+    assert.equal((await eAnswer(id, { decision: 'approve', level: 'member' }, 'out1')).status, 404, 'nor the one who asks');
+    assert.deepEqual([E.access().requests.find((r) => r.id === id).state, await isIn('out1', R)], ['pending', false]);
+    assert.equal((await eAnswer(id, { decision: 'approve', level: 'visitor' })).status, 200);
+    assert.deepEqual([await isIn('out1', R), levelOf('out1', R)], [true, 'visitor']);
+    const again = await eAnswer(id, { decision: 'approve', level: 'moderator' });
+    assert.deepEqual([again.status, again.json.changed, levelOf('out1', R)], [200, false, 'visitor'], 'a second answer changes no level');
+    id = await eAsk('out2');
+    await eAnswer(id, { decision: 'approve' });
+    assert.equal(levelOf('out2', R), 'member', 'left out: joinAs, absent here');
+    assert.equal((await ePatch(R, 'owner', { joinAs: 'visitor' })).status, 200);
+    id = await eAsk('out3');
+    await eAnswer(id, { decision: 'approve' });
+    assert.equal(levelOf('out3', R), 'visitor', 'left out: joinAs');
+    // In already when the owner answers (added meanwhile): only a level the owner chose changes theirs.
+    id = await eAsk('out4');
+    const now = (await E.call('GET', `/api/spaces/${R}`, eAs('admin'))).json.space.members;
+    assert.equal((await ePatch(R, 'owner', { members: [...now, e.keys.out4] })).status, 200);
+    await eAnswer(id, { decision: 'approve' });
+    assert.equal(levelOf('out4', R), 'member');
+    // A former visitor approved: a visitor with no level named, else the one named.
+    assert.equal((await ePatch(R, 'owner', { joinAs: 'member' })).status, 200);
+    await eLeave('out3', R, 'owner');
+    await eAnswer(await eAsk('out3'), { decision: 'approve' });
+    assert.equal(levelOf('out3', R), 'visitor', 'left as a visitor, approved with no level');
+    await eLeave('out3', R, 'owner');
+    await eAnswer(await eAsk('out3'), { decision: 'approve', level: 'member' });
+    assert.equal(levelOf('out3', R), 'member', 'the level named wins');
+    // In already, and the owner names another level: it changes, they are told, and the open pages read presence again.
+    await eLeave('out4', R, 'owner');
+    id = await eAsk('out4');
+    const mem = (await E.call('GET', `/api/spaces/${R}`, eAs('admin'))).json.space.members;
+    assert.equal((await ePatch(R, 'owner', { members: [...mem, e.keys.out4] })).status, 200);
+    const stop = new AbortController();
+    const stream = await fetch(`http://127.0.0.1:${E.port}/api/notifications/stream`, { headers: { authorization: `Bearer ${e.tokens.member}` }, signal: stop.signal });
+    assert.equal(stream.status, 200);
+    let heard = '';
+    const reading = (async () => { for await (const chunk of stream.body) heard += Buffer.from(chunk).toString(); })().catch(() => {});
+    await new Promise((r) => setTimeout(r, 200));
+    heard = '';
+    await eAnswer(id, { decision: 'approve', level: 'visitor' });
+    for (let i = 0; i < 40 && !/event: presence/.test(heard); i += 1) await new Promise((r) => setTimeout(r, 50));
+    stop.abort();
+    await reading;
+    assert.match(heard, /event: presence/, 'presence is read again');
+    assert.equal(levelOf('out4', R), 'visitor');
+    const told = async (k) => (await E.call('GET', '/api/notifications', eAs(k))).json.notifications.map((x) => x.title).filter((t) => /^You are (now|no longer)/.test(t));
+    assert.deepEqual(await told('out4'), ['You are now a visitor in Secret Trip']);
+    assert.deepEqual(await told('out3'), [], 'coming in by an approval is no change of level');
+    const lee = { cookie: guestCookie(E, 'guest-level0001', 'Lee') };
+    assert.equal((await E.call('POST', `/api/spaces/${R}/request`, lee)).status, 201);
+    const g = E.access().requests.find((r) => r.guest).id;
+    const refused = await eAnswer(g, { decision: 'approve', level: 'visitor' });
+    assert.deepEqual([refused.status, refused.json.error], [400, 'A guest has no level.']);
+    assert.equal((await eAnswer(g, { decision: 'approve' })).status, 200);
+  });
+
+  await test('an owner adds people at a level: only the people added, and only an owner', async () => {
+    const K = e.keys;
+    const C0 = e.ids.closed;
+    const base = [K.mod, K.member];
+    const bad = async (body, error) => { const r = await ePatch(C0, 'owner', body); assert.deepEqual([r.status, r.json.error], [400, error], JSON.stringify(body)); };
+    await bad({ levels: { [K.member]: 'visitor' } }, 'levels may only name people this change adds.');
+    await bad({ members: [...base, K.out1], levels: { [K.member]: 'moderator' } }, 'levels may only name people this change adds.');
+    await bad({ members: [...base, K.out1], levels: { [K.out1]: 'owner' } }, 'level must be one of moderator, member, visitor.');
+    for (const v of [[], 'visitor', null]) await bad({ members: [...base, K.out1], levels: v }, 'levels must be an object of user keys and their level.');
+    assert.equal(await isIn('out1', C0), false, 'a refused save adds nobody');
+    assert.equal((await ePatch(C0, 'member', { members: [...base, K.out1], levels: { [K.out1]: 'visitor' } })).status, 403);
+    assert.equal((await ePatch(C0, 'owner', { members: [...base, K.out1, K.out2, K.out3], levels: { [K.out1]: 'visitor', [K.out2]: 'moderator' } })).status, 200);
+    assert.deepEqual(['out1', 'out2', 'out3', 'member'].map((k) => levelOf(k, C0)), ['visitor', 'moderator', 'member', 'member']);
+  });
+
+  await test('presence tells the members\' levels to those who are told the members, and nobody else', async () => {
+    const K = e.keys;
+    const C0 = e.ids.closed;
+    const at = async (opts, id) => (await E.call('GET', '/api/presence', opts)).json.spaces.find((s) => s.id === id);
+    const want = { [K.mod]: 'member', [K.member]: 'member', [K.out1]: 'visitor', [K.out2]: 'moderator', [K.out3]: 'member' };
+    for (const k of ['owner', 'member', 'out1']) assert.deepEqual((await at(eAs(k), C0)).levels, want, k);
+    assert.equal(await at(eAs('out4'), C0), undefined);
+    const outside = await at(eAs('out4'), O);
+    assert.deepEqual([outside.members, 'levels' in outside], [[], false], 'an open space they are not in');
+    assert.equal((await ePatch(C0, 'owner', { closed: true })).status, 200);
+    const shut = await at(eAs('out1'), C0);
+    assert.deepEqual([shut.closed, 'levels' in shut], [true, false], 'closed for set up');
+    assert.equal((await ePatch(C0, 'owner', { closed: false })).status, 200);
+    assert.equal((await eSet('out1', C0, 'member', 'owner')).status, 200);
+    assert.equal((await at(eAs('member'), C0)).levels[K.out1], 'member', 'a changed level is read at once');
   });
 } catch (err) {
   failed += 1;
