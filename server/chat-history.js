@@ -24,6 +24,10 @@
 // A message may also carry `reactions` ([{ glyph, label, by: [{ key, who }] }], plan-chat-reactions.md), in the order they
 // were first given; absent when there are none. They go with the message, and are never sent while it is private.
 //
+// An ordinary message that answers another carries `replyTo`, that message's id (GitHub #2305), and nothing of its words: who
+// and what are read each time it is sent (quoteOf), so an edit shows, and an original that is deleted, aged out or
+// made private is not quoted to anyone. `edited` is when its author last changed the words (edit, GitHub #2306).
+//
 // Once, on the first start after the upgrade, the old private AI threads (DATA_DIR/ai-threads.json) are moved in as
 // private messages (moveThreads); chat-private.json is marked `threadsMoved` and the old file is renamed, never
 // deleted.
@@ -121,11 +125,16 @@ const copy = (m) => ({
 });
 const QUOTE_MAX = 300;
 const MAX_NUMBERED = 200; // attached (12), the rollup's relevant and linked (30 + 20), and the look-ups' (8 calls of up to 15, slice 2)
+const PICTURE_RECORD_MS = 24 * 60 * 60 * 1000; // how long a sent picture is known (never kept here; server/index.js)
+const EDIT_MS = 15 * 60 * 1000; // how long an author may change their message's words (edit)
 const MAX_LINK = 500; // a message's link, as Research keeps one (plan-chat-links.md)
 
 class ChatHistory {
   // `dataDir` null: held in memory only, never read from a file or written to one (an aside's chat, GitHub #2244).
-  constructor(dataDir) {
+  // `pictureOf(spaceId, id)`: the record of a picture someone sent ({ who }), or null; pictures are not kept here, and a
+  // reply may answer one.
+  constructor(dataDir, { pictureOf = () => null } = {}) {
+    this.pictureOf = pictureOf;
     this.dir = dataDir;
     this.memoryOnly = dataDir === null;
     this.file = this.memoryOnly ? null : path.join(dataDir, 'chat.json');
@@ -280,11 +289,34 @@ class ChatHistory {
   shown(spaceId, m) {
     const out = copy(m);
     if (isPrivate(m)) delete out.reactions; // kept, and back when it is shared again (plan-chat-reactions.md)
+    if (!m.kind && m.replyTo) {
+      out.quote = this.quoteOf(spaceId, m.replyTo);
+      delete out.replyTo; // the quote has the id, and only while there is something to quote
+    }
     if (m.kind !== 'ai' || isPrivate(m) || !m.replyTo) return out;
     const q = (this.spaces[spaceId] || []).find((x) => x.id === m.replyTo);
     if (!q || q.by !== m.by) return out;
     out.question = { who: q.who, text: q.text.length > QUOTE_MAX ? `${q.text.slice(0, QUOTE_MAX - 1)}\u2026` : q.text };
     return out;
+  }
+
+  // What a reply quotes, read now: { id, who, text }, with the account's `by`, `agent` and `whose` for the route's agent
+  // label (chatLabelled, which takes them off), from a public message or a picture of this space. null when it is gone or private, the same for every reader, its author too.
+  quoteOf(spaceId, messageId) {
+    const m = this.find(spaceId, messageId, null);
+    if (!m) {
+      const picture = this.pictureOf(spaceId, messageId);
+      return picture ? { id: messageId, who: picture.who, text: 'Sent a picture' } : null;
+    }
+    return {
+      id: m.id, who: m.who, text: m.text.length > QUOTE_MAX ? `${m.text.slice(0, QUOTE_MAX - 1)}\u2026` : m.text,
+      ...(!m.kind && byAccount(m) ? { by: m.by, ...(m.agent === true ? { agent: true } : {}), ...(m.whose ? { whose: m.whose } : {}) } : {}),
+    };
+  }
+
+  // The public replies to a message, oldest first, as stored. A private one is never counted or named.
+  repliesTo(spaceId, messageId) {
+    return (this.spaces[spaceId] || []).filter((m) => !m.kind && m.replyTo === messageId && !isPrivate(m));
   }
 
   // The message as `viewer` may see it, or null (none, or someone else's private one).
@@ -342,7 +374,36 @@ class ChatHistory {
     list.splice(i, 0, message);
     this.prune(spaceId);
     this.save();
-    return copy(message);
+    return this.shown(spaceId, message);
+  }
+
+  // Changes the words of `by`'s own ordinary message (GitHub #2306), for EDIT_MS from when it was posted, by this clock, and
+  // until someone else answers it (their own answer does not count, nor a private one). null: no such message for this
+  // person. { refused } : 'author' (someone else's), 'kind' (a command or an AI answer), 'time', 'replied' (with `who`)
+  // or 'empty'. Else the message and whether it changed: the same words change nothing. `link` is the new words' first
+  // link: another one than before starts a new `preview`, and what was read or kept of the old one goes.
+  edit(spaceId, messageId, by, { text, link, now = Date.now() }) {
+    this.prune(spaceId);
+    const m = this.find(spaceId, messageId, by);
+    if (!m) return null;
+    if (m.by !== by) return { refused: 'author' };
+    if (m.kind) return { refused: 'kind' };
+    const answer = this.repliesTo(spaceId, messageId).find((r) => r.by !== by);
+    if (answer) return { refused: 'replied', who: answer.who };
+    if (now - m.at >= EDIT_MS) return { refused: 'time' };
+    const clean = cleanText(text, MAX_TEXT);
+    if (!clean) return { refused: 'empty' };
+    if (clean === m.text) return { message: this.shown(spaceId, m), changed: false };
+    m.text = clean;
+    m.edited = Math.floor(now);
+    const url = typeof link === 'string' && link.length <= MAX_LINK ? link : '';
+    if (url !== (m.preview?.url || '')) {
+      delete m.preview;
+      delete m.kept;
+      if (url) m.preview = { url };
+    }
+    this.flush();
+    return { message: this.shown(spaceId, m), changed: true };
   }
 
   // Changes who sees a message, and nothing else. null: no such message for this person (someone else's private one
@@ -364,11 +425,12 @@ class ChatHistory {
   // is deleted. null when there is no such message.
   //
   // What a read of the message's link found (readFields in server/chat-links.js), with the keeper's id as `module`.
-  // Only once: a message whose preview was already read is left as it is (`changed: false`).
-  setPreview(spaceId, messageId, moduleId, fields) {
+  // Only once: a message whose preview was already read is left as it is (`changed: false`), and so is one whose link is
+  // no longer `url`, the one that was read, when given (its author changed the words meanwhile).
+  setPreview(spaceId, messageId, moduleId, fields, url = null) {
     const m = (this.spaces[spaceId] || []).find((x) => x.id === messageId);
     if (!m || !m.preview || !m.preview.url) return null;
-    if (m.preview.at) return { message: this.shown(spaceId, m), changed: false };
+    if (m.preview.at || (url !== null && m.preview.url !== url)) return { message: this.shown(spaceId, m), changed: false };
     m.preview = { url: m.preview.url, module: String(moduleId || '').slice(0, 32), ...fields };
     this.save();
     return { message: this.shown(spaceId, m), changed: true };
@@ -550,4 +612,4 @@ class ChatHistory {
   }
 }
 
-module.exports = { ChatHistory, cleanChatText: cleanText, postedByAgent, react, CHAT_LIMITS: { MAX_PUBLIC, MAX_PRIVATE, MAX_AGE_MS, MAX_TEXT, MAX_AI_TEXT, MAX_SUMMARIES, MAX_REACTIONS_EACH, MAX_REACTIONS_KINDS, MAX_REACTIONS, MAX_PER_SPACE: MAX_PUBLIC } };
+module.exports = { ChatHistory, cleanChatText: cleanText, postedByAgent, react, CHAT_LIMITS: { EDIT_MS, PICTURE_RECORD_MS, MAX_PUBLIC, MAX_PRIVATE, MAX_AGE_MS, MAX_TEXT, MAX_AI_TEXT, MAX_SUMMARIES, MAX_REACTIONS_EACH, MAX_REACTIONS_KINDS, MAX_REACTIONS, MAX_PER_SPACE: MAX_PUBLIC } };

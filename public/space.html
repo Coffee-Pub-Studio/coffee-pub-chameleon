@@ -386,6 +386,7 @@
       <!-- An aside's chat (space.js, paintAsideChat): who can read it, over the messages; under them, who has left. -->
       <p class="chat-private-note" id="chat-private-note" hidden><i class="fa-solid fa-lock fa-fw" aria-hidden="true"></i><span></span></p>
       <div class="messages" id="messages" data-view="discussion"></div>
+      <div class="chat-latest"><button type="button" class="btn btn-small" id="chat-latest" hidden><i class="fa-solid fa-arrow-down fa-fw" aria-hidden="true"></i><span>Latest</span></button></div>
       <!-- Who is typing (chat-typing.js): their faces and three dots; the row always keeps its height. -->
       <div class="chat-typing" id="chat-typing" role="status"></div>
       <p class="chat-private-gone" id="chat-private-gone" role="status" aria-live="polite" hidden></p>
@@ -416,6 +417,8 @@
       <p class="chat-ai-state" id="chat-ai-state" role="status" hidden></p>
       <div class="chat-ai-context" id="chat-ai-context" aria-label="Going with your next question" hidden></div>
       <!-- Pictures added and not yet sent (space.js, the chat's pending pictures): a thumbnail each, with its x. Sending sends them. -->
+      <!-- What the box is about: the message it answers, or the one being edited (chat-about.js). -->
+      <div class="chat-about" id="chat-about" hidden></div>
       <div class="chat-pics" id="chat-pics" aria-label="Pictures to send" hidden></div>
       <form id="chat-form">
         <button class="sdk-icon-btn btn-quiet chat-plus" id="chat-plus" type="button" data-tip="Add" aria-label="Add" aria-haspopup="menu"><i class="fa-solid fa-plus fa-fw" aria-hidden="true"></i></button>

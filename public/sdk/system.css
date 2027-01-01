@@ -5670,10 +5670,153 @@ img.message-portrait {
   margin-top: 0;
 }
 
-/* A reply's quote: who said it, on a line of its own. */
-.message .text blockquote > b:first-child {
+/* A reply's quote (public/chat-about.js, quoteButton): who said it over two lines at most of their words, read from the message it answers;
+   pressing it goes there. With nothing to quote it is the plain line above. */
+button.message-quote {
+  display: block;
+  font-family: inherit;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+button.message-quote:hover {
+  background: color-mix(in srgb, var(--ink-neutral) 14%, transparent);
+}
+
+button.message-quote:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.message-quote > b {
   display: block;
   font-weight: var(--weight-strong);
+}
+
+.message-quote-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media (pointer: coarse) {
+  button.message-quote { min-height: 44px; }
+}
+
+/* An edited message says so after its words. */
+.message-edited {
+  color: var(--msg-meta);
+  font-size: var(--text-11);
+  white-space: nowrap;
+}
+
+/* The message a quote led to (.jumped, for a moment) and the one being edited (.editing): the selected fill behind it; your own, which
+   has a bubble of that tint, a ring round the bubble. */
+.message:is(.jumped, .editing)::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-2));
+  border-radius: var(--radius-medium);
+  background: var(--fill-selected);
+  pointer-events: none;
+}
+
+.message.jumped::before {
+  animation: chat-jump 2.2s ease-out forwards;
+}
+
+.message:is(.jumped, .editing) > * {
+  position: relative;
+}
+
+.message.own:is(.jumped, .editing)::before {
+  display: none;
+}
+
+.message.own:is(.jumped, .editing) > .message-main > .message-body {
+  box-shadow: 0 0 0 2px var(--accent-fill);
+}
+
+.message:focus:not(:focus-visible),
+.chat .messages:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.message:focus-visible {
+  border-radius: var(--radius-min);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: var(--space-1);
+}
+
+@keyframes chat-jump { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .message.jumped::before { animation: none; }
+}
+
+/* Latest, over the foot of the list while the reader is up in it. Its line has no height, so nothing moves. */
+.chat-latest {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 0;
+}
+
+.chat-latest > .btn {
+  position: absolute;
+  right: var(--pad-window);
+  bottom: var(--space-2);
+  background: var(--surface-menu);
+  box-shadow: var(--shadow-2);
+}
+
+/* What the box is about (.chat-about, public/chat-about.js), above it: the message it answers, or the one being edited with the minutes left
+   and Save. In the Assistant a reply waits out of sight, since that goes to everyone. */
+.chat-about {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-2) 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--msg-quote-fill);
+  font-size: var(--text-12);
+  line-height: 16px;
+}
+
+.chat[data-view="assistant"] .chat-about[data-kind="reply"] {
+  display: none;
+}
+
+.chat-about > i {
+  flex: none;
+  color: var(--text-accent);
+}
+
+.chat-about > button {
+  flex: none;
+}
+
+.chat-about-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-about-words > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-about-words > b {
+  font-weight: var(--weight-strong);
+}
+
+.chat-about-words > span {
+  color: var(--msg-meta);
 }
 
 /* ---- the composer's field: the Fields text area, one line to start, five at most, then it scrolls ---- */

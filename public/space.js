@@ -32,6 +32,7 @@ import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, late
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { keepArranged } from '/chat-list.js';
+import { editOffer, quoteButton, createChatAbout, createLatest, jumpTo } from '/chat-about.js';
 import { createTypingSender, createTypingList, createTypingRow, writingMessage } from '/chat-typing.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream } from '/module-host.js';
@@ -1829,6 +1830,7 @@ let liveSpaceId = null; // the space or aside it is for
 let livePeopleList = []; // the last presence event's people, as the server sent them
 let liveSaying = Promise.resolve(); // the PATCHes, in order
 let livePending = null; // the first `ready` an entry waits on (openLive's promise), until it comes or is refused
+let chatAbout = null; // what the message box is about: a reply or an edit (chat-about.js), made with the chat's box below
 // --- who is typing in Chat (chat-typing.js, GitHub #2307) ---
 const typingSender = createTypingSender({
   post: (spaceId, on) => {
@@ -1840,7 +1842,7 @@ const typingRow = createTypingRow({ el: $('chat-typing'), portraitUrl: spacePort
 const typingPeople = createTypingList({ onChange: typingRow.draw });
 // The chat a message is being written in, or null: what the box holds now (writingMessage).
 function typingTarget() {
-  if (!currentSpace || !canDo('chat')) return null;
+  if (!currentSpace || !canDo('chat') || chatAbout?.editing()) return null; // nobody is told of an edit
   return writingMessage({ text: $('chat-input').value, view: $('messages').dataset.view, aside: inAside() }) ? currentSpace.id : null;
 }
 function checkTyping() { typingSender.check(typingTarget()); }
@@ -6268,9 +6270,11 @@ function chatMessageNode(id) {
   if (!chatIdOk(id)) return null;
   return $('messages')?.querySelector(`.message[data-chat-id="${CSS.escape(id)}"]`) || null;
 }
+let chatClockAhead = 0; // the server's clock less this browser's: an edit's minutes are the server's
 async function fetchChatHistory(spaceId) {
   const q = guestToken ? `?guest=${encodeURIComponent(guestToken)}` : '';
-  const { messages, clearedAt } = await api('GET', `/api/spaces/${encodeURIComponent(spaceId)}/chat${q}`);
+  const { messages, clearedAt, now } = await api('GET', `/api/spaces/${encodeURIComponent(spaceId)}/chat${q}`);
+  if (Number.isFinite(now)) chatClockAhead = now - Date.now();
   return {
     messages: messages.map((m) => storedEntry(m)),
     clearedAt: Number(clearedAt) || 0,
@@ -6316,6 +6320,9 @@ function storedEntry(m, { local = false } = {}) {
     if (preview) entry.preview = preview;
     const kept = preview ? cleanKept(m.kept) : null;
     if (kept) entry.kept = kept;
+    if (Number.isFinite(m.edited)) entry.edited = true;
+    // What it answers (GitHub #2305): { id, who, text } as the server reads it now, or null once that is gone for everyone.
+    if (m.quote !== undefined) entry.quote = quoteOf(m.quote);
   }
   // Reactions (plan-chat-reactions.md): only a message everyone sees carries them.
   if (entry.visibility === 'public') {
@@ -6324,27 +6331,39 @@ function storedEntry(m, { local = false } = {}) {
   }
   return entry;
 }
-// Tell the server what was just said: it keeps it and tells everyone on the live stream. Returns the stored message;
+// A reply's quote as this page keeps it. `gone`: nothing to show; the id stays when this page knows it, in case it comes back.
+function quoteOf(q) {
+  if (!q || !chatIdOk(q.id)) return { id: '', gone: true };
+  const out = { id: q.id, who: String(q.who || 'someone'), text: String(q.text || '') };
+  if (q.agent === true) {
+    out.agent = true;
+    if (q.onBehalfOf && typeof q.onBehalfOf.name === 'string' && q.onBehalfOf.name) out.onBehalfOf = { name: q.onBehalfOf.name };
+  }
+  return out;
+}
+// Tell the server what was just said, and which message it answers: it keeps it and tells everyone on the live stream. Returns the stored message;
 // throws when it was not taken (the server's sentence, or the network's).
-async function postChatMessage(text) {
+async function postChatMessage(text, replyTo = '') {
   if (!currentSpace) throw new Error('');
   // A guest is shown by the name on their pass (the server reads it from there).
   const q = guestToken ? `?${new URLSearchParams({ guest: guestToken, pass: guestPass })}` : '';
-  const { message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat${q}`, { text });
+  const { message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat${q}`, replyTo ? { text, replyTo } : { text });
   if (!message?.id) throw new Error('');
   return message;
 }
 // Stores the message and draws it here with that id; everyone else hears it from the server's live stream. Not taken:
-// said in Chat's status line, the words put back in the box when it is empty, and sent no other way.
-async function sendChatText(text) {
+// said in Chat's status line, the words put back in the box when it is empty, and sent no other way. `answers` is the message it
+// replies to.
+async function sendChatText(text, answers = null) {
   let stored = null;
   try {
-    stored = await postChatMessage(text);
+    stored = await postChatMessage(text, answers?.id);
   } catch (err) {
     chatNotice(err.serverSaid ? `Not sent: ${err.message}` : 'Not sent. Try again.', true);
     const box = $('chat-input');
     if (box && !box.value) {
       box.value = text;
+      if (answers && err.status !== 404 && !chatAbout.replying()) chatAbout.reply(answers); // a 404: what it answers is gone
       resizeChatInput();
     }
     return;
@@ -6365,6 +6384,7 @@ function dropChatMessage(id) {
 function dropSharedChat() {
   for (const el of [...($('messages')?.querySelectorAll('.message, .chat-line, .chat-closed-ask') || [])]) el.remove();
   chatLog.length = 0;
+  chatAbout.gone();
   unread = 0;
   canvas.setBuiltinUnread('chat', 0);
 }
@@ -6382,6 +6402,16 @@ function canChangeVisibility(entry) {
   if (!me?.key || me.role === 'guest' || guestToken) return false;
   return entry.by === me.key;
 }
+// A reply goes to everyone, so it answers only what everyone sees: a message the server has, or a picture (GitHub #2305).
+function canReplyTo(entry, state = entry?.visibility) {
+  return Boolean(entry?.chat && state !== 'private' && chatIdOk(entry.id) && (entry.stored || entry.picture) && canDo('chat'));
+}
+// Your own words, for 15 minutes or until someone else replies (GitHub #2306; the server decides): editOffer's answer.
+function editOfferOf(entry) {
+  if (guestToken || !me?.key || me.role === 'guest' || !canDo('chat')) return null;
+  const replies = chatLog.filter((e) => e.quote && e.quote.id === entry?.id && e.visibility !== 'private');
+  return editOffer(entry, { me: me.key, now: Date.now() + chatClockAhead, replies });
+}
 // A shared message can be deleted by the person who sent it. A picture is never stored: the server holds it a short
 // while and keeps who sent it for a day, so its sender or a moderator can still delete it for everyone.
 function canDeleteChatEntry(entry) {
@@ -6397,6 +6427,7 @@ function canDeleteChatEntry(entry) {
 // were counted (addEntry), the last `unread` of them.
 function dropChatEntries(gone) {
   if (!gone.length) return;
+  chatMessagesGone(gone.map((e) => e.id));
   if (unread > 0) {
     const still = new Set(chatLog.filter((e) => e.counted).slice(-unread));
     const less = gone.filter((e) => still.has(e)).length;
@@ -6617,19 +6648,83 @@ async function copyEntry(entry, btn) {
 // Who wrote a message, in a line of words (a reply's quote, the saved chat): an agent with whose it is.
 const whoInWords = (entry) => (entry.agent === true ? agentName({ displayName: entry.who, onBehalfOf: entry.onBehalfOf }) : entry.who);
 
-// Quotes the original message (markdown blockquote, so it renders as one
-// once sent -- see renderMarkup()) at the start of whatever's already
-// being typed, cursor landing right after so the reply continues below it.
+// Reply: the line above the box says which message (chat-about.js); what was being typed stays. A reply is for everyone.
 function replyToEntry(entry) {
-  const el = $('chat-input');
-  const quoted = entry.picture
-    ? `> ${whoInWords(entry)} sent a picture`
-    : `> ${whoInWords(entry)}: ${entry.text.split('\n').join('\n> ')}`;
-  const prefix = `${quoted}\n`;
-  el.value = prefix + el.value;
-  el.focus();
-  el.setSelectionRange(prefix.length, prefix.length);
-  resizeChatInput();
+  if (!canReplyTo(entry)) return;
+  if (chatInput.view() !== 'discussion') chatInput.setView('discussion');
+  chatAbout.reply(entry);
+}
+// Edit: its words in the box, with the same line above it.
+function editEntry(entry) {
+  if (!editOfferOf(entry)?.can) return;
+  chatAbout.edit(entry);
+  const list = $('messages');
+  const node = chatMessageNode(entry.id);
+  if (!node) return;
+  const at = node.getBoundingClientRect();
+  const sight = list.getBoundingClientRect();
+  if (at.top < sight.top || at.bottom > sight.bottom) list.scrollTop += at.top - sight.top - sight.height / 2;
+}
+async function saveEdit(entry, text) {
+  if (!currentSpace) throw new Error('');
+  const { message } = await api('PATCH', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}`, { text });
+  applyEdit(entry, message);
+  if (!entry.preview || entry.preview.at || entry.visibility === 'private') return;
+  entry.previewAsked = true; // a link it did not have: its page is read, as for a new message
+  paintLinkBox(entry);
+  askLinkPreview(entry);
+}
+// New words on a message held here (my own edit, or the chat-edited notice): its body drawn again, and every quote of it.
+function applyEdit(entry, m) {
+  entry.text = String(m.text || '');
+  entry.edited = Number.isFinite(m.edited);
+  const preview = cleanPreview(m.preview);
+  if (preview?.url !== entry.preview?.url) {
+    if (preview) entry.preview = preview; else delete entry.preview;
+    delete entry.kept;
+    entry.previewAsked = false;
+  }
+  repaintBody(entry);
+  requote(entry.id, entry);
+}
+function applyEditedNotice(data) {
+  if (!canDo('chatRead') || typeof data.text !== 'string') return;
+  const entry = chatLog.find((e) => e.id === data.id && !e.picture && !e.kind);
+  if (entry) applyEdit(entry, data);
+}
+// Draws the words again in place, so the buttons, the reactions and the focus beside them stay. A reader at the end stays there.
+function repaintBody(entry) {
+  const was = chatMessageNode(entry.id)?.querySelector(':scope > .message-main > .message-body');
+  if (!was) return;
+  const list = $('messages');
+  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 4;
+  was.replaceWith(messageEl(entry, ownEntry(entry)).querySelector(':scope > .message-main > .message-body'));
+  if (atEnd) list.scrollTop = list.scrollHeight;
+}
+// What a message reads as where it is quoted: one line of plain words.
+const quotedWords = (entry) => (entry.picture ? 'Sent a picture' : window.hostText.plain(stripSummaryMarkers(entry.text), { line: true }) || entry.text);
+// The replies held here that answer `id` quote `entry` as it is now, or nothing (null). `also`: ids of replies that do, from the server.
+function requote(id, entry, also = []) {
+  for (const e of chatLog) {
+    if (!e.quote || !(e.quote.id === id || also.includes(e.id))) continue;
+    e.quote = entry ? quoteOf({ id, who: entry.kind === 'ai' ? 'AI' : entry.who, text: entry.picture ? 'Sent a picture' : entry.text, agent: entry.agent, onBehalfOf: entry.onBehalfOf }) : { id, gone: true };
+    repaintBody(e);
+  }
+  chatAbout.repaint();
+}
+// Messages no longer there for everyone (deleted, cleared, made private): nothing quotes them, and nothing is written about them.
+function chatMessagesGone(ids) {
+  const gone = ids.filter(chatIdOk);
+  for (const id of gone) requote(id, null);
+  if (gone.length) chatAbout.gone(gone);
+}
+// Pressing a quote: to the message it quotes, marked for a moment.
+function openQuoted(id) {
+  const entry = chatLog.find((e) => e.id === id);
+  const node = entry && chatMessageNode(id);
+  if (!node) { chatNotice('That message is not on this page any more.'); return; }
+  if (!node.getClientRects().length) chatInput.setView('discussion');
+  jumpTo($('messages'), node);
 }
 
 // A message's time ("7:40 AM"), beside its name; the menu's heading has the day too (messageStamp).
@@ -6724,7 +6819,9 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
   shared.dataset.tip = 'Shared with everyone';
   shared.innerHTML = '<i class="fa-solid fa-users fa-fw" aria-hidden="true"></i>';
   head.append(shared);
+  const replyBtn = iconButton('reply', 'Reply', () => { el.classList.remove('is-open'); replyToEntry(entry); });
   const paintVis = () => {
+    replyBtn.hidden = !canReplyTo(entry, state);
     el.dataset.vis = state;
     el.dataset.in = viewOf({ visibility: state, kind, mine });
     shared.hidden = !(kind === 'ai' && state === 'public');
@@ -6742,8 +6839,10 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
     const items = [
       ...(messageStamp(at) ? [{ heading: messageStamp(at) }] : []),
       { icon: 'copy', label: 'Copy', onPick: () => copyEntry(entry) },
-      { icon: 'reply', label: 'Reply', onPick: () => replyToEntry(entry) },
+      ...(canReplyTo(entry, state) ? [{ icon: 'reply', label: 'Reply', onPick: () => replyToEntry(entry) }] : []),
     ];
+    const edit = editOfferOf(entry);
+    if (edit) items.push({ icon: 'pen', label: 'Edit', hint: edit.hint, disabled: !edit.can, onPick: () => editEntry(entry) });
     // React (plan-chat-reactions.md): the environment's first six, then More reactions... in the shared picker.
     if (canReactTo(entry, state)) items.push(reactMenuItem(entry, more));
     // Share (GitHub #203): the author's private message, made public, shows in everyone's Discussion; an Assistant
@@ -6767,7 +6866,7 @@ function frameMessage({ name, at, visibility = 'public', kind, icon, by, body, e
   const acts = document.createElement('div');
   acts.className = 'message-acts';
   if (messageTime(at)) acts.append(say('message-when', messageTime(at)));
-  acts.append(iconButton('reply', 'Reply', () => { el.classList.remove('is-open'); replyToEntry(entry); }), more);
+  acts.append(replyBtn, more);
   main.append(head, body, acts);
   el.append(messagePortrait(name, kind, icon, by), main);
   return el;
@@ -6787,6 +6886,7 @@ async function deleteMessage(el, entry) {
       return;
     }
     dropChatMessage(entry.id);
+    chatMessagesGone([entry.id]);
     return;
   }
   el.remove();
@@ -6795,6 +6895,7 @@ async function deleteMessage(el, entry) {
 // A message or a picture deleted (the chat-delete notice, the server's word on the live stream).
 function applyDeleteNotice(data) {
   dropChatMessage(data.id);
+  chatMessagesGone([data.id]);
 }
 
 // Make a stored message public or private (plan-chat-model.md, decision 9). True when the server took it. The others
@@ -6804,6 +6905,7 @@ async function setMessageVisibility(entry, visibility) {
   try {
     const { message } = await api('PATCH', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}`, { visibility });
     entry.visibility = message?.visibility === 'private' ? 'private' : 'public';
+    if (entry.visibility === 'private') chatMessagesGone([entry.id]); else requote(entry.id, entry);
     if (message?.question && entry.kind === 'ai') entry.question = { who: String(message.question.who || ''), text: String(message.question.text || '') };
     return entry.visibility === visibility;
   } catch (err) {
@@ -6818,7 +6920,9 @@ async function setMessageVisibility(entry, visibility) {
 function applyVisibilityNotice(data) {
   if (!chatIdOk(data.id) || !canDo('chatRead') || !currentSpace || currentSpace.isAside) return;
   const have = chatLog.find((e) => e.id === data.id);
+  const replies = Array.isArray(data.replies) ? data.replies : [];
   if (data.visibility === 'private') {
+    chatMessagesGone([data.id]);
     if (!have) return;
     if (have.by === me?.key) { have.visibility = 'private'; chatMessageNode(data.id)?.repaintVis?.('private'); return; }
     dropChatMessage(data.id);
@@ -6829,8 +6933,10 @@ function applyVisibilityNotice(data) {
     have.visibility = 'public';
     have.reactions = cleanReactions(data.message.reactions);
     chatMessageNode(data.id)?.repaintVis?.('public');
+    requote(data.id, have, replies);
     return;
   }
+  requote(data.id, storedEntry({ ...data.message, visibility: undefined }), replies);
   // A shared AI answer comes in the notice without its pointers (it goes to everyone alike); the ones this reader can open
   // come from the list, whoever asked.
   if (data.message.kind === 'ai') {
@@ -7172,17 +7278,6 @@ function ownEntry(entry) {
   return entry.who === me?.displayName;
 }
 
-// A reply's quote ("> Sam Okafor: words", replyToEntry): the name on a line of its own over the words.
-function nameQuote(body) {
-  const first = body.firstElementChild?.tagName === 'BLOCKQUOTE' ? body.firstElementChild.firstChild : null;
-  const said = first?.nodeType === Node.TEXT_NODE ? /^([^:]{1,100}): (?=\S)/.exec(first.data) : null;
-  if (!said) return;
-  const who = document.createElement('b');
-  who.textContent = said[1];
-  first.data = first.data.slice(said[0].length);
-  first.before(who);
-}
-
 // One message, whatever it is: an ordinary message (its text, any {{summary:N}} left in an old copy removed, decision
 // 16), a command's echo (the person, with the command's icon and colour), an AI answer ("AI", gold, its objects with
 // Keep; public, "AI, for <name>" and the question quoted in one line, decision 11), or a picture.
@@ -7227,7 +7322,17 @@ function messageEl(entry, own) {
     body.className = 'message-body text';
     if (entry.kind === 'command') look = chatInput.commandLook(entry);
     body.innerHTML = renderMarkup(entry.kind ? entry.text : stripSummaryMarkers(entry.text));
-    nameQuote(body);
+    if (entry.edited) {
+      const mark = document.createElement('span');
+      mark.className = 'message-edited';
+      mark.textContent = 'Edited';
+      const last = body.lastElementChild;
+      if (last?.tagName === 'P') last.append(' ', mark); else body.append(mark); // at the end of the words, or under a list or code
+    }
+    if (entry.quote) {
+      const quote = entry.quote.gone ? null : { who: whoInWords(entry.quote), text: quotedWords(entry.quote) };
+      body.prepend(quoteButton({ quote, onOpen: () => openQuoted(entry.quote.id) }));
+    }
     // The words a module attached to an /ai question: its label under the question, as text (the words stay on the server).
     if (entry.kind === 'command' && entry.attached && typeof entry.attached.label === 'string' && entry.attached.label) {
       const line = document.createElement('p');
@@ -7278,6 +7383,7 @@ function addEntry(entry, own = false) {
   const el = messageEl(entry, own);
   const last = placeMessage(el);
   if (last) $('messages').scrollTop = $('messages').scrollHeight;
+  if (entry.quote) chatAbout.check(); // it may answer the message being edited
   chatInput.arrived(el, { own }); // the other view's mark, the Assistant's news read out (GitHub #203)
   // The unread number counts new public messages from others, whatever the filter shows.
   if (!canvas.builtinOpen('chat') && !own && entry.visibility !== 'private') {
@@ -7303,7 +7409,7 @@ function addStoredMessage(m, { local = false } = {}) {
 
 function saveChat() {
   if (!chatLog.length) return;
-  const lines = chatLog.map((e) => `[${e.at.toLocaleTimeString()}] ${whoInWords(e)}: ${e.picture ? `[picture${e.name ? ' ' + e.name : ''}]` : e.text}`);
+  const lines = chatLog.map((e) => `[${e.at.toLocaleTimeString()}] ${whoInWords(e)}: ${e.quote && !e.quote.gone ? `(to ${whoInWords(e.quote)}: ${quotedWords(e.quote)}) ` : ''}${e.picture ? `[picture${e.name ? ' ' + e.name : ''}]` : e.text}`);
   saveBlob(new Blob([lines.join('\n') + '\n'], { type: 'text/plain' }), `${spaceName.replace(/[^\w-]+/g, '-').toLowerCase()}-chat-${new Date().toISOString().slice(0, 10)}.txt`);
 }
 
@@ -7979,6 +8085,8 @@ function leaveSpaceNow(said = `left the ${word('space')}`, { keepCall = callElse
   if (!callSpace) resetAway(); // away from no call: the next space starts clean
   dropTiles();
   $('messages').textContent = '';
+  chatLog.length = 0;
+  chatAbout.leave();
   closeHostMenu();
   if ($('chat-views')) $('chat-views').hidden = true;
   paintAsideChat();
@@ -9311,6 +9419,20 @@ const chatInput = attachChatInput({
   },
 });
 chatViews = chatInput;
+chatAbout = createChatAbout({
+  el: $('chat-about'),
+  box: $('chat-input'),
+  said: (entry) => ({ who: entry.by && entry.by === me?.key ? 'yourself' : whoInWords(entry), text: quotedWords(entry) }),
+  offer: editOfferOf,
+  save: saveEdit,
+  marked: (entry) => {
+    for (const el of $('messages').querySelectorAll('.message.editing')) el.classList.remove('editing');
+    if (entry) chatMessageNode(entry.id)?.classList.add('editing');
+  },
+  resized: () => keepChatEnd(resizeChatInput),
+  note: (text) => chatNotice(text, true),
+});
+createLatest({ list: $('messages'), button: $('chat-latest') });
 keepArranged($('messages'));
 chatNoteFn = (text, error) => chatInput.note(text, error);
 chatLongFn = () => chatInput.paintLong();
@@ -9326,6 +9448,12 @@ $('chat-form').addEventListener('submit', async (event) => {
   const text = $('chat-input').value.trim();
   // A dropped object stands in for the words in the Assistant: the server then asks its usual question about it.
   if (!canDo('chat')) return;
+  if (chatAbout.editing()) {
+    const size = [...text].length;
+    if (size > 1000) chatNotice(`A message is at most 1,000 characters; this one is ${size.toLocaleString('en-US')}.`, true);
+    else await chatAbout.save();
+    return;
+  }
   if (!text && pendingPics.length && chatInput.view() === 'discussion') { await sendPendingPics(); return; }
   if (!text && !chatInput.canAskEmpty()) return;
   // Where the line goes: a command runs in the Assistant, switching there from the Discussion, in either view; in the
@@ -9352,11 +9480,12 @@ $('chat-form').addEventListener('submit', async (event) => {
     return;
   }
   if (route.run !== 'message') return;
+  const answers = chatAbout.take();
   $('chat-input').value = '';
   resizeChatInput();
   chatInput.resetHint();
   if (pendingPics.length) await sendPendingPics();
-  await sendChatText(text);
+  await sendChatText(text, answers);
 });
 // Enter sends, as in any chat; Shift+Enter makes a new line. There is no Send button. A phone keyboard's Enter or Send
 // key may not report a key (Android keyboards send "Unidentified"), so the line break it asks for is taken too: a
@@ -9365,6 +9494,7 @@ let chatShift = false;
 $('chat-input').addEventListener('keydown', (event) => {
   chatShift = event.shiftKey;
   if (event.key === 'Escape' && pendingPics.length) { event.preventDefault(); clearPendingPics(); return; }
+  if (event.key === 'Escape' && !$('chat-about').hidden && chatAbout.cancel()) { event.preventDefault(); event.stopPropagation(); return; }
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
   event.preventDefault();
   $('chat-form').requestSubmit();
@@ -9376,6 +9506,15 @@ $('chat-input').addEventListener('beforeinput', (event) => {
   event.preventDefault();
   $('chat-form').requestSubmit();
 });
+// The line above the box takes its room from the list: a reader at the end stays there.
+let chatWasAtEnd = true; // as the reader last scrolled
+$('messages').addEventListener('scroll', () => { const l = $('messages'); chatWasAtEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 8; }, { passive: true });
+function keepChatEnd(change) {
+  const list = $('messages');
+  const atEnd = chatWasAtEnd;
+  change();
+  if (atEnd) list.scrollTop = list.scrollHeight;
+}
 // Grows with the text up to a few lines, then scrolls -- resetting height
 // to 'auto' first is what lets scrollHeight shrink back down too, not just
 // grow, when a line is deleted. The field is border-box, so its edge is added back (else five lines show a scrollbar);
@@ -10381,7 +10520,8 @@ function applyChatNotice(data) {
     if (entry) addEntry(entry, Boolean(me?.key && !guestMode && entry.by === me.key));
   } else if (data.type === 'chat-typing') {
     if (canDo('chatRead') && data.by !== liveYou()) typingPeople.note(data);
-  } else if (data.type === 'chat-delete' && chatIdOk(data.id)) applyDeleteNotice(data);
+  } else if (data.type === 'chat-edited' && chatIdOk(data.id)) applyEditedNotice(data);
+  else if (data.type === 'chat-delete' && chatIdOk(data.id)) applyDeleteNotice(data);
   else if (data.type === 'chat-visibility') applyVisibilityNotice(data);
   else if (data.type === 'chat-reactions' && chatIdOk(data.id)) applyReactionsNotice(data);
   else if (data.type === 'chat-clear-some') applyClearNotice(data);
@@ -10410,8 +10550,12 @@ function mergeChatHistory(history) {
   for (const entry of history) {
     if (!chatIdOk(entry.id)) continue;
     if (chatMessageNode(entry.id)) {
-      // Already shown: its reactions may have changed while this page was away.
+      // Already shown: its words, what it quotes or its reactions may have changed while this page was away.
       const shown = chatLog.find((e) => e.id === entry.id);
+      if (shown && !shown.kind && !shown.picture) {
+        if (shown.text !== entry.text) applyEdit(shown, { text: entry.text, edited: entry.edited ? 1 : undefined, preview: entry.preview });
+        if (entry.quote && (shown.quote?.gone !== entry.quote.gone || shown.quote?.text !== entry.quote.text)) { shown.quote = entry.quote; repaintBody(shown); }
+      }
       if (shown && shown.visibility !== 'private') setEntryReactions(shown, entry.reactions || []);
       continue;
     }
