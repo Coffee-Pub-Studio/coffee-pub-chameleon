@@ -416,6 +416,7 @@ try {
     const hers = await bell(miaC);
     assert.equal(hers.asks, 0);
     assert.ok(!hers.notifications.some((x) => /asks to delete/.test(x.title)), 'a member is told nothing');
+    assert.deepEqual([...new Set(mine2.notifications.filter((x) => /asks to delete/.test(x.title)).map((x) => x.moduleName))], ['Agents'], 'the bell names what it is from (#718)');
     assert.equal((await bell(maxC)).asks, 1, 'the space\'s moderator');
   });
 

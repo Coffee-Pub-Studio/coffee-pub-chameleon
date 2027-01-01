@@ -4448,7 +4448,7 @@ function redirectToHost(req, res, status, newHost) {
 }
 // The paths the product host lets through beside /: what the start page loads and asks.
 // The design system pages (public/design-system/, no sign-in) and the app files they import, as static files only.
-const DESIGN_SYSTEM_FILES = ['/module-frame.js', '/module-host.js', '/module-stream.js', '/module-live.js', '/host-menu.js', '/sheet-history.js', '/menu-flyout.js', '/tooltip.js', '/brand.js', '/confirm.js', '/nav-bar.js', '/module-chrome.js', '/module-comments.js', '/space-people.js', '/environment-banner.js', '/page-tabs.js', '/words.js', '/theme-mode.js', '/primary-nav.js', '/destination.css', '/diag.css'];
+const DESIGN_SYSTEM_FILES = ['/module-frame.js', '/module-host.js', '/module-stream.js', '/module-live.js', '/host-menu.js', '/sheet-history.js', '/menu-flyout.js', '/tooltip.js', '/brand.js', '/confirm.js', '/nav-bar.js', '/module-chrome.js', '/module-comments.js', '/space-people.js', '/environment-banner.js', '/page-tabs.js', '/words.js', '/theme-mode.js', '/primary-nav.js', '/filters-menu.js', '/module-actions.js', '/print-paper.js', '/snap-grid.js', '/action-bar.js', '/celebrate.js', '/composites.js', '/get-started-scenes.js', '/layout-ids.js', '/layout-picker.js', '/layout-shapes.js', '/layouts.js', '/pick-list.js', '/pick-window.js', '/search-controls.js', '/search-query.js', '/search-window.js', '/space-card.js', '/space-dashboard-pieces.js', '/journey-layout.js', '/destination.css', '/diag.css'];
 // The modules' stylesheets and icons, for the Design System pages: read from modules/*/src on each request, so the committed
 // public/design-system/sources.js holds nothing from a module (server/design-system-modules.js).
 app.get('/design-system/module-sources.js', (req, res) => {
@@ -7182,7 +7182,7 @@ const accessWho = (r) => ({ id: r.id, kind: r.key ? 'account' : 'guest', name: r
 function tellOwners(space, name) {
   try {
     const owners = store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
-    moduleHooks.announce(owners, { title: `Request to enter ${space.name}`, body: `${name} asks to enter ${space.name}.`, href: `/?setup=${space.id}#members` });
+    moduleHooks.announce(owners, { title: `Request to enter ${space.name}`, body: `${name} asks to enter ${space.name}.`, href: `/?setup=${space.id}#members`, about: { kind: 'request' } });
   } catch (err) { console.warn('could not tell the owners of a request:', err.message); }
 }
 // POST /api/spaces/:id/request: ask to enter. 401 signed out, 403 a guest link, 404 for a space they may neither enter nor
@@ -7254,7 +7254,7 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
   }
   if (result.changed && result.request.key) {
     try {
-      moduleHooks.announce([result.request.key], { title: decision === 'approve' ? `You can enter ${space.name}` : `Request to enter ${space.name} declined`, body: decision === 'approve' ? `Your request to enter ${space.name} was approved.` : `Your request to enter ${space.name} was declined.` });
+      moduleHooks.announce([result.request.key], { title: decision === 'approve' ? `You can enter ${space.name}` : `Request to enter ${space.name} declined`, body: decision === 'approve' ? `Your request to enter ${space.name} was approved.` : `Your request to enter ${space.name} was declined.`, about: { kind: 'request' } });
       // An approval also goes by email, as an "added" notice does.
       if (decision === 'approve') queueNoticeMail(result.request.key, 'added', { space: space.id });
     } catch (err) { console.warn('could not tell a person of the answer to their request:', err.message); }
@@ -7352,7 +7352,7 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   if (body.members !== undefined) endCallsOfRemoved(space, membersBefore);
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
-  res.json({ space: answeredSpace(req, space) });
+  res.json({ space: { ...answeredSpace(req, space), phaseStamp: phaseStampOf(space.id) } }); // the stamp its presence record will say: the page reads the look once for it
 });
 // The main phase's end moved later to cover `day` (YYYY-MM-DD), every later boundary shifted by the same number of
 // days (public/phases.js coverMain; plan-one-bar.md step 1), for anyone who can write in a module that is on in this
@@ -8970,7 +8970,7 @@ const askForOwner = (a) => ({
 function tellOwnersOfAsk(a) {
   try {
     const owners = store.users.filter((u) => hasOwnerRights(u)).map((u) => u.key);
-    moduleHooks.announce(owners, { title: setupAskText(a), body: "Approve or decline it on the agent's page.", href: `/admin#agent/${encodeURIComponent(a.agent)}` });
+    moduleHooks.announce(owners, { title: setupAskText(a), body: "Approve or decline it on the agent's page.", href: `/admin#agent/${encodeURIComponent(a.agent)}`, about: { kind: 'agent-ask' } });
   } catch (err) { console.warn('could not tell the owners of a set-up agent\'s ask:', err.message); }
 }
 // GET /api/agent/people: { people: [{ key, name }] }, the environment's member accounts, by name. Nothing else of a person.
@@ -9182,7 +9182,7 @@ function tellApproversOfDeleteAsk(a, found, space) {
     const all = agentReviewersOf(space, a.agent).filter((u) => !moduleAccessAt(found, { user: u, guestSpace: null }, 'space', space, 'own').error);
     for (const u of all) {
       const title = deleteAskText(a, found, deleteAskTitle(a, found, { user: u, guestSpace: null }), space.name);
-      moduleHooks.announce([u.key], { title, body: 'Approve or decline it. Nothing is deleted until someone does.', href: `/?agents=${encodeURIComponent(space.id)}#ask-${encodeURIComponent(a.id)}` });
+      moduleHooks.announce([u.key], { title, body: 'Approve or decline it. Nothing is deleted until someone does.', href: `/?agents=${encodeURIComponent(space.id)}#ask-${encodeURIComponent(a.id)}`, about: { kind: 'agent-ask' } });
     }
   } catch (err) { console.warn('could not tell the approvers of an agent\'s delete ask:', err.message); }
 }
@@ -9400,7 +9400,7 @@ function tellApproversOfDirectDelete(c, found, space) {
       const who = { user: u, guestSpace: null };
       if (moduleAccessAt(found, who, 'space', space, 'own').error) continue;
       const title = moduleAccessAt(found, who, 'space', space, 'read').error ? '' : agentChangeTitle(c, found);
-      moduleHooks.announce([u.key], { title: `${agentChangeText(c, found, title, space.name)}.`, body: `It was deleted without asking. Undo it within ${AGENT_UNDO_DAYS} days if it should stay.`, href: `/?agents=${encodeURIComponent(space.id)}#change-${encodeURIComponent(c.id)}` });
+      moduleHooks.announce([u.key], { title: `${agentChangeText(c, found, title, space.name)}.`, body: `It was deleted without asking. Undo it within ${AGENT_UNDO_DAYS} days if it should stay.`, href: `/?agents=${encodeURIComponent(space.id)}#change-${encodeURIComponent(c.id)}`, about: { kind: 'agent-ask' } });
     }
   } catch (err) { console.warn('could not tell the approvers of an agent\'s delete:', err.message); }
 }
@@ -20013,8 +20013,11 @@ app.post('/api/modules/:id/notify', (req, res) => {
 // A signed-in person's own notifications: the list, marking them read, and a
 // live stream so a toast can appear the moment one arrives.
 // Who a notice is from, as the bell shows it: the module's name and icon in this environment's words, or for the host's
-// own notices (about the bundled modules) the word for a module, with the puzzle piece.
+// own notices what they are about (`about.kind`), and for those about the bundled modules the word for a module, with the
+// puzzle piece.
 function sourceOf(id, about = null) {
+  if (id === HOST_SOURCE && about && about.kind === 'request') return { moduleName: 'Access', icon: 'door-open' }; // asking to enter a space, and the answer
+  if (id === HOST_SOURCE && about && about.kind === 'agent-ask') return { moduleName: 'Agents', icon: 'key' }; // an agent asks, or deleted something
   if (id === HOST_SOURCE && about && about.kind === 'token') return { moduleName: 'Agents', icon: 'key' }; // an agent's token or sign-in ending
   if (id === HOST_SOURCE && about && about.kind === 'added') return { moduleName: word('space', { cap: true }), icon: about.change === 'removed' ? 'user-minus' : 'user-plus' };
   if (id === HOST_SOURCE && about && about.kind === 'missed') return { moduleName: membersWord(), icon: 'phone-slash' };

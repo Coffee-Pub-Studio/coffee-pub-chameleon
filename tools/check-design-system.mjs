@@ -104,6 +104,33 @@ for (const [label, dir, sn] of [['design system', out, snap], ['system v1', outP
   if (!snap.files.some((f) => f.file === 'module-sources.js')) fail('the design system snapshot has no module-sources.js (the modules\' stylesheets and icons)');
 }
 
+// On the product host only /design-system/, /sdk/ and DESIGN_SYSTEM_FILES (server/index.js) are served, so every app file
+// these pages load, and everything it imports, must be listed there: one missing import and the page does not draw.
+{
+  const pub = path.join(root, 'public');
+  const list = fs.readFileSync(path.join(root, 'server', 'index.js'), 'utf8').match(/const DESIGN_SYSTEM_FILES = \[([^\]]*)\];/);
+  const served = new Set(list ? [...list[1].matchAll(/'([^']+)'/g)].map((m) => m[1]) : []);
+  if (!served.size) fail('server/index.js has no DESIGN_SYSTEM_FILES list this check can read');
+  const STATIC = /^\s*(?:import|export)\s(?:[^'";]*?\sfrom\s*)?['"]((?:\.{0,2}\/)[^'"]+)['"]/gm;
+  const LOADED = /(?:\b(?:import|load)\(\s*|<script\b[^>]*\bsrc\s*=\s*)['"]((?:\.{0,2}\/)[^'"]+\.m?js)(?:\?[^'"]*)?['"]/g;
+  const queue = fs.readdirSync(DS).filter((f) => /\.(js|html)$/.test(f)).map((f) => `/design-system/${f}`);
+  const seen = new Set(queue);
+  while (queue.length) {
+    const from = queue.shift();
+    const file = path.join(pub, from);
+    if (!fs.existsSync(file)) continue;
+    const text = fs.readFileSync(file, 'utf8');
+    const found = [...text.matchAll(STATIC), ...(from.startsWith('/design-system/') ? text.matchAll(LOADED) : [])];
+    for (const m of found) {
+      const to = path.posix.resolve(path.posix.dirname(from), m[1].split('?')[0]);
+      if (seen.has(to) || !fs.existsSync(path.join(pub, to))) continue;
+      seen.add(to);
+      queue.push(to);
+      if (!/^\/(design-system|sdk|fa|fonts|assets\/images\/brand)\//.test(to) && !served.has(to) && !['/style.css', '/theme.css', '/theme-head.js'].includes(to)) fail(`${from} loads ${to}, which DESIGN_SYSTEM_FILES in server/index.js does not list (a 404 on the product host)`);
+    }
+  }
+}
+
 // ---- the browser ----
 function findBrowser() {
   const cands = [process.env.CHROME_PATH];

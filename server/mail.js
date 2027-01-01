@@ -35,6 +35,7 @@ const crypto = require('crypto');
 const net = require('net');
 const { productName: configuredProductName } = require('./product-name');
 const linkPreview = require('./link-preview'); // publicAddresses: the outbound guard
+const { keepJoiner } = require('./object-format');
 
 // The shape of an email address: the booking pages' rule, the one copy (server/booking.js reads it from here).
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
@@ -43,8 +44,11 @@ const EMAIL_MAX = 254;
 const HEADER_BAD = /[\u0000-\u001f\u007f]/;
 
 // What a sender name may not hold: an @ (it would read as an address), or a character that is hidden, reorders the text or
-// breaks the line. U+FE0F is let through: it only makes an emoji colourful.
-const SENDER_BAD = /[@\uFE6B\uFF20\u2800\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]|(?!\uFE0F)\p{Default_Ignorable_Code_Point}/u;
+// breaks the line. U+FE0F is let through: it only makes an emoji colourful. So are U+200C and U+200D where a name needs them
+// (inside a Persian or Indic word, between two emoji): the one rule for that is object-format's keepJoiner.
+const SENDER_BAD = /[@\uFE6B\uFF20\u2800\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]|(?!\uFE0F)\p{Default_Ignorable_Code_Point}/gu;
+// A name with each character it may not hold turned into a space; a name that comes back unchanged is allowed.
+const senderText = (v) => v.replace(SENDER_BAD, (c, at, s) => ((c === '\u200C' || c === '\u200D') && keepJoiner(c, s, at) ? c : ' '));
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -141,7 +145,7 @@ const addressKey = (address) => crypto.createHash('sha256').update(String(addres
 // The sender name, one line, what SENDER_BAD names taken out (an environment's own name may hold it); the product's name when
 // there is none.
 function fromNameOf(senderName, productName) {
-  const one = (v) => String(v || '').replace(new RegExp(SENDER_BAD, 'gu'), ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const one = (v) => senderText(String(v || '')).replace(/\s+/g, ' ').trim().slice(0, 100);
   return one(senderName) || one(productName) || one(configuredProductName());
 }
 
@@ -357,6 +361,6 @@ function createMail({ configFor = () => null, connect = connectTo, transport = n
 }
 
 module.exports = {
-  EMAIL_RE, EMAIL_MAX, SENDER_BAD, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
+  EMAIL_RE, EMAIL_MAX, senderText, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
   cleanAddress, addressKey, fromNameOf, replyToOf, makeLinkToken, readLinkToken, confirmMessage, testMessage, buildMessage, connectTo, createMail,
 };

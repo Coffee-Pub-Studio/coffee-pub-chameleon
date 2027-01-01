@@ -3159,7 +3159,9 @@ async function refreshSpaceLook() {
   const ticket = ++lookAsked;
   const id = lookSpaceOf(here, here.id);
   const stamp = phaseSpaceRecord()?.phaseStamp || null;
+  lookFor = stamp; // this read is the one out for that stamp: followPhaseSet does not ask for it again
   const look = await fetchSpaceLook(id);
+  if (ticket === lookAsked) lookFor = null;
   if (currentSpace !== here || ticket !== lookAsked) return;
   if (!look) { lookAgainAt = Date.now() + 15000; return; }
   if (viewingHome) { heldLook = { id, look, stamp }; announcePhases(); } // Home shows the environment's words: the new look waits for Back
@@ -3168,13 +3170,12 @@ async function refreshSpaceLook() {
 }
 // Someone changed the space's phases (added, removed, renamed, moved, hid or showed them, or took another template): its presence
 // record's `phaseStamp` is not the one of the look this page reads, so the look is read again, once for each stamp.
-let lookFor = null;
+let lookFor = null; // the stamp a read of the look is out for
 function followPhaseSet() {
   const now = entered ? phaseSpaceRecord()?.phaseStamp : null;
   const seen = viewingHome ? heldLook : spaceLook;
   if (!now || (seen && seen.stamp === now) || lookFor === now || Date.now() < lookAgainAt) return;
-  lookFor = now;
-  refreshSpaceLook().finally(() => { if (lookFor === now) lookFor = null; });
+  refreshSpaceLook();
 }
 const phaseSpaceRecord = () => (currentSpace && !currentSpace.isAside ? presenceSpaces.find((r) => r.id === currentSpace.id) || currentSpace : null);
 const phasesWanted = () => templatePhases.length > 0 && Boolean(phaseRule());

@@ -381,6 +381,7 @@ try {
       const mine = (await note(tokens[k])).filter(asked);
       assert.equal(mine.length, 1, k);
       assert.match(mine[0].body, /Otto Outside asks to enter Secret Trip/);
+      assert.deepEqual([mine[0].moduleName, mine[0].icon], ['Access', 'door-open'], `${k}: the bell names what it is from, not the modules (#718)`);
       assert.equal(mine[0].href, `/?setup=${ids.req}#members`, `${k}: the notice opens that space's Set up, Members`);
     }
     for (const k of ['member', 'mod', 'out1']) assert.equal((await note(tokens[k])).some(asked), false, `${k} is not told`);
@@ -442,7 +443,9 @@ try {
     assert.equal((await A.call('POST', url, { ...who.owner, body: { decision: 'approve' } })).json.changed, false);
     const list = await A.call('GET', '/api/spaces', who.outsider);
     assert.ok(list.json.spaces.find((s) => s.id === ids.req).members, 'told as a member now, not as a request');
-    assert.equal((await note(tokens.out1)).filter((x) => /You can enter Secret Trip/.test(x.title)).length, 1, 'told once, in the bell');
+    const told = (await note(tokens.out1)).filter((x) => /You can enter Secret Trip/.test(x.title));
+    assert.equal(told.length, 1, 'told once, in the bell');
+    assert.equal(told[0].moduleName, 'Access');
     assert.equal((await A.call('POST', `/api/spaces/${ids.req}/request`, who.outsider)).status, 409, 'a member cannot ask');
   });
 
