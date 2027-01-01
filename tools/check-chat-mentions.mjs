@@ -303,6 +303,7 @@ try {
   await test('the bell read is not the message seen; seen is for your own notices only', async () => {
     const m = await post('ana', `${NAME('ben')} seen?`, ['ben']);
     const [note] = await about('ben', m.id);
+    const other = (await about('ben', (await post('ana', `${NAME('ben')} and this?`, ['ben'])).id))[0].id;
     const waits = async () => (await today('ben')).some((x) => x.id === note.id);
     ok(await call('POST', '/api/notifications/read', { cookie: cookies.ben, body: {} }), 'the bell is opened');
     assert.deepEqual([(await about('ben', m.id))[0].read, await waits()], [true, true]);
@@ -311,6 +312,7 @@ try {
     for (const seen of ['x', [5], Array(51).fill('x')]) assert.equal((await call('POST', '/api/notifications/read', { cookie: cookies.ben, body: { seen } })).status, 400);
     ok(await call('POST', '/api/notifications/read', { cookie: cookies.ben, body: { seen: [note.id] } }), 'Ben saw it');
     assert.deepEqual([(await about('ben', m.id))[0].seen, await waits()], [true, false]);
+    assert.ok((await today('ben')).some((x) => x.id === other), 'the one not seen still waits');
   });
 
   await test('the @ list: who can be named, for who can name', async () => {
