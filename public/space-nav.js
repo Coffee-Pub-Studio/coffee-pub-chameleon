@@ -12,7 +12,7 @@
 //      scrollbar not drawn, so the inset is the same on both edges:
 //      - not in a project: Find (from FIND_FROM projects), "Pinned" with how many, over the projects the person pinned, in pin order, a
 //        big card or a short row by the same rule (not drawn with none), "Needs you" with how many, over the big cards of the projects that need the
-//        person or have a call live (with none, "Nothing needs you", or "Nothing else needs you" when a pinned one does), then "Everything else" with how many, over the deck: one medium
+//        person or have a call live (with none, "Nothing needs you"; when a pinned one does, "1 pinned above needs you"), then "Everything else" with how many, over the deck: one medium
 //        card, then short rows (or, with no projects at all, an empty card), then "You can join": the spaces they may join or ask to enter;
 //        Every card and row has a "..." menu (Pin or Unpin);
 //      - in a project: the card is the project's: its cover, its menu button (Pin or Unpin, Leave <space>) and its workspaces (`layout-tabs`,
@@ -140,6 +140,15 @@ export function needWords(rows = [], openId = '') {
   const n = (Array.isArray(rows) ? rows : []).filter((r) => r && r.id !== openId && Number(r.needs) > 0).length;
   if (!n) return '';
   return n === 1 ? '1 needs you' : `${n} need you`;
+}
+
+// The line under "Needs you" (plan-left-nav-cards.md, decision 6): a pinned space that needs the person shows once, in Pinned, and
+// is not counted under "Needs you", so the line says how many are up there ("1 pinned above needs you", with cards under the label
+// "1 more pinned above needs you"), which keeps this group's words true to All <spaces>' count. '' with nothing to say. Pure.
+export function pinnedNeedWords(pinned = [], cover = 0) {
+  const n = (Array.isArray(pinned) ? pinned : []).filter((p) => needCount(p) > 0).length;
+  if (!n) return cover ? '' : 'Nothing needs you';
+  return `${n}${cover ? ' more' : ''} pinned above ${n === 1 ? 'needs' : 'need'} you`;
 }
 
 // Whether the column's order may change now (decision 14): never while the pointer is over a card or row, focus is on one, or
@@ -451,8 +460,8 @@ export function createSpaceNav({ doc = document, onAdd = null, onFold = null, on
     // The two labels are always shown, a 0 too (while finding, only one with a match).
     needLabel.hidden = q ? !cover.length : !total;
     deckLabel.hidden = q ? !quiet.length : !total;
-    nothing.hidden = Boolean(q || !total || cover.length);
-    nothing.textContent = shown.pinned.some((p) => needCount(p) > 0) ? 'Nothing else needs you' : 'Nothing needs you';
+    nothing.textContent = pinnedNeedWords(shown.pinned, cover.length);
+    nothing.hidden = Boolean(q || !total || !nothing.textContent);
     needGroupCount.textContent = String(cover.length);
     deckCount.textContent = String(quiet.length);
     if (!reduced()) {

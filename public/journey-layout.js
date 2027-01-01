@@ -25,9 +25,22 @@
     const list = Array.isArray(segments) ? segments : [];
     const total = Math.max(0, width);
     // A segment's least: room for what it says (its name and its dates, the longest of them within 160px) when every segment can
-    // have it, else the least width. This keeps each phase readable while the room allows, and the long phase takes the rest.
-    const read = list.map((s) => (s.kind === 'gap' ? o.gapMin : Math.max(o.min, o.gap + 2 * o.pad + Math.max(textW((s.names || [''])[0], 13) + (s.icon ? o.iconW : 0), textW((s.dates || []).find((d) => textW(d, 12) <= 160) || (s.dates || [''])[(s.dates || ['']).length - 1], 12)))));
-    const least = read.reduce((a, b) => a + b, 0) < width ? read : list.map((s) => (s.kind === 'gap' ? o.gapMin : o.min));
+    // have it, else room for its name whole (with its icon, else without), so the days never cut a name while there is room for all
+    // of them, else the least width. This keeps each phase readable while the room allows, and the long phase takes the rest.
+    const widthFor = (s, words) => (s.kind === 'gap' ? o.gapMin : Math.max(o.min, o.gap + 2 * o.pad + words));
+    const nameW = (s) => textW((s.names || [''])[(s.names || ['']).length - 1], 13); // the shortest of its names
+    const tiers = [
+      (s) => widthFor(s, Math.max(textW((s.names || [''])[0], 13) + (s.icon ? o.iconW : 0), textW((s.dates || []).find((d) => textW(d, 12) <= 160) || (s.dates || [''])[(s.dates || ['']).length - 1], 12))),
+      (s) => widthFor(s, nameW(s) + (s.icon ? o.iconW : 0)),
+      (s) => widthFor(s, nameW(s)),
+    ];
+    let least = null;
+    // A thin line (a least under 36: no names are read on it) keeps to the first: the name tiers are for a track with words.
+    for (const tier of o.min < 36 ? tiers.slice(0, 1) : tiers) {
+      const widths = list.map(tier);
+      if (widths.reduce((a, b) => a + b, 0) < width) { least = widths; break; }
+    }
+    if (!least) least = list.map((s) => (s.kind === 'gap' ? o.gapMin : o.min));
     const weight = list.map((s) => (s.kind === 'off' ? 0 : Math.max(1, s.days || 1)));
     const slot = list.map(() => null);
     if (least.reduce((a, b) => a + b, 0) >= total) {
@@ -49,13 +62,17 @@
     const out = list.map((s, i) => {
       const x = at + o.gap / 2; const w = Math.max(2, slot[i] - o.gap); at += slot[i];
       const inner = w - 2 * o.pad;
-      const name = (s.names || []).find((n) => textW(n, 13) + (s.icon ? o.iconW : 0) <= inner);
+      let name = (s.names || []).find((n) => textW(n, 13) + (s.icon ? o.iconW : 0) <= inner);
+      // No room for a name and its icon: the name alone, whole, before a cut one.
+      const bare = name === undefined && Boolean(s.icon) ? (s.names || []).find((n) => textW(n, 13) <= inner) : undefined;
+      if (bare !== undefined) name = bare;
       const dates = name === undefined ? undefined : (s.dates || []).find((d) => textW(d, 12) <= inner);
       let label = { mode: 'none', name: '', dates: '' };
       if (s.kind !== 'gap' && (s.names || []).length) {
         if (name !== undefined) label = dates !== undefined ? { mode: 'full', name, dates } : { mode: 'name', name, dates: '' };
         else if (w >= 36) label = { mode: 'name', name: s.names[s.names.length - 1], dates: '' };
       }
+      if (bare !== undefined) label.icon = false;
       return { x, w, label, fill: typeof s.progress === 'number' ? s.progress * w : null };
     });
     return { total, segments: out };
@@ -115,7 +132,7 @@
       if (g.label.mode !== 'none') {
         const name = doc.createElement('span');
         name.className = 'sdk-band-name';
-        if (seg.icon) {
+        if (seg.icon && g.label.icon !== false) {
           const icon = doc.createElement('i');
           icon.className = `fa-solid fa-${seg.icon} sdk-band-icon`;
           icon.setAttribute('aria-hidden', 'true');

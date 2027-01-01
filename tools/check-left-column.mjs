@@ -233,7 +233,13 @@ test('pinned projects: in pin order, each once and in no other group, big or sho
   const piece = read('public/space-nav.js');
   assert.match(piece, /space-nav-pin-label" hidden><span>Pinned<\/span><span class="space-nav-group-count" aria-hidden="true"><\/span><\/p>\n\s*<p class="space-nav-label space-nav-group-label space-nav-need-label"/, 'over Needs you');
   assert.match(piece, /pinLabel\.hidden = !pinned\.length;[^\n]*\n\s*pinCount\.textContent = String\(pinned\.length\);/, 'its count; not drawn with none');
-  assert.match(piece, /shown\.pinned\.some\(\(p\) => needCount\(p\) > 0\) \? 'Nothing else needs you' : 'Nothing needs you'/);
+  assert.match(piece, /nothing\.textContent = pinnedNeedWords\(shown\.pinned, cover\.length\);/, 'the line under Needs you counts what is pinned above');
+  assert.equal(nav.pinnedNeedWords([], 0), 'Nothing needs you');
+  assert.equal(nav.pinnedNeedWords([{ needs: 0 }], 0), 'Nothing needs you');
+  assert.equal(nav.pinnedNeedWords([{ needs: 2 }, { needs: 0 }], 0), '1 pinned above needs you', 'spaces are counted, as All <spaces> counts them');
+  assert.equal(nav.pinnedNeedWords([{ needs: 1 }, { needs: 3 }], 0), '2 pinned above need you');
+  assert.equal(nav.pinnedNeedWords([{ needs: 1 }], 2), '1 more pinned above needs you');
+  assert.equal(nav.pinnedNeedWords([], 2), '', 'with cards under the label and nothing pinned above, no line');
   assert.match(piece, /if \(now \|\| !heldNow\(\) \|\| !lastList\) applyOrder\(pending\);/, 'a pick moves the card at once, the one exception to the hold');
   assert.match(piece, /const rose = roseToNeed\(lastList, all\);/);
   assert.match(piece, /const all = \[\.\.\.shown\.pinned, \.\.\.shown\.cover, \.\.\.shown\.deck\];/, 'a pinned project that rises to need you is said too');
@@ -325,7 +331,7 @@ test('out of a project: All projects (selected, in the Today card) shows Home\'s
   assert.match(piece, /needGroupCount\.textContent = String\(cover\.length\);\n\s*deckCount\.textContent = String\(quiet\.length\);/, 'and how many are in each, at the label\'s end');
   assert.ok(!/Other \$\{|Other projects/.test(piece + read('public/space-card.js') + read('public/left-column.js') + read('public/style.css')), 'no "Other <spaces>" left');
   assert.match(piece, /if \(inProject\) \{ if \(newButton\.parentNode !== spacesEl\) spacesEl\.insertBefore\(newButton, joinLabel\); \}\n\s*else if \([^)]*\) foldButton\.after\(newButton\);/, '+ New <space>: out of a project in the foot after the fold button; with All projects open, after the deck');
-  assert.match(piece, /deck\.hidden = !quiet\.length;[^;]*\n\s*needLabel\.hidden = q \? !cover\.length : !total;\n\s*deckLabel\.hidden = q \? !quiet\.length : !total;\n\s*nothing\.hidden = Boolean\(q \|\| !total \|\| cover\.length\);/, 'both labels always shown while there is a project (with none, the empty card alone); "Nothing needs you" only when that is so, never for what Find hides');
+  assert.match(piece, /deck\.hidden = !quiet\.length;[^;]*\n\s*needLabel\.hidden = q \? !cover\.length : !total;\n\s*deckLabel\.hidden = q \? !quiet\.length : !total;\n\s*nothing\.textContent = pinnedNeedWords\(shown\.pinned, cover\.length\);\n\s*nothing\.hidden = Boolean\(q \|\| !total \|\| !nothing\.textContent\);/, 'both labels always shown while there is a project (with none, the empty card alone); "Nothing needs you" only when that is so, never for what Find hides');
   assert.match(piece, /newButton\.hidden = !mayMake;\n\s*newButton\.querySelector\('\.core-label'\)\.textContent = `New \$\{one\}`;/, '+ New <space> for whoever may make one');
   assert.match(piece, /empty\.querySelector\('\.space-nav-empty-title'\)\.textContent = `No \$\{many\} yet`;/, 'with none, an empty card');
   assert.match(piece, /<p class="space-nav-label space-nav-join-label" hidden>You can join<\/p>/);

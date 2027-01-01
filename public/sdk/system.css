@@ -2054,6 +2054,11 @@
 .sdk-list[data-joined] { gap: 0; margin: 0; padding: 0; list-style: none; border: 1px solid var(--edge-hairline); border-radius: var(--radius-medium); background: var(--surface-card); overflow: hidden; }
 .sdk-list[data-joined] > * + * { border-top: 1px solid var(--edge-hairline); }
 .sdk-list[data-joined] :where(.sdk-row) { border-color: transparent; border-radius: 0; }
+/* A card holding a joined list run to its sides (Home's Then) keeps the list inside its rounded corners. clip, not hidden: the card
+   is not made a scroller and keeps its size in a grid. */
+.sdk-card:has(> .sdk-list[data-joined]) { overflow: clip; }
+/* data-wrap: the rows' titles and second lines are read whole, on as many lines as they need, where the box has room for them. */
+.sdk-list[data-wrap] :is(.sdk-row-title, .sdk-row-sub) { overflow: visible; overflow-wrap: anywhere; text-overflow: clip; white-space: normal; }
 
 :where(.sdk-panel, .panel, .sdk-card, .user-card, .sdk-stack, .sdk-cluster) > :where(p, h1, h2, h3, h4, h5, h6, ul, ol, dl, figure, blockquote, form, fieldset) { margin-block: 0; }
 

@@ -7558,6 +7558,11 @@ body.chat-window {
   border-bottom: 0;
 }
 
+/* The row at the card's foot takes the card's corners, so its focus ring is not cut by them (the card clips the list, system.css). */
+.today-then > .today-list[data-joined]:last-child > li:last-child > .sdk-row {
+  border-radius: 0 0 var(--radius-large) var(--radius-large);
+}
+
 .today-then > .today-list[data-joined] > li {
   display: flex;
   flex: 1 1 auto;
@@ -7580,10 +7585,11 @@ body.chat-window {
   .today-then > .today-list[data-joined]:last-child {
     margin-bottom: calc(-1 * var(--space-4));
   }
+}
 
-  /* A phone: a Then row's context line ("<space> · Trip starts in 10 days") wraps instead of being cut, since the space's name and the
-     status beside it leave it little room (#1850). */
-  .today-then-row .sdk-row-sub {
+/* Stacked under the next step (900px and below), Then grows as it needs: every row is read whole, its title and its context line (#1850). */
+@media (max-width: 900px) {
+  .today-then-row :is(.sdk-row-title, .sdk-row-sub) {
     overflow: visible;
     overflow-wrap: anywhere;
     text-overflow: clip;
