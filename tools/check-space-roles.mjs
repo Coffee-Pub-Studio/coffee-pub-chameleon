@@ -50,7 +50,13 @@ await test('the store: levels, the old tick, and what ends with a membership', (
   assert.throws(() => store.setSpacePrefs(ann.key, space.id, { level: 'owner' }), /level must be one of moderator, member, visitor\./);
   store.removeMember(space.id, ann.key);
   store.updateSpace(space.id, { members: [ann.key] });
-  assert.equal(store.spaceLevel(ann.key, space.id), 'member', 'a level ends with the membership');
+  assert.equal(store.spaceLevel(ann.key, space.id), 'visitor', 'a visitor added again with no level named is a visitor');
+  store.removeMember(space.id, ann.key);
+  store.updateSpace(space.id, { members: [ann.key], levels: { [ann.key]: 'moderator' } });
+  assert.equal(store.spaceLevel(ann.key, space.id), 'moderator', 'a level named wins');
+  store.removeMember(space.id, ann.key);
+  store.updateSpace(space.id, { members: [ann.key] });
+  assert.equal(store.spaceLevel(ann.key, space.id), 'member', 'a moderator\'s ends with the membership');
 
   // A file from before levels: the tick is kept as the level, and the next save holds only the level.
   const file = path.join(dir, 'app.json');

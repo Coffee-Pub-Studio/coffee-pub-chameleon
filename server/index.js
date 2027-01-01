@@ -7373,7 +7373,7 @@ app.get('/api/spaces/:id/access-requests', requireUser, (req, res) => {
   res.set('Cache-Control', 'no-store').json({ requests: access.pendingFor(space.id).map((r) => ({ ...accessWho(r), expiresAt: access.endsAt(r) })) });
 });
 // POST /api/spaces/:id/access-requests/:requestId { decision: 'approve' | 'deny', level? } (owners and the admin). An account that is
-// approved is put in the space at `level` (moderator, member or visitor; left out, the level new people join as); a guest has
+// approved is put in the space at `level` (moderator, member or visitor; left out, the level new people join as, or visitor for someone who left as one); a guest has
 // no level, and is let into it until their guest session ends. The same answer twice changes nothing; the other answer, or one
 // to a request that is over, is a 409.
 app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) => {
@@ -7392,6 +7392,7 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
     if (!found.key) return res.status(400).json({ error: `${word('guest', { a: true, cap: true })} has no level.` });
     if (!SPACE_LEVELS.includes(level)) return res.status(400).json({ error: `level must be one of ${SPACE_LEVELS.join(', ')}.` });
   }
+  const levelBefore = found.key && space.members.includes(found.key) ? store.spaceLevel(found.key, space.id) : null; // in already: added or let in meanwhile
   let result;
   try {
     result = access.decide(space.id, found.id, decision, currentUser(req).key);
@@ -7401,7 +7402,12 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
     if (!err.status) return faultAnswer(req, res, 500, 'could not save the answer; try again', SERVER_SAY.record, err);
     return res.status(err.status).json({ error: err.message });
   }
-  if (result.changed && level !== undefined) liveAccessChanged(); // someone who got in meanwhile may hold less now
+  const levelNow = levelBefore === null ? null : store.spaceLevel(found.key, space.id);
+  if (levelNow !== levelBefore) { // as PATCH /api/users/:key/spaces/:spaceId does
+    tellAdded(addedNotices.roleChanged({ person: found.key, space, from: levelBefore, to: levelNow, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+    liveAccessChanged();
+    tellLivePresence([space.id]);
+  }
   if (result.changed && result.request.key) {
     try {
       moduleHooks.announce([result.request.key], { title: decision === 'approve' ? `You can enter ${space.name}` : `Request to enter ${space.name} declined`, body: decision === 'approve' ? `Your request to enter ${space.name} was approved.` : `Your request to enter ${space.name} was declined.`, about: { kind: 'request' } });
@@ -7469,7 +7475,7 @@ app.get('/api/spaces/:id', requireUser, (req, res) => {
   res.json({ space: theirs, look: lookView(space.id), phaseSetup: phaseSetupOf(space), agents: agentsPlacedIn(space) });
 });
 // `levels` { <key>: level } gives the people this change adds their level there (none named: member), and `joinAs` ('member' or
-// 'visitor') is the level people who join by themselves come in at: both the owners' alone.
+// 'visitor') is the level people who join by themselves come in at, and someone who left as a visitor is one again unless named: both the owners' alone.
 // Owners and the admin change anything; a member ticked as this space's moderator may send `phases` (the dates on
 // the timeline, plan-one-bar.md step 1), `phaseSet` and `phasesOff` (the space's own phases and hiding them, plan-space-phases.md, small
 // choice 6) and `tabs` (the owner's tabs, plan-workspaces.md decision 22; the first shown tab opens first,

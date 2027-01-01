@@ -730,7 +730,10 @@ try {
     assert.equal(levelOf('out1', O), 'member', 'a moderator comes back as new people do');
     await eLeave('out2', O);
     assert.equal((await ePatch(O, 'owner', { members: [e.keys.out1, e.keys.out2] })).status, 200);
-    assert.equal(levelOf('out2', O), 'member', 'an owner adding them starts afresh');
+    assert.equal(levelOf('out2', O), 'visitor', 'a saved member list keeps them a visitor');
+    await eLeave('out2', O, 'owner');
+    assert.equal((await ePatch(O, 'owner', { members: [e.keys.out1, e.keys.out2], levels: { [e.keys.out2]: 'member' } })).status, 200);
+    assert.equal(levelOf('out2', O), 'member', 'a level the owner names wins');
     await eLeave('out2', O, 'owner');
     await eJoin('out2', O);
     assert.equal(levelOf('out2', O), 'member');
@@ -765,6 +768,35 @@ try {
     assert.equal((await ePatch(R, 'owner', { members: [...now, e.keys.out4] })).status, 200);
     await eAnswer(id, { decision: 'approve' });
     assert.equal(levelOf('out4', R), 'member');
+    // A former visitor approved: a visitor with no level named, else the one named.
+    assert.equal((await ePatch(R, 'owner', { joinAs: 'member' })).status, 200);
+    await eLeave('out3', R, 'owner');
+    await eAnswer(await eAsk('out3'), { decision: 'approve' });
+    assert.equal(levelOf('out3', R), 'visitor', 'left as a visitor, approved with no level');
+    await eLeave('out3', R, 'owner');
+    await eAnswer(await eAsk('out3'), { decision: 'approve', level: 'member' });
+    assert.equal(levelOf('out3', R), 'member', 'the level named wins');
+    // In already, and the owner names another level: it changes, they are told, and the open pages read presence again.
+    await eLeave('out4', R, 'owner');
+    id = await eAsk('out4');
+    const mem = (await E.call('GET', `/api/spaces/${R}`, eAs('admin'))).json.space.members;
+    assert.equal((await ePatch(R, 'owner', { members: [...mem, e.keys.out4] })).status, 200);
+    const stop = new AbortController();
+    const stream = await fetch(`http://127.0.0.1:${E.port}/api/notifications/stream`, { headers: { authorization: `Bearer ${e.tokens.member}` }, signal: stop.signal });
+    assert.equal(stream.status, 200);
+    let heard = '';
+    const reading = (async () => { for await (const chunk of stream.body) heard += Buffer.from(chunk).toString(); })().catch(() => {});
+    await new Promise((r) => setTimeout(r, 200));
+    heard = '';
+    await eAnswer(id, { decision: 'approve', level: 'visitor' });
+    for (let i = 0; i < 40 && !/event: presence/.test(heard); i += 1) await new Promise((r) => setTimeout(r, 50));
+    stop.abort();
+    await reading;
+    assert.match(heard, /event: presence/, 'presence is read again');
+    assert.equal(levelOf('out4', R), 'visitor');
+    const told = async (k) => (await E.call('GET', '/api/notifications', eAs(k))).json.notifications.map((x) => x.title).filter((t) => /^You are (now|no longer)/.test(t));
+    assert.deepEqual(await told('out4'), ['You are now a visitor in Secret Trip']);
+    assert.deepEqual(await told('out3'), [], 'coming in by an approval is no change of level');
     const lee = { cookie: guestCookie(E, 'guest-level0001', 'Lee') };
     assert.equal((await E.call('POST', `/api/spaces/${R}/request`, lee)).status, 201);
     const g = E.access().requests.find((r) => r.guest).id;

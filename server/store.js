@@ -3227,7 +3227,8 @@ class Store {
       if (patch.joinAs === 'visitor') draft.joinAs = 'visitor';
       else delete draft.joinAs;
     }
-    // The levels of the people this save adds, { <key>: level }; anyone it adds and does not name comes in as a member. Someone
+    // The levels of the people this save adds, { <key>: level }; anyone it adds and does not name comes in as a member, or as a
+    // visitor when they were one here before (startLevel). Someone
     // in the space already changes level by setSpacePrefs, which tells them. Who may send it is the route's (owners and the admin).
     const added = draft.members.filter((k) => !space.members.includes(k));
     if (patch.levels !== undefined) {
@@ -3431,7 +3432,7 @@ class Store {
     if (!('aiSees' in draft)) delete space.aiSees;
     if (!('tone' in draft)) delete space.tone;
     if (!('opensOn' in draft)) delete space.opensOn;
-    for (const k of added) this.startLevel(this.userByKey(k), id, patch.levels && Object.hasOwn(patch.levels, k) ? patch.levels[k] : 'member');
+    for (const k of added) this.startLevel(this.userByKey(k), id, patch.levels && Object.hasOwn(patch.levels, k) ? patch.levels[k] : undefined);
     // Someone taken off the member list loses their address for this space, how they came in and their ticks, as removeMember does.
     for (const u of this.data.users) if (!space.members.includes(u.key)) this.endMembership(u, id);
     this.save();
@@ -3458,8 +3459,7 @@ class Store {
   }
 
   // A signed-in person enters a space that is open to accounts or guests: added to its members, marked as having come
-  // in on their own, at the space's "New people join as" (joinAs). Someone who was a visitor here when they left joins as one
-  // again, so leaving never raises anyone. `by` 'request': an owner approved it, and `level` is the one they chose, if they did.
+  // in on their own, at the space's "New people join as" (joinAs), or as the visitor they were when they left (startLevel). `by` 'request': an owner approved it, and `level` is the one they chose, if they did.
   // Already in: nothing changes but a level the owner chose. The caller has asked space-access.mayEnter first.
   joinSpace(key, id, by = 'self', level = undefined) {
     const space = this.data.spaces.find((r) => r.id === id);
@@ -3471,9 +3471,8 @@ class Store {
       if (chosen !== undefined) { this.startLevel(user, id, chosen); this.save(); }
       return this.spaceById(id);
     }
-    const wasVisitor = by !== 'request' && user.spaces[id]?.leftVisitor === true;
     space.members.push(key);
-    this.startLevel(user, id, chosen ?? (wasVisitor ? 'visitor' : space.joinAs || 'member'));
+    this.startLevel(user, id, chosen, space.joinAs);
     this.spaceEntry(user, id).joined = { by: by === 'request' ? 'request' : 'self', at: new Date().toISOString() };
     this.save();
     return this.spaceById(id);
@@ -3882,9 +3881,11 @@ class Store {
     return set;
   }
 
-  // The level a person comes into a space at, without saving: whatever was left of an earlier stay goes. An agent has none.
-  startLevel(user, spaceId, level) {
+  // The level a person comes into a space at, without saving: the one an owner chose (`chosen`), else visitor when they were one
+  // here as they left, so only an owner naming a level raises anyone, else `usual`. An agent has none.
+  startLevel(user, spaceId, chosen, usual = 'member') {
     const entry = this.spaceEntry(user, spaceId);
+    const level = chosen ?? (entry.leftVisitor ? 'visitor' : usual);
     delete entry.level;
     delete entry.leftVisitor;
     if (level !== 'member' && !user.agent) entry.level = level;
@@ -3929,8 +3930,8 @@ class Store {
 
   // What ends with a person's membership of a space, without saving: their address for it, `joined` (so someone an owner
   // adds later is not still marked as having come in on their own) and their level (so a moderator who left or was taken
-  // off is not one again by joining). That they were a visitor is kept (`leftVisitor`), so joining again does not make them
-  // more (joinSpace); an owner adding them starts afresh.
+  // off is not one again by joining). That they were a visitor is kept (`leftVisitor`), so coming back does not make them
+  // more until an owner names a level (startLevel).
   endMembership(user, spaceId) {
     this.dropSpaceCalendarFeed(user, spaceId);
     const entry = user.spaces?.[spaceId];
