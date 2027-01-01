@@ -906,7 +906,7 @@ await test('pages: Profile\'s Other calendars follows the server: approved elsew
     return structuredClone(answer);
   };
   const page = new Function('$', 'api', 'document', 'window', 'word', 'timeAgo', 'environmentName', 'editingKey',
-    `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal };`)($, api, document, window, (w) => w, () => 'just now', 'Keep', null);
+    `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal };`)($, api, document, window, (w) => w, () => 'just now', () => 'Keep', null);
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const shown = () => ({ section: !$('section-external').hidden, off: $('external-off').hidden ? null : $('external-off').textContent, form: !$('external-add').hidden });
   const WAIT = 'Approve Calendar\'s "See each person\'s own other calendars" in Manage > Modules.';
@@ -944,14 +944,14 @@ await test('pages: Profile\'s Other calendars follows the server: approved elsew
 
   // A first read that fails: said in the section, never just hidden.
   const failed = new Function('$', 'api', 'document', 'window', 'word', 'timeAgo', 'environmentName', 'editingKey',
-    `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal };`)($, async () => { throw new Error('Server error'); }, document, window, (w) => w, () => 'just now', 'Keep', null);
+    `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal };`)($, async () => { throw new Error('Server error'); }, document, window, (w) => w, () => 'just now', () => 'Keep', null);
   await failed.loadExternal();
   failed.renderExternal(false);
   assert.deepEqual(shown(), { section: true, off: 'Your other calendars could not be loaded (Server error). Reload the page to try again.', form: false });
   // The browser's own words for a network failure ("Failed to fetch") are never shown; the server's sentence is.
   const firstFails = async (err) => {
     const p = new Function('$', 'api', 'document', 'window', 'word', 'timeAgo', 'environmentName', 'editingKey',
-      `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal };`)($, async () => { throw err; }, document, window, (w) => w, () => 'just now', 'Keep', null);
+      `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal };`)($, async () => { throw err; }, document, window, (w) => w, () => 'just now', () => 'Keep', null);
     await p.loadExternal();
     p.renderExternal(false);
     return shown().off;
@@ -995,7 +995,7 @@ await test('pages: Profile\'s Other calendars reads once at a time, drops older 
     return new Promise((resolve) => waiting.push({ answer: (v) => resolve(structuredClone(v)) }));
   };
   const page = new Function('$', 'api', 'document', 'window', 'word', 'timeAgo', 'environmentName', 'editingKey',
-    `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal, shown: () => external };`)($, api, document, window, (w) => w, (iso) => `at ${iso}`, 'Keep', null);
+    `let external = null; let externalBusy = false;\n${code}\nreturn { renderExternal, loadExternal, shown: () => external };`)($, api, document, window, (w) => w, (iso) => `at ${iso}`, () => 'Keep', null);
   const settle = () => new Promise((r) => setTimeout(r, 0));
   const list = $('external-list');
   const rowOf = (id) => list.children.find((r) => r.dataset.id === id);
