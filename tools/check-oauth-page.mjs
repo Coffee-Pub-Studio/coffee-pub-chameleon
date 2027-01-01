@@ -281,6 +281,10 @@ async function main() {
       await pageReady(m, '#connect-form:not([hidden])');
       const offered = await m.eval(`({ agentShown: document.getElementById('connect-agent-field').getClientRects().length > 0, agent: [...document.querySelectorAll('#connect-agent option')].map((o) => o.textContent), kind: !document.getElementById('connect-kind-field').hidden, spaces: [...document.querySelectorAll('#connect-spaces .sdk-choice-label')].map((e) => e.textContent), life: [...document.querySelectorAll('#connect-lifetime option')].map((o) => o.textContent) })`);
       expect(offered.agent.join('|') === 'A new agent' && offered.agentShown === false && !offered.kind && offered.spaces.join('|') === 'Paris trip' && offered.life.join('|') === '30 days|60 days|90 days', `a member is offered ${JSON.stringify(offered)}, not only what is theirs`);
+      const ticked = () => m.eval(`[...document.querySelectorAll('#connect-spaces input:checked')].map((i) => i.value).join()`);
+      expect(await ticked() === space.id, `a member's only space starts as "${await ticked()}", not ticked`);
+      await m.click('#connect-spaces .sdk-choice-row');
+      expect(await ticked() === '' && !(await m.eval(`document.getElementById('connect-allow').disabled`)), 'the only space can not be unticked, or Allow then goes');
       expect(await wide(m) <= 1, 'a member\'s form scrolls sideways at 390');
       await shot(m, 'connect-member-390-light');
       await m.switchMode('dark');
@@ -376,7 +380,7 @@ async function main() {
       await shot(m, 'connect-namesake-390-light');
       await m.switchMode('dark'); await shot(m, 'connect-namesake-390-dark'); await m.switchMode('light');
       await setValue(m, '#connect-agent', 'new');
-      expect(await hiddenOf(m, '#connect-agent-note') && await m.eval(`document.querySelectorAll('#connect-spaces input:checked').length`) === 0 && /^You already have Claude/.test(await text(m, '#connect-twin')), 'a new agent can no longer be chosen over the one with the name');
+      expect(await hiddenOf(m, '#connect-agent-note') && await m.eval(`document.querySelectorAll('#connect-spaces input:checked').length`) === 1 && /^You already have Claude/.test(await text(m, '#connect-twin')), 'a new agent can no longer be chosen over the one with the name');
       // At the limit it still starts there, and no new one is spoken of.
       const spare = [];
       for (;;) { const r = await call('mia', 'POST', '/api/users', { agent: true, displayName: 'Spare' }); if (r.status !== 201) break; spare.push(r.json.user.key); }
@@ -405,6 +409,7 @@ async function main() {
       await tab.waitFor('#agent-add [data-agent-route]', '', 40000);
       await sleep(400);
       await setValue(tab, '#agent-add [data-agent-route]', 'signin');
+      await setValue(tab, '#agent-add select[data-agent-app]', 'other'); // Claude, the first, can't reach this plain address
       const address = await text(tab, '#agent-add .agent-copy-text');
       expect(new RegExp(`^${server.base}/mcp/[a-z2-9]{6}$`).test(address), `Add agent shows "${address}"`);
       await shot(tab, 'address-add-1280-light');

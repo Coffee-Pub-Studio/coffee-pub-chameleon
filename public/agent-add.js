@@ -1,7 +1,8 @@
 // Adding an agent, and connecting one again (Thomas, 2026-12-31, issue #2112): the pieces Manage > Agents, Profile > Connections and an
 // agent's page (agent-page.js) share, so an owner and a member get the same flow.
-//   mountAgentAdd     Add agent: "What are you connecting?", then only what that choice needs. An app that signs in needs the address and
-//                     nothing else: its name, spaces and lifetime are set on the approval page (connect-app.js), and it is there once
+//   connectFirst      Profile > Connections with no agents yet: a written example and a row for each app (agent-apps.js).
+//   mountAgentAdd     Add agent: "What are you connecting?", then only what that choice needs. An app that signs in needs "Which app?" and
+//                     that app's steps, nothing else: its name, spaces and lifetime are set on the approval page (connect-app.js), and it is there once
 //                     the person presses Allow. Anything else makes the agent and its token in one step, with Make token.
 //   showToken         the window with the token, shown once, and the steps of the chosen way only.
 //   reconnectDialog   Reconnect: a new token after a warning, or how to sign in again from inside the app.
@@ -9,8 +10,10 @@
 //
 // Text only, everywhere: every value from the API goes in through textContent, never as markup.
 import { confirmDialog } from '/confirm.js';
+import { environmentName } from '/brand.js';
 import { agentName, showsAsText } from '/agent-name.js';
 import { heldSentence, fullSentence } from '/agents-on.js';
+import { APPS, appOf, reachable, NEEDS_INTERNET } from '/agent-apps.js';
 
 const MAX_NAME = 40;
 const POLL_MS = 10000; // how often the window's status line asks
@@ -188,17 +191,73 @@ function tokenSteps(route, { token, word, setup, works, onCopy }) {
   el.append(make('h3', 'agent-connect-sub', 'Then ask it'), copy('First question', setup ? setupFirstQuestion(word('space')) : firstQuestion(word('space', { many: true }))));
   return el;
 }
-// The address, for an app that signs in. Nothing of an agent is made here.
-function addressSteps(word, address) {
+// The steps for one app that signs in (`app`, of agent-apps.js). Nothing of an agent is made here.
+function appSteps(app, { word, address, environment }) {
   const el = make('div', 'agent-route');
   el.dataset.agentRouteView = 'signin';
+  el.dataset.agentAppView = app.id;
+  if (!reachable(app, location)) {
+    el.append(make('p', '', `${NEEDS_INTERNET}. ${app.name} connects from its own servers, and can't reach ${location.host}.`));
+    return el;
+  }
+  const at = { address: mcpAddress(address), environment };
+  const openLink = ([label, href]) => {
+    const row = make('div', 'row');
+    const a = make('a', 'btn btn-primary btn-small', label);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    row.append(a);
+    return row;
+  };
+  const spaces = word('space', { many: true });
   el.append(steps(
-    ['Copy this address.', copyBlock('Address', mcpAddress(address))],
-    'In the app, add a connector and paste it. Leave any token empty.',
-    `Press Allow on the page that opens. You name the agent and choose its ${word('space', { many: true })} there.`,
-    ['Then ask it:', copyBlock('First question', firstQuestion(word('space', { many: true })))],
-  ), make('p', 'hint', 'Nothing is added until you press Allow.'));
+    ...app.steps(at).map(({ text, open, copy }) => [text, ...(open ? [openLink(open)] : []), ...(copy ? [copyBlock(...copy)] : [])]),
+    `Press Allow on the page that opens. You name the agent and choose its ${spaces} there.`,
+    ['Then ask it:', copyBlock('First question', firstQuestion(spaces))],
+  ));
+  if (app.more) {
+    const { summary, copies } = app.more(at);
+    const more = make('details', 'agent-file');
+    more.append(make('summary', '', summary), ...copies.map((c) => copyBlock(...c)));
+    el.append(more);
+  }
+  if (app.hint) el.append(make('p', 'hint', app.hint));
+  el.append(make('p', 'hint', 'Nothing is added until you press Allow.'));
   return el;
+}
+
+// Profile > Connections while the person has no agents: fills `example` (an .sdk-card) with a written question and answer, the same for
+// everyone and nothing read, and `list` (an .sdk-list) with a row for each app. `hrefOf(app id)` is Add agent with that app chosen; an app
+// that can't reach this server says so and opens nothing.
+export function connectFirst(example, list, { word, hrefOf }) {
+  example.replaceChildren(
+    make('p', 'sdk-card-sub', 'Example'),
+    make('p', 'sdk-card-title', `What is still to do in our ${word('space')}?`),
+    make('p', 'sdk-card-body', 'Two tasks are open: book the venue and send the invitations. In Chat, Mia asked if Friday still works.'),
+  );
+  list.replaceChildren(...APPS.map((app) => {
+    const can = reachable(app, location);
+    const row = make('div', 'sdk-row');
+    row.dataset.agentApp = app.id;
+    const title = make('span', 'sdk-row-title', can ? undefined : app.name);
+    const main = make('span', 'sdk-row-main');
+    main.append(title, make('span', 'sdk-row-sub', can ? app.sub : NEEDS_INTERNET));
+    row.append(main);
+    if (can) {
+      const a = make('a', 'sdk-open', app.name);
+      a.href = hrefOf(app.id);
+      title.append(a);
+      const meta = make('span', 'sdk-row-meta');
+      const mark = make('i', 'fa-solid fa-chevron-right');
+      mark.setAttribute('aria-hidden', 'true');
+      meta.append(mark);
+      row.append(meta);
+    }
+    const li = make('li');
+    li.append(row);
+    return li;
+  }));
 }
 
 // The spaces an agent works in, in `box`: its person ticks the ones they are in, each saved at once; anyone else (`mine()` false) reads
@@ -382,7 +441,8 @@ export async function reconnectDialog(ctx, { agent, wayIn, app = '', address = n
 
 // Add agent, drawn into the box in `root` in place of the page's list. `ctx`: { api, say, word, me() ({ key, displayName }), owner(), setup()
 // (whether a set-up agent may be made here), back ({ href, label }), onMade(user) (it is there: the list shows it), onDone(user) (the
-// token window was closed: its page), onChanged(user) }. Returns { open(), close() }.
+// token window was closed: its page), onChanged(user) }. Returns { open(app), close() }; `app` is the id of an app
+// of agent-apps.js to start with.
 export function mountAgentAdd(root, ctx) {
   let asked = 0; // a later open or close ends one still reading
   let mine = null; // GET /api/me's user: their own agents, for the "Shows as" line
@@ -396,7 +456,7 @@ export function mountAgentAdd(root, ctx) {
   form.autocomplete = 'off';
   root.firstElementChild.replaceChildren(back, make('h2', '', 'Add agent'), form);
 
-  function paint(full) {
+  function paint(full, app) {
     const setup = ctx.setup();
     const chosen = routeSelect(['', ...ROUTES.map((r) => r.id).filter((id) => !full || id !== 'signin')], '');
     const rest = make('div', 'agent-add-rest');
@@ -405,7 +465,14 @@ export function mountAgentAdd(root, ctx) {
     let typed = null; // the name as the person typed it, kept over a change of the choice above
     chosen.addEventListener('change', () => {
       if (!chosen.value) { rest.replaceChildren(); return; }
-      if (chosen.value === 'signin') { rest.replaceChildren(addressSteps(ctx.word, address)); return; }
+      if (chosen.value === 'signin') {
+        const which = selectOf(APPS.map((a) => [a.id, a.name]), (app || APPS[0]).id);
+        which.dataset.agentApp = '';
+        const stepsNow = () => appSteps(appOf(which.value), { word: ctx.word, address, environment: environmentName() });
+        which.addEventListener('change', () => { app = appOf(which.value); rest.lastElementChild.replaceWith(stepsNow()); });
+        rest.replaceChildren(field('Which app?', which), stepsNow());
+        return;
+      }
       const route = routeOf(chosen.value);
       const name = make('input');
       name.type = 'text';
@@ -461,10 +528,14 @@ export function mountAgentAdd(root, ctx) {
       };
     });
     form.onsubmit = (event) => event.preventDefault();
-    chosen.focus();
+    if (app && !full) {
+      chosen.value = 'signin';
+      chosen.dispatchEvent(new Event('change'));
+      rest.querySelector('[data-agent-app]').focus();
+    } else chosen.focus();
   }
   return {
-    async open() {
+    async open(app = '') {
       const now = ++asked;
       form.replaceChildren();
       let got;
@@ -477,7 +548,7 @@ export function mountAgentAdd(root, ctx) {
       const full = (mine.agents || []).length >= got.agentsPerPerson ? fullSentence : '';
       const no = !got.agentsOn ? `Agents are off in this ${ctx.word('environment')}.` : mine.agentsOff === true ? heldSentence(ctx.word) : full && !ctx.setup() ? full : '';
       if (no) { const p = make('p', '', no); p.dataset.agentAddNo = ''; form.replaceChildren(p); return; }
-      paint(full);
+      paint(full, appOf(app));
     },
     close() { asked += 1; form.replaceChildren(); },
   };

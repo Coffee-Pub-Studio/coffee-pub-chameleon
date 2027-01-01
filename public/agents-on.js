@@ -11,6 +11,17 @@ export async function agentsOn(api) {
   }
 }
 
+// For an owner, whose Profile says so: true while agents are off only by this environment's own switch, which they can turn on. False
+// with the server's AGENT_TOKENS off, where there is nothing they can do. GET /api/settings answers owners and the admin only.
+export async function agentsOffHere(api) {
+  try {
+    const { settings } = await api('GET', '/api/settings');
+    return settings.agentTokens === true && settings.agents !== true;
+  } catch {
+    return false;
+  }
+}
+
 // What a person whose agents an owner turned off reads where they would make or connect one (plan-agent-owners.md, decision 22): the
 // same sentence the server answers with (409). `word` is brand.js's.
 export const heldSentence = (word) => `${word('owner', { a: true, cap: true })} turned off an agent of yours. Only ${word('owner', { many: true })} and the admin can let you connect one again.`;

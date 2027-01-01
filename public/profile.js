@@ -7,15 +7,15 @@ import { pickBackground } from '/background-picker.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
-import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, showWhoami, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, maskPassword, spaceIconId, noticeToast } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, showWhoami, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, environmentName, maskPassword, spaceIconId, noticeToast } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToIssueService } from '/issue-service.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { createSettingsPlace, pickSegment } from '/settings-place.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 import { mountAgentPage, agentRow, worksText } from '/agent-page.js';
-import { mountAgentAdd } from '/agent-add.js';
-import { agentsOn, heldSentence, capSentence } from '/agents-on.js';
+import { mountAgentAdd, connectFirst } from '/agent-add.js';
+import { agentsOn, agentsOffHere, heldSentence, capSentence } from '/agents-on.js';
 import { mountProfileNotices } from '/profile-notices.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,7 +30,6 @@ let mfaBypass = false; // the server's admin lockout bypass applies to the signe
 let github = null;
 let githubApp = { on: false, why: '' };
 let spacesById = new Map(); // every space, for the per-space sections below
-let environmentName = ''; // the environment's own name, for the calendar feed's hint
 // Your own Calendars tab's addresses, from GET /api/me/calendars (plan-space-calendars.md, section 4): { switches, reasons,
 // module, everything: { allowed, reason, on, made, readAt }, spaces: [{ id, name, icon, address: { ... } }], external }.
 let feed = null;
@@ -654,7 +653,7 @@ function placeFeedMade(on) {
 
 function renderFeed(editing) {
   const section = $('section-feed');
-  const place = environmentName || `this ${word('environment')}`;
+  const place = environmentName() || `this ${word('environment')}`;
   $('calendars-intro').hidden = editing; // written to the person themselves
   if (editing) {
     // Someone else's, for an owner: each address on or off and when it was last read, with Turn off. Never the address.
@@ -933,7 +932,7 @@ function renderExternal(editing) {
   // The Calendars tab's opening line, only above its sections (the tab can hold the Calendar's settings alone, #263).
   if (!editing) $('calendars-intro').hidden = section.hidden && $('section-feed').hidden;
   if (section.hidden) return;
-  const place = environmentName || `this ${word('environment')}`;
+  const place = environmentName() || `this ${word('environment')}`;
   $('external-hint').textContent = 'Their events show in your Calendar, only to you.';
   $('external-off').hidden = external.allowed;
   $('external-off').textContent = external.allowed ? ''
@@ -1279,7 +1278,7 @@ function buildModuleTabs() {
 // Profile is a settings place (public/settings-place.js): the person's own sections, then the Modules group. Each part's
 // markup is in profile.html (#profile-parts) and moves into its section once, so every element keeps its id and listener.
 // The address names the section: #account, #signin, #look, #pictures, #spaces, #connections (with &agent=<key>, that agent's
-// page), #conference, #calendars (with &space=<id>, the Calendar's menu in a space, plan-space-calendars.md decision 10, on that
+// page, or &add, Add agent), #conference, #calendars (with &space=<id>, the Calendar's menu in a space, plan-space-calendars.md decision 10, on that
 // space's row) and a module's id. An address
 // that names no section shown (an old one, a module that is off, the conference off) opens the first section.
 const SECTIONS = {
@@ -1327,8 +1326,8 @@ function paintPlaceWords() {
 // What showing a section does: the address follows (#calendars&space=<id> keeps its space while Calendars is shown).
 let spaceAsked = null;
 let agentAsked = '';
-let addAsked = false; // #connections&add: Add agent
-let lateAdd = false;
+let addAsked = null; // #connections&add: Add agent, '' or the app it starts with (&app=<id>, agent-apps.js); null for neither
+let lateAdd = null;
 let lateAgent = ''; // the agent an address named before Connections could show
 function onSection(id) {
   lateAsk = null; // a section picked (or the fallback) ends the wait for one asked before it could show
@@ -1336,9 +1335,9 @@ function onSection(id) {
   spaceAsked = null;
   const agentKey = id === 'connections' ? agentAsked : '';
   agentAsked = '';
-  const adding = id === 'connections' && addAsked;
-  addAsked = false;
-  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : agentKey ? agentHash(agentKey) : adding ? '#connections&add' : `#${id}`;
+  const adding = id === 'connections' ? addAsked : null;
+  addAsked = null;
+  const hash = spaceId ? `#calendars&space=${encodeURIComponent(spaceId)}` : agentKey ? agentHash(agentKey) : adding !== null ? addHash(adding) : `#${id}`;
   if (location.hash !== hash) history.replaceState(null, '', hash);
   if (spaceId) {
     const row = $('address-list').querySelector(`[data-space="${CSS.escape(spaceId)}"]`);
@@ -1353,13 +1352,13 @@ function openAddress(hash) {
   const extra = new URLSearchParams(rest.join('&'));
   spaceAsked = asked === 'calendars' ? extra.get('space') : null;
   agentAsked = asked === 'connections' ? extra.get('agent') || '' : '';
-  addAsked = asked === 'connections' && extra.has('add');
+  addAsked = asked === 'connections' && extra.has('add') ? extra.get('app') || '' : null;
   lateAsk = null;
   const wanted = agentAsked;
   const wantedAdd = addAsked;
   if (!place.select(asked)) {
     agentAsked = '';
-    addAsked = false;
+    addAsked = null;
     place.select(place.shownIds()[0]);
     lateAgent = wanted;
     lateAdd = wantedAdd;
@@ -1379,8 +1378,11 @@ window.addEventListener('hashchange', () => openAddress(location.hash.slice(1)))
 // --- Connections: your own agents (plan-agent-owners.md, step 5; plan-connect-ai.md, decision 1) ------------------------------------
 // A list of your agents, each a row with its state that opens its page in place (agent-page.js, the piece Manage > Agents mounts too),
 // and Add agent (agent-add.js, the same). Your own profile only, and only while agents are on (agents-on.js). #connections&agent=<key> is
-// one agent's page and #connections&add is Add agent.
+// one agent's page and #connections&add is Add agent (&app=<id> with that app chosen). With no agents yet it is an example and a row for
+// each app instead (agent-add.js). While agents are off here, an owner's says so and where to turn them on; anyone else has no section.
 const agentHash = (key) => `#connections&agent=${encodeURIComponent(key)}`;
+const addHash = (app = '') => `#connections&add${app ? `&app=${encodeURIComponent(app)}` : ''}`;
+let offHere = false; // agents are off here, and this owner can turn them on
 let ownAgents = []; // each of user.agents as its own account (GET /api/users/:key), so a row can say how it stands
 let agentPage = null;
 let agentAdd = null;
@@ -1390,10 +1392,13 @@ const meNow = () => ({ key: user.key, displayName: user.displayName });
 
 async function loadConnections() {
   if (editingKey) return;
-  if (await agentsOn(api)) showSection('connections', true);
+  const on = await agentsOn(api);
+  offHere = !on && hasOwnerRights(user) && await agentsOffHere(api);
+  if (on || offHere) showSection('connections', true);
 }
 async function readOwnAgents() {
   const [mine, list] = await Promise.all([api('GET', '/api/me'), api('GET', '/api/spaces')]);
+  if (offHere) offHere = mine.agentsOn !== true; // turned on since, in another tab
   user.agents = mine.user.agents || [];
   user.agentsOff = mine.user.agentsOff === true; // an owner turned one of your agents off: you can't connect another until an owner or the admin lets you
   agentsCap = mine.agentsPerPerson;
@@ -1403,20 +1408,29 @@ async function readOwnAgents() {
 }
 function drawOwnAgents() {
   $('own-agents').replaceChildren(...ownAgents.map((a) => agentRow(a, { href: agentHash(a.key), about: [worksText(a, [...spacesById.values()], word)] })));
-  $('own-agents-empty').hidden = ownAgents.length > 0;
   // The cap before the attempt; while an owner's Off holds you, the sentence the server would answer with, and no way to add one.
   const held = user.agentsOff === true;
-  $('own-agents-cap').textContent = held ? '' : capSentence(agentsCap);
-  $('own-agents-cap').hidden = held || !$('own-agents-cap').textContent;
-  $('own-agents-held').textContent = held ? heldSentence(word) : '';
-  $('own-agents-held').hidden = !held;
+  const first = !offHere && !held && !user.agents.length; // none yet: the example and a row for each app, in place of Add agent
+  $('own-agents-title').textContent = first || offHere ? 'Connect your AI' : 'Your agents';
+  $('own-agents-hint').hidden = offHere;
+  $('own-agents').hidden = offHere || !ownAgents.length;
+  if (first && !$('connect-apps').firstChild) connectFirst($('connect-example'), $('connect-apps'), { word, hrefOf: addHash });
+  $('connect-example').hidden = !first;
+  $('connect-apps').hidden = !first;
+  $('own-agents-off').hidden = !offHere;
+  $('own-agents-off-name').textContent = environmentName();
+  $('own-agents-cap').textContent = held || offHere ? '' : capSentence(agentsCap);
+  $('own-agents-cap').hidden = !$('own-agents-cap').textContent;
+  $('own-agents-held').textContent = held && !offHere ? heldSentence(word) : '';
+  $('own-agents-held').hidden = !$('own-agents-held').textContent;
   $('own-agent-add').hidden = held;
+  $('own-agents-foot').hidden = first || offHere;
 }
 const changedAgent = (changed) => {
   ownAgents = ownAgents.map((a) => (a.key === changed.key ? { ...a, ...changed } : a));
   user.agents = (user.agents || []).map((a) => (a.key === changed.key ? { ...a, name: changed.displayName, off: changed.off === true } : a));
 };
-function openAgentAdd() {
+function openAgentAdd(app) {
   agentAdd ||= mountAgentAdd($('agent-add'), {
     api, say: sayField, word, me: meNow,
     owner: () => hasOwnerRights(user),
@@ -1428,7 +1442,7 @@ function openAgentAdd() {
   });
   $('agent-add').hidden = false;
   window.scrollTo(0, 0);
-  agentAdd.open();
+  agentAdd.open(app);
 }
 function openOwnAgent(agent) {
   if (!agentPage) {
@@ -1460,25 +1474,26 @@ function leaveConnections() {
   if (agentPage) agentPage.close();
   if (agentAdd) agentAdd.close();
 }
-async function showConnections(key, adding = false) {
+async function showConnections(key, adding = null) {
   leaveConnections();
   const asked = connectionsAsk;
   $('agent-page').hidden = true;
   $('agent-add').hidden = true;
-  $('agents-main').hidden = Boolean(key) || adding;
-  if (adding) { openAgentAdd(); return; }
+  if (key || adding !== null) $('agents-main').hidden = true; // else as it is until the read is in: nothing shows that it would take back
+  if (adding !== null && !offHere) { openAgentAdd(adding); return; }
   sayField($('own-agents-status'), '');
   try {
     await readOwnAgents();
   } catch (err) {
     if (asked !== connectionsAsk) return;
     $('agents-main').hidden = false;
+    $('own-agents-foot').hidden = false;
     sayField($('own-agents-status'), failure(err), true);
     return;
   }
   if (asked !== connectionsAsk) return; // another section or agent was opened while this one was read
   drawOwnAgents();
-  const agent = key ? ownAgents.find((a) => a.key === key) : null;
+  const agent = key && !offHere ? ownAgents.find((a) => a.key === key) : null;
   if (agent) { openOwnAgent(agent); return; }
   $('agents-main').hidden = false;
   if (key) history.replaceState(null, '', '#connections'); // gone, or not yours: the list
@@ -1495,7 +1510,6 @@ async function init() {
   // Manage link in the row.
   renderPageBar({ name: editingKey ? '' : 'Profile', manage: editingKey ? '/admin#users' : '' });
   const branding = await loadBranding();
-  environmentName = branding.environmentName || '';
   clock12 = branding.clock !== '24';
   conferenceOn = branding.conferenceEnabled !== false && branding.callService !== false;
   // The stored value is already clamped server-side (see sanitizeCallPrefs)

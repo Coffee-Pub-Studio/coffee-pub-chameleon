@@ -52,9 +52,11 @@ function paintShows() {
   $('connect-twin').textContent = view.offHere ? `This is the address of ${view.offHere}, which is off. Turn it on to reconnect it.` : twin && !view.ownAddress ? `You already have ${twin.label}. Choose it under Connect as to reconnect it, so you do not get two.` : off ? `You already have ${off.name}, and it is off. Turn it on to reconnect it.` : '';
   $('connect-twin').hidden = !$('connect-twin').textContent;
 }
-// The spaces of the one it becomes are ticked already: an agent that is there stays where it is unless the person unticks one.
+// The spaces of the one it becomes are ticked already: an agent that is there stays where it is unless the person unticks one. A new one
+// starts with none, or with the person's only space when they have just one that lets agents in (plan-connect-ai.md, decision 5).
 function tickSpaces() {
-  const on = new Set((agentOf(chosen()) || {}).spaces || []);
+  const only = chosen() === NEW_AGENT && (view.spaces || []).length === 1 && !view.spaces[0].agentsOff ? [view.spaces[0].id] : [];
+  const on = new Set((agentOf(chosen()) || {}).spaces || only);
   for (const input of $('connect-spaces').querySelectorAll('input')) {
     input.checked = on.has(input.value);
     input.disabled = 'off' in input.dataset && !input.checked;
