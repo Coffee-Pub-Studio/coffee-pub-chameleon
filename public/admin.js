@@ -1985,6 +1985,30 @@ function activityBy(a) {
   box.textContent = ` by ${asker}${a.carrierName ? `, carried out by ${a.carrierName}'s page` : ''}`;
   return box;
 }
+// What a line says, in words: a module's stored keys are its own and are never shown. Null for its bookkeeping (a key that
+// starts with "_"), which is not something a person did.
+function activityWords(what) {
+  const text = String(what || '');
+  const key = /^(saved|deleted) (_\S*|[\w-]+:\S*)$/.exec(text);
+  if (key) return key[2].startsWith('_') ? null : key[1] === 'saved' ? 'saved changes' : 'deleted something';
+  return text
+    .replace(/^(cleared|put back) (\d+) keys?$/, (_all, did, n) => `${did} ${n} saved ${n === '1' ? 'entry' : 'entries'}`)
+    .replace(/^(changed the .+ settings.*): [\w.-]+(, [\w.-]+)*$/, '$1');
+}
+// The lines to show: in words, and two that would read the same in the same minute shown once.
+function activityShown(items) {
+  const out = [];
+  let last = '';
+  for (const item of items) {
+    const what = activityWords(item.what);
+    if (what === null) continue;
+    const same = [activityWhen(item.at), item.moduleName, what, item.byName, item.askerName].join('\n');
+    if (same === last) continue;
+    last = same;
+    out.push({ ...item, what });
+  }
+  return out;
+}
 let activityKey = '';
 async function loadActivity() {
   const list = $('module-activity');
@@ -2002,7 +2026,8 @@ async function loadActivity() {
   activityKey = key;
   const box = $('activity-box');
   const top = box.scrollTop;
-  list.replaceChildren(...items.map((a) => {
+  const shown = activityShown(items);
+  list.replaceChildren(...shown.map((a) => {
     const li = document.createElement('li');
     li.className = 'activity-row';
     li.dataset.level = activityLevel(a.what);
@@ -2011,7 +2036,7 @@ async function loadActivity() {
     return li;
   }));
   $('module-activity-empty').textContent = 'No activity yet.';
-  $('module-activity-empty').hidden = items.length > 0;
+  $('module-activity-empty').hidden = shown.length > 0;
   box.scrollTop = top;
 }
 setInterval(() => { if (!document.hidden && current === 'modules') loadActivity(); }, 15000);

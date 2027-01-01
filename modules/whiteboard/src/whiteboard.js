@@ -5287,7 +5287,7 @@
   const boardPics = new Map(); // board id -> { items, bounds, ground }: the picture of a board (lib-n wbBoardPicture), read with the counts
   const boardObjects = () => wbBoardObjects(session.records(), stats, Date.now(), policy.canEdit).map((o) => ({ ...o, tags: o.trashed ? null : (tagsOf.get(o.id) || []), picture: boardPics.get(o.id) || null }));
   function drawRow(b, box, at) {
-    const words = b.trashed ? [`Deleted, ${wbDaysLeftWord(b.trashed.left)}`] : [wbBlocksWord(b.blocks), `Made by ${b.author}`, b.at ? `Changed ${whenWords(b.at)}` : ''];
+    const words = b.trashed ? [`Deleted, ${wbDaysLeftWord(b.trashed.left)}`] : [wbBlocksWord(b.blocks), b.maker ? `Made by ${b.maker}` : '', b.at ? `Changed ${whenWords(b.at)}` : ''];
     box.append(spanOf('meta', words.filter(Boolean).join(' · ')));
     const chips = !b.trashed && tagsOn && chipRow(b.id);
     if (chips) box.append(chips);

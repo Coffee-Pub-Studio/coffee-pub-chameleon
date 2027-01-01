@@ -364,7 +364,7 @@
   }
 
   // The words of a description as one run of plain text (blocks and table cells apart by a space, inline pieces joined as written):
-  // what lists and search show.
+  // what lists and search show. A picture with no words of its own adds nothing.
   function dlDescribedText(desc, depth = 0) {
     let out = '';
     if (!Array.isArray(desc) || depth > 40) return out;
@@ -372,7 +372,7 @@
       if (!n || typeof n !== 'object') continue;
       if (n.t === 'text' || n.t === 'code') out += n.v;
       else if (n.t === 'object') out += n.label;
-      else if (n.t === 'picture') out += (n.alt || 'Picture') + (n.caption ? ` ${n.caption}` : '');
+      else if (n.t === 'picture') { const said = [n.alt, n.caption].filter(Boolean).join(' '); if (said) out += ` ${said} `; } // only the words a person gave it
       else if (n.t === 'br') out += ' ';
       else if (n.t === 'math') out += `${n.tex} `;
       else if (n.t === 'source' || n.t === 'codeblock') out += `${n.v} `;

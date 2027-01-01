@@ -10132,8 +10132,12 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   width: 14em;
   min-width: 5em;
   max-width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  min-height: 28px;
+  max-height: calc(2lh + 10px);
+  field-sizing: content; /* one line while the name is short (where a browser lacks it, the two rows) */
+  resize: none;
+  overflow: hidden auto;
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
   background: var(--bg-input);
@@ -10141,6 +10145,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   font: inherit;
   font-size: var(--text-14);
   font-weight: var(--weight-strong);
+  line-height: 1.25;
 }
 
 :is(.topbar, .space-nav) .setup-bar-name:focus-visible {
@@ -10753,7 +10758,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
   .topbar .setup-bar-name {
     width: 10em;
-    height: var(--mf-hit);
+    min-height: var(--mf-hit);
+    padding-block: var(--space-0);
+    max-height: var(--mf-hit);
     font-size: var(--text-16);
   }
 
@@ -10914,7 +10921,9 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 .space-nav-rename > .space-switcher > .setup-bar-name {
   width: 100%;
-  height: var(--tab-h-default);
+  min-height: var(--tab-h-default);
+  padding-block: var(--space-2);
+  max-height: calc(2lh + 18px);
 }
 
 /* The nav's own buttons wear the link look, not the browser's button. */
