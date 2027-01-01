@@ -8,6 +8,8 @@
  *     agent (403), and nobody signed in (401) cannot; a member's request carrying an owner-only field (starter: false, link, profile,
  *     linkIcon) or an agent among the people is refused with one sentence and makes nothing; the space's own limits still apply
  *     (the name's 40 characters, the description's 300, a template the environment does not offer)
+ *   - a member adds only friends and people they share a space with (every case of that rule: check-members.mjs), and the form
+ *     offers only those, while the owner's offers everyone
  *   - what the new moderator may do there: Set up's read and a moderator's fields, never the owners' (the name)
  *   - GET /api/environment/space-templates: open to every account, read-only, names and descriptions only; signed out 401, an
  *     agent 403; GET /api/environment/template stays the owners'
@@ -78,6 +80,10 @@ try {
   assert.ok(token, 'an agent token');
   const guestLink = (await api('POST', `/api/spaces/${ctx.trip}/guest-link`, {})).json.space.guestToken;
   assert.ok(guestLink, 'a guest link');
+  assert.equal((await api('POST', '/api/users', { login: 'farah', displayName: 'Farah Stranger', role: 'member', password: 'memberpass1234' })).status, 201);
+  const signedIn = await fetch(`${server.base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login: 'farah', password: 'memberpass1234' }) });
+  cookies.farah = signedIn.headers.getSetCookie().map((c) => c.split(';')[0]).filter((c) => c.startsWith('app_session=')).map((c) => ({ name: 'app_session', value: c.slice('app_session='.length) }));
+  assert.equal(cookies.farah.length, 1, 'signed in');
 
   await test('the owner (the admin) makes a space as before, owner-only fields and all', async () => {
     const before = await count();
@@ -90,6 +96,9 @@ try {
   });
 
   await test('a member makes one with a name, description, people and a template, and is its moderator and a member', async () => {
+    refused(await api('POST', '/api/spaces', { name: 'Porto', members: [ctx.lee] }, 'sam'), 403, /^Not everyone you picked can be added\. You can add friends and people in a trip you share\.$/, 'a stranger');
+    assert.equal((await api('POST', `/api/members/${ctx.lee}/request`, {}, 'sam')).status, 200);
+    assert.equal((await api('POST', `/api/members/${ctx.sam}/friend`, {}, 'lee')).status, 200);
     const r = await api('POST', '/api/spaces', { name: 'Porto', description: 'A long weekend.', members: [ctx.lee], template: 'games' }, 'sam');
     assert.equal(r.status, 200, JSON.stringify(r.json));
     const s = r.json.space;
@@ -241,7 +250,8 @@ try {
           assert.equal(d.title, 'Add Trip');
           assert.equal(d.focus, true, 'the keyboard starts on the name');
           assert.equal(d.template, true, 'the Template choice');
-          assert.ok(d.people.length >= 2 && !d.people.includes('Helper'), `the environment's people, never an agent: ${d.people}`);
+          assert.ok(d.people.length >= 2 && !d.people.includes('Helper'), `the people they may add, never an agent: ${d.people}`);
+          assert.ok(!d.people.includes('Farah Stranger'), `nor a stranger: ${d.people}`);
           assert.equal(d.yours, "You'll be its moderator.");
           assert.equal(d.ok, 'Add');
           assert.equal(await noOverflow(tab), true, 'the form fits the screen');
@@ -315,12 +325,18 @@ try {
         await home.eval(`document.getElementById('home-add-space').click()`);
         await home.waitFor('dialog.space-add[open] #space-add-name');
         await home.close();
+        const alone = await open('/', 'farah', width);
+        await openNew(alone, width);
+        assert.deepEqual(await alone.eval(`[document.querySelectorAll('dialog.space-add input[data-member]').length, document.querySelector('#space-add-people .sdk-hint')?.textContent]`), [0, 'You can add friends and people in a trip you share.'], 'nobody to offer: why');
+        await shot(alone, `nobody-form-${width}`);
+        await alone.close();
         const manage = await open('/admin#spaces', 'admin', width);
         await manage.waitFor('#add-space');
         await sleep(900);
         await manage.eval(`document.getElementById('add-space').click()`);
         await manage.waitFor('dialog.space-add[open] #space-add-name');
         assert.equal(await manage.eval(`Boolean(document.getElementById('space-add-yours'))`), false, 'no moderator line for the owner');
+        assert.ok(await manage.eval(`document.getElementById('space-add-people').textContent.includes('Farah Stranger')`), 'an owner is offered everyone');
         await shot(manage, `manage-form-${width}`);
         await manage.close();
       });

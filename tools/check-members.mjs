@@ -8,6 +8,8 @@
  *   - ask, accept, decline, take back, remove and block, by the two people only: nobody answers another person's request;
  *   - one open request a pair, and the limits; a blocked person is told nothing and gets the answers of someone unavailable;
  *   - a private call only with a friend or someone in a shared space, by both ways of starting one; a missed call;
+ *   - whom a member may put in a space they make: friends and people already in a space with them, never someone who blocked
+ *     them, with one answer for a stranger, a key nobody has and a block; an owner anyone; what the Add form offers is the same;
  *   - the owner's Show everyone, off: who can't be seen can't be asked; which templates start with it off;
  *   - the bell's notices, and that they go when they no longer hold; a guest and an agent get 403;
  *   - a removed account leaves no friend, request or block, and is off its spaces' calls (GitHub #2182); none of it is in the owner's copy.
@@ -157,6 +159,32 @@ try {
   await ask(T.other, keys.member);
   same((await ask(T.member, keys.other)).json, { friend: 'friend' }, 'asking someone who asked is a yes');
 
+  // Whom a member may put in a new space. mia: otto is a friend, sam and mona share Alpha, mox shares Beta; olive and admin no tie.
+  const CANT = 'Not everyone you picked can be added. You can add friends and people in a space you share.';
+  const addable = async (who) => (await call('GET', '/api/members/addable', { who })).json.people.map((p) => p.displayName);
+  const make = (who, members) => call('POST', '/api/spaces', { who, body: { name: 'New', members } });
+  const spaceCount = async () => (await call('GET', '/api/spaces', { who: T.admin })).json.spaces.length;
+  const unmake = async (r) => same((await call('DELETE', `/api/spaces/${r.json.space.id}`, { who: T.admin })).status, 200);
+  const hadSpaces = await spaceCount();
+  same(await addable(T.member), ['Mona', 'Mox', 'Otto', 'Sam'], 'friends and the people of my spaces; not an agent there');
+  same(await addable(T.other), ['Mia'], 'someone in no space: their friend');
+  same(await addable(T.owner), ['admin', 'Mia', 'Mona', 'Mox', 'Otto', 'Sam'], 'an owner: everyone');
+  same([(await call('GET', '/api/members/addable')).status, (await call('GET', '/api/members/addable', { who: T.agent })).status, (await call('GET', `/api/members/addable?guest=${link}`)).status], [401, 403, 403]);
+  const fine = await make(T.member, [keys.other, keys.member2, keys.modB, keys.member]);
+  same([fine.status, [...fine.json.space.members].sort()], [200, [keys.other, keys.member2, keys.modB, keys.member].sort()], 'a friend and people of both spaces');
+  await unmake(fine);
+  const stranger = await make(T.member, [keys.owner]);
+  same([stranger.status, stranger.json], [403, { error: CANT }], 'a stranger');
+  for (const who of [[keys.member2, keys.owner], ['nobody12'], [null], [{}]]) { const r = await make(T.member, who); same([r.status, r.text], [403, stranger.text], `the same answer: ${JSON.stringify(who)}`); }
+  same((await make(T.other, [keys.member2])).status, 403, "a friend's friend is not one");
+  await call('PATCH', `/api/spaces/${B}`, { who: T.admin, body: { closed: true } });
+  same([(await make(T.member, [keys.modB])).status, (await addable(T.member)).includes('Mox')], [403, false], 'a space closed to me is no tie');
+  await call('PATCH', `/api/spaces/${B}`, { who: T.admin, body: { closed: false } });
+  // A moderator fills no space that is there, and makes no invite: those stay the owners'.
+  same((await call('PATCH', `/api/spaces/${A}`, { who: T.mod, body: { members: [keys.mod, keys.other] } })).status, 403, 'a moderator puts nobody in a space');
+  same((await call('POST', '/api/invites', { who: T.mod, body: { spaces: [A] } })).status, 403, 'nor invites anyone in');
+  same(await spaceCount(), hadSpaces, 'a refusal makes nothing');
+
   // Block: sam (online, a shared space) blocks mia, then mia is told nothing.
   await ask(T.member, keys.member2);
   await go('POST', T.member2, keys.member, 'friend');
@@ -165,6 +193,15 @@ try {
   same([after.friend, after.mayCall, after.state !== undefined, after.spaces.length], ['none', true, true, 1], 'the blocked person sees a person they share a space with');
   const no = await invite(T.member, keys.member2);
   same([no.status, no.json], [409, { error: 'Sam is offline. They will see that you called.', offline: true }], 'the answer of someone unavailable');
+  const barred = await make(T.member, [keys.member2]);
+  same([barred.status, barred.text], [403, stranger.text], 'nor in a new space, though they share one: word for word the answer about a stranger');
+  same((await make(T.member, [keys.modB, keys.member2])).text, stranger.text, 'nor among others');
+  same([await addable(T.member), await spaceCount()], [['Mona', 'Mox', 'Otto'], hadSpaces], 'not offered, and nothing made');
+  await go('PUT', T.member2, keys.owner, 'block');
+  const owners = await make(T.owner, [keys.member2, keys.other]);
+  same([owners.status, owners.json.space?.members.includes(keys.member2)], [200, true], 'an owner puts anyone in, as before');
+  await unmake(owners);
+  await go('DELETE', T.member2, keys.owner, 'block');
   same((await ask(T.member, keys.member2)).json, { friend: 'sent' }, 'asking reads as sent');
   same([(await row(T.member2, keys.member)).friend, await bell(T.member2)], ['blocked', []], 'and the blocker is neither shown nor told');
   same([(await go('POST', T.member2, keys.member, 'friend')).status, (await go('DELETE', T.member2, keys.member, 'request')).status], [404, 404]);

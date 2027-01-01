@@ -166,6 +166,7 @@
   {"kind":"route","method":"POST","path":"/api/asides/:id/leave","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/presence","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/members","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/api/members/addable","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/members/:key/request","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/members/:key/request","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/members/:key/friend","name":null,"part":null},

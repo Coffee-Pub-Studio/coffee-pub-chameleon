@@ -838,7 +838,7 @@ $('spaces').addEventListener('click', (event) => {
 
 // Add <space>: the one form (space-add.js; the top bar's "+ New <space>" and Home's Add open it too). A refusal reads in the form.
 $('add-space').addEventListener('click', async () => {
-  const space = await openSpaceAdd({ api, word, owner: true, self: me?.key || '' });
+  const space = await openSpaceAdd({ api, word, owner: true });
   if (space) openSetup(space.id); // into the new space with Set up open: its picture and the rest right away
 });
 

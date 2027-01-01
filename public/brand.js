@@ -682,7 +682,7 @@ function openManage(hash = '') {
 // (mayMakeSpace; Thomas, 2026-11-23), then into the new space with Set up open: the space page takes it (app:enter-space),
 // anywhere else the page goes to /?setup=<id>.
 async function newSpace() {
-  const space = await openSpaceAdd({ api, word: envWord, owner: hasOwnerRights(account), self: account?.key || '' });
+  const space = await openSpaceAdd({ api, word: envWord, owner: hasOwnerRights(account) });
   if (space) openSetup(space.id);
 }
 // A space's Set up, on `tab` ('#members') when given: the space page takes it (app:enter-space) and stays, so a call in that

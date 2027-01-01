@@ -6693,6 +6693,14 @@ function tiesOf(user) {
   }
   return { spaces: (key) => shared.get(key) || [], tied: (key) => shared.has(key) || store.friends.are(user.key, key) };
 }
+// Whether `user` may put the person of a key in a space they make, without asking them: answers (key) => boolean. An owner or the
+// admin, anyone. A member (Thomas, 2027-01-01: "Friends and shared"), only a tie, and never someone who blocked them, since being
+// in one space opens chat and private calls between the two.
+function mayAddPerson(user) {
+  if (hasOwnerRights(user)) return (key) => Boolean(store.userByKey(key));
+  const ties = tiesOf(user);
+  return (key) => key === user.key || (ties.tied(key) && !store.friends.blocked(key, user.key));
+}
 // Who presence tells a person is online: their ties, and the others in a conversation with them. Null for anyone without an account.
 function tiesForPresence(user) {
   if (!user) return null;
@@ -6743,6 +6751,15 @@ app.get('/api/members', requireMember, async (req, res) => {
   });
   members.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
   res.json({ showEveryone: store.settings.showEveryone !== false, members });
+});
+// The people the Add <space> form offers the person asking (mayAddPerson): { people: [{ key, displayName }] }, by name; never
+// themselves or an agent. Nothing says who was left out, or why.
+app.get('/api/members/addable', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const may = mayAddPerson(me);
+  const people = store.users.filter((u) => !u.agent && u.key !== me.key && may(u.key)).map((u) => ({ key: u.key, displayName: u.displayName }));
+  people.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.key.localeCompare(b.key));
+  res.json({ people });
 });
 
 // A friend request: at most one open between two people, FRIEND_ASKS_PER_HOUR from one person and FRIEND_ASKS_PER_PAIR a day to
@@ -7113,6 +7130,8 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
 // per-space tick, never an account's role, so a moderator anywhere is a member here). No owner switch. A guest has no account
 // (403); an agent is refused by the agent gate before this (its set-up kind has its own POST /api/agent/spaces). A member sends
 // only SPACE_MAKER_FIELDS and people who are not agents; anything else (profile, link, linkIcon, starter) is the owners' (403).
+// Those people are only friends and people already in a space with them, never one who blocked them (mayAddPerson): one
+// sentence for a stranger, a key nobody has and a block, naming nobody, so it never says that someone blocked them.
 // A member who makes one is ticked its moderator, before its starter content is written, so they manage it as a moderator.
 const SPACE_MAKER_FIELDS = ['name', 'description', 'members', 'template'];
 app.post('/api/spaces', (req, res) => {
@@ -7127,6 +7146,7 @@ app.post('/api/spaces', (req, res) => {
   if (!owner) {
     if (Object.keys(body).some((k) => !SPACE_MAKER_FIELDS.includes(k))) return res.status(403).json({ error: `Only ${word('owner', { many: true })} can set that for a new ${word('space')}.` });
     if (Array.isArray(body.members) && body.members.some((k) => store.userByKey(k)?.agent)) return res.status(403).json({ error: `Only ${word('owner', { many: true })} can add an agent to ${word('space', { a: true })}.` });
+    if (Array.isArray(body.members) && !body.members.every(mayAddPerson(user))) return res.status(403).json({ error: `Not everyone you picked can be added. You can add friends and people in ${word('space', { a: true })} you share.` });
   }
   const { name, description, members, profile, link, linkIcon, template, starter: wanted } = body;
   // `starter: false` makes the space without its template's starter content (the demo loader's own space).

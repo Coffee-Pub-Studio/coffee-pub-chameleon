@@ -3045,13 +3045,13 @@ test('Add <space> on Home, in the top bar and in Manage: one form, for every acc
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /const label = `Add \$\{word\('space', \{ cap: true \}\)\}`;/, 'the button reads Add <Space> in the template\'s word');
   assert.match(space, /button\.hidden = Boolean\(guestMode\) \|\| !mayMakeSpace\(me\?\.role\);/, 'every account, never a guest');
-  assert.match(space, /const space = await openSpaceAdd\(\{ api, word, owner: hasOwnerRights\(me\), self: me\?\.key \|\| '' \}\);/, 'the one Add form');
+  assert.match(space, /const space = await openSpaceAdd\(\{ api, word, owner: hasOwnerRights\(me\) \}\);/, 'the one Add form');
   assert.match(space, /await loadPresence\(\);[^\n]*\n\s*await joinInvitedSpace\(space\.id\);\n\s*if \(entered && currentSpace\?\.id === space\.id && canSetUp\(\)\) enterSetup\(\);/, 'then into the new space, and Set up opens once in');
   assert.match(space, /\$\('home-add-space'\)\?\.addEventListener\('click', addSpace\);/);
   const admin = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
-  assert.match(admin, /const space = await openSpaceAdd\(\{ api, word, owner: true, self: me\?\.key \|\| '' \}\);\n\s*if \(space\) openSetup\(space\.id\);/, 'Manage\'s Add opens the same form');
+  assert.match(admin, /const space = await openSpaceAdd\(\{ api, word, owner: true \}\);\n\s*if \(space\) openSetup\(space\.id\);/, 'Manage\'s Add opens the same form');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
-  assert.match(brand, /const space = await openSpaceAdd\(\{ api, word: envWord, owner: hasOwnerRights\(account\), self: account\?\.key \|\| '' \}\);/, 'and the top bar\'s "+ New <space>"');
+  assert.match(brand, /const space = await openSpaceAdd\(\{ api, word: envWord, owner: hasOwnerRights\(account\) \}\);/, 'and the top bar\'s "+ New <space>"');
   assert.match(brand, /id: 'menu-new-space'[^\n]*visible: \(\) => inMenuOnly\(\) && mayMakeSpace\(account\?\.role\) && !menuDrawer, onClick: newSpace/, 'the phone menu\'s entry, for every account (beside the phone drawer it is the column\'s "+ New <space>")');
   assert.match(brand, /id: 'menu-home'[^\n]*visible: \(\) => inMenuOnly\(\) && !menuDrawer \}\);/, 'home leaves the phone menu beside the drawer, whose Today is home');
   assert.match(brand, /if \(mayMakeSpace\(account\?\.role\)\) items\.push\([^\n]*label: `New \$\{envWord\('space'\)\}`, onPick: newSpace \}\);/, 'the switcher\'s entry, for every account');

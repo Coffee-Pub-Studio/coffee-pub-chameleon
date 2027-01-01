@@ -8,10 +8,11 @@ Every error is `{ "error": "<sentence>" }`. The words for a member and a space a
 
 ## A tie
 
-Two people have a tie when they are friends, or are both on the member list of one space (a closed space counts only when both may enter it). An owner has no tie by being an owner. A tie decides two things:
+Two people have a tie when they are friends, or are both on the member list of one space (a closed space counts only when both may enter it). An owner has no tie by being an owner. A tie decides three things:
 
 - **Online.** Only a tie says whether someone is online. `GET /api/members` leaves `state` out for anyone else. In `GET /api/presence` each other person carries `tied`; someone with no tie reads as not online, unless they are in a place the viewer may see. Owners still see everyone in `GET /api/presence`.
 - **Private calls.** Only a tie may be called; see below.
+- **New spaces.** Someone who is not an owner may put only a tie in a space they make; see below.
 
 ## GET /api/members
 
@@ -57,6 +58,23 @@ A blocked person is told nothing: asking still reads as `sent`, and a call answe
 `POST /api/asides/invite`, and `POST /api/asides` with `private: true`, are the two ways to start one. Both refuse with 403 when there is no tie, and 409 when I blocked the person.
 
 An invite to someone offline, or who blocked me, answers 409 with `"offline": true` and makes no call. Someone offline gets a "Missed call" notice in the bell, as does someone who never answered an invite.
+
+## People in a new space
+
+Being in one space opens chat and private calls between two people, so `POST /api/spaces` checks who is in `members`.
+
+| Who makes it | Whom they may add |
+|---|---|
+| An owner or the admin | Anyone, agents too. |
+| Anyone else | Themselves and their ties, never someone who blocked them. An agent is refused with its own sentence. |
+
+If one person in the list may not be added, the answer is 403 and no space is made. The sentence is the same for a stranger, a key nobody has and someone who blocked the person asking, and it names nobody.
+
+`GET /api/members/addable` answers `{ people: [{ key, displayName }] }`, sorted by name: whom the person asking may add, by the same rule, without agents or themselves. The Add form lists these people. It is 401 with no session, and 403 for a guest or an agent.
+
+Two people who share a space can still work out a block: the blocker is missing from the list, while others in that space are there.
+
+Every other way to put a person in an existing space (its `members`, an invite, a request to enter, a set-up agent's ask) needs an owner. The exception is a space an owner opened to anyone signed in, which people enter on their own.
 
 ## Events and storage
 
