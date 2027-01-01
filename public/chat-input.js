@@ -1119,11 +1119,13 @@ export function keptNoticeTakes(entry, data) {
   return Boolean(cleanKept(data.kept));
 }
 
-export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, conversation = () => null, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob, addPicture = null, canAddPicture = () => false }) {
+export function attachChatInput({ $, api, word, openObject = null, getSpace, getMe, isGuest, keepStoredLink, canvas, resizeChatInput, renderMarkup, frameMessage, addStored, openMenu, isShown = () => true, conversation = () => null, onAssistantNew = null, isOwner = () => false, guestToken = '', pictureBlob = async (entry) => entry.blob, addPicture = null, canAddPicture = () => false, mayMention = () => false }) {
   const input = () => $('chat-input');
   // The field's hint when nothing is typed, on one line: the full one when it fits the field, else a shorter one
   // A command's own hint is left alone. In the Assistant, plain words go to the AI (routeLine), and its hint says so.
   const HINTS = ['Send a message or type / for commands', 'Send a message, or / for commands', 'Send a message'];
+  // For someone who can name people here (mayMention): the @ list beside the commands.
+  const MENTION_HINTS = ['Message, @ for people, / for commands', 'Message, @ people, / commands', 'Message, or type @ or /', 'Send a message'];
   const ASK_HINTS = ['Instruct the Assistant or type / for commands', 'Instruct the Assistant, or / for commands', 'Instruct the Assistant'];
   const NO_AI_HINTS = ['Type / for commands'];
   // Whether the AI is there for this person in this space (GET /api/spaces/:id/ai, asked when Chat opens and when the
@@ -1137,7 +1139,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   function defaultHint() {
     const talk = conversation();
     if (talk) return talk.hint;
-    const list = view === 'assistant' ? (aiState.known && !aiState.available ? NO_AI_HINTS : ASK_HINTS) : HINTS;
+    const list = view === 'assistant' ? (aiState.known && !aiState.available ? NO_AI_HINTS : ASK_HINTS) : mayMention() ? MENTION_HINTS : HINTS;
     const el = input();
     const cs = el && getComputedStyle(el);
     const free = el ? el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 0;
@@ -1149,7 +1151,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
   }
   function fitHint() {
     const el = input();
-    if (el && (conversation() || !el.placeholder || HINTS.includes(el.placeholder) || ASK_HINTS.includes(el.placeholder) || NO_AI_HINTS.includes(el.placeholder))) el.placeholder = defaultHint();
+    if (el && (conversation() || !el.placeholder || HINTS.includes(el.placeholder) || MENTION_HINTS.includes(el.placeholder) || ASK_HINTS.includes(el.placeholder) || NO_AI_HINTS.includes(el.placeholder))) el.placeholder = defaultHint();
   }
   // Back to the view's own hint unless a command is being typed (its example shows only then): after a send, a cancel
   // or a switch of view.

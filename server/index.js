@@ -82,6 +82,7 @@ const { mergeCall, cleanAwayMessage, AWAY_ALONE_MS } = require('./live');
 const { streamWriter } = require('./stream-write');
 const destinations = require('./destinations');
 const { fetchPreview, fetchImage, cachedImage, PreviewError, calendarUrl } = require('./link-preview');
+const { EVERYONE, askedMentions, mentionName, saysEveryone } = require('./chat-mentions');
 const { findLink, readFields, CHAT_LINK_LIMITS } = require('./chat-links');
 const objectSync = require('./object-sync');
 const ics = require('./ics');
@@ -11013,7 +11014,7 @@ function agentReadsChat(req, res, found) {
   const canOpen = (ref) => agentSeesRef(agent, ref) && opens(ref);
   const page = all.slice(Math.max(0, end - AGENT_CHAT_PAGE), end).reverse()
     .map((m) => chatLabelled(m.kind === 'ai' ? aiAnswerForReader(m, canOpen) : m))
-    .map(({ reactions, ...m }) => m); // an agent is not told of reactions, so none is ever taken for an approval
+    .map(({ reactions, mentions, ...m }) => m); // an agent is not told of reactions, so none is ever taken for an approval, nor of who a message names
   res.locals.agentLog = { message: page.length };
   res.json({ messages: page, more: end > AGENT_CHAT_PAGE });
 }
@@ -11533,6 +11534,103 @@ function chatModerator(who, space) {
   return Boolean(store.spaceFlags(who.user.key, space.id).moderator);
 }
 
+// --- who a message names, and who is told (GitHub #2304; server/chat-mentions.js) ------------------------------------------
+// Whether `user` reads this chat now: never an agent or the host console's stand-in; in an aside, one of its people.
+function readsChat(user, space) {
+  if (!user || user.agent || user.hostAdmin) return false;
+  const inIt = space.aside ? isInAside(user.key, store.asideById(space.id)) : hasOwnerRights(user) || userIsIn(user, space);
+  return inIt && Boolean(store.spacePermissions(user.key, space.id).chatRead);
+}
+// Those who can be named in it, as accounts: its members (an aside's people) who read it. An owner who is on no list is not one.
+const chatMembers = (space) => (space.aside ? store.asideById(space.id)?.members || [] : space.members).map((key) => store.userByKey(key)).filter((u) => readsChat(u, space));
+// May this sender name anyone here: a person who reads this chat, never a guest or an agent. @everyone is an owner's or a
+// moderator's alone (chatModerator), and never an aside's.
+const mayMention = (req, { who, space }) => Boolean(who.user) && !req.agent && readsChat(who.user, space);
+// What a request names, as the store takes it ([{ key, who }]): only those who can be named, the rest left out and not said.
+// { error } for a list that is none.
+function chatMentions(req, found) {
+  const asked = askedMentions(req.body?.mentions);
+  if (asked.error) return asked;
+  if (!mayMention(req, found) || !(asked.keys.length || asked.everyone)) return { mentions: [] };
+  const mentions = chatMembers(found.space).filter((u) => asked.keys.includes(u.key)).map((u) => ({ key: u.key, who: mentionName(u.displayName) }));
+  if (asked.everyone && chatModerator(found.who, found.space)) mentions.push({ key: EVERYONE, who: 'everyone' });
+  return { mentions };
+}
+// One person is told of at most this many messages by the same sender in this time (every guest counts as one sender); the
+// messages past it still show the name.
+const CHAT_TOLD_MOST = 10;
+const CHAT_TOLD_MS = 10 * 60 * 1000;
+const chatTold = new Map(); // `${environment}|${from}|${to}` -> times
+function mayTellAgain(from, to) {
+  const key = `${chatSlug()}|${from}|${to}`;
+  const now = Date.now();
+  const recent = (chatTold.get(key) || []).filter((t) => now - t < CHAT_TOLD_MS);
+  if (recent.length >= CHAT_TOLD_MOST) return false;
+  chatTold.set(key, [...recent, now]);
+  return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, times] of chatTold) if (!times.some((t) => now - t < CHAT_TOLD_MS)) chatTold.delete(key);
+}, 60000).unref();
+// Tells the people a public message names, and whoever it answers, in the app only, each once for that message whatever is done
+// to it later (`told`). Called after a post, an edit and a message made public again. Never in an aside. The notice keeps
+// only which message it is about: its words are read from the message each time (chatNoticeNow).
+function tellChatPeople(space, messageId) {
+  if (space.aside) return;
+  const m = chatHistory.find(space.id, messageId, null);
+  if (!m || m.kind) return;
+  const told = new Set(m.told);
+  const named = (m.mentions || []).map((p) => p.key);
+  const answered = m.replyTo ? (chatHistory.find(space.id, m.replyTo, null) || chatPictureOf(space.id, m.replyTo))?.by : null;
+  const why = new Map(); // key -> 'mention' | 'reply' | 'everyone', the nearest to them
+  for (const u of named.length ? chatMembers(space) : []) {
+    if (named.includes(u.key)) why.set(u.key, 'mention');
+    else if (named.includes(EVERYONE) && !told.has(EVERYONE)) why.set(u.key, 'everyone');
+  }
+  if (answered && why.get(answered) !== 'mention' && readsChat(store.userByKey(answered), space)) why.set(answered, 'reply');
+  why.delete(m.by);
+  for (const key of told) why.delete(key);
+  chatHistory.setTold(space.id, m.id, [...why.keys(), ...(named.includes(EVERYONE) ? [EVERYONE] : [])]); // before the notices: a failure loses one rather than repeating it
+  const to = [...why.keys()].filter((key) => mayTellAgain(m.by, key));
+  for (const key of ['mention', 'reply', 'everyone']) {
+    for (const reply of [true, false]) {
+      const keys = to.filter((k) => why.get(k) === key && (k === answered) === reply);
+      if (keys.length) moduleHooks.announce(keys, { title: chatNoticeTitle(m, key), href: `/?chat=${space.id}#message-${m.id}`, spaceId: space.id, about: { kind: 'chat', space: space.id, message: m.id, why: key, reply }, isStale: (n, userKey) => !chatNoticeNow(n, userKey) });
+    }
+  }
+}
+// The sender's first name; a guest's keeps its mark ("Olive (Guest)"), so it never reads as a member's.
+const chatNoticeName = (m) => (m.by === 'guest'
+  ? `${guestDoorLib.stripGuestMark(m.who, word('guest')).split(/\s+/)[0]} ${guestDoorLib.guestMark(word('guest'))}`
+  : m.who.split(/\s+/)[0]);
+const chatNoticeTitle = (m, why) => `${chatNoticeName(m)} ${{ mention: 'mentioned you', reply: 'replied to you', everyone: 'mentioned everyone' }[why]}`;
+// What a chat notice says now, { title, body, why }, or null once it is no news: the message is gone or private, no longer names
+// them, or they no longer read that chat. So an edit that takes a name out takes its notice back, and one that puts it back
+// shows the same notice, as read as it was.
+function chatNoticeNow(n, userKey) {
+  const { space: spaceId, message, reply } = n.about;
+  const space = store.spaceById(spaceId);
+  const m = space ? chatHistory.find(spaceId, message, null) : null;
+  if (!m || !readsChat(store.userByKey(userKey), space)) return null;
+  const named = (key) => (m.mentions || []).some((p) => p.key === key);
+  const why = named(userKey) ? 'mention' : reply ? 'reply' : named(EVERYONE) ? 'everyone' : null;
+  return why && { title: chatNoticeTitle(m, why), body: m.text.replace(/\s+/g, ' ').slice(0, 140), why };
+}
+// A message changed or went: the pages of those told of it ask for their notices again.
+function chatNoticesChanged(keys) {
+  for (const userKey of new Set(keys)) if (userKey !== EVERYONE) moduleHooks.tell('notices', { userKey });
+}
+// Who can be named here, for the page's @ list: { people: [{ key, name }], everyone }, never the person asking. Nobody for a role
+// that reads no chat (403); an agent never gets here (server/agent-routes.js).
+app.get('/api/spaces/:id/chat/people', (req, res) => {
+  const found = chatSpaceFor(req, res, 'chat', { aside: true });
+  if (!found) return;
+  if (!mayMention(req, found)) return res.status(403).json({ error: 'your role cannot do that' });
+  const people = chatMembers(found.space).filter((u) => u.key !== found.who.user.key && !saysEveryone(u.displayName)).map((u) => ({ key: u.key, name: u.displayName }));
+  res.json({ people: people.sort((a, b) => a.name.localeCompare(b.name)), everyone: chatModerator(found.who, found.space) });
+});
+
 // What happens to a space's chat, told at once to the live streams that may read it (GET /api/live): a new public
 // message, a delete, a clear, who sees a message, a link's preview or Keep, its reactions, a picture. The stored history is what a later
 // visit reads. Never told for a private message.
@@ -11577,7 +11675,9 @@ app.delete('/api/spaces/:id/chat', (req, res) => {
   const found = chatSpaceFor(req, res, 'chatRead');
   if (!found) return;
   if (!chatModerator(found.who, found.space)) return res.status(403).json({ error: `only ${word('owner', { a: true })} or ${word('moderator', { a: true })} can delete the chat` });
+  const told = chatHistory.toldOf(found.space.id);
   chatHistory.clear(found.space.id);
+  chatNoticesChanged(told);
   forgetChatPictures(found.space.id, () => true);
   tellChat(found.space.id, { type: 'chat-clear' });
   res.json({ ok: true });
@@ -11613,6 +11713,7 @@ app.delete('/api/spaces/:id/chat/messages', (req, res) => {
   }
   const me = found.who.user.key;
   const removed = found.chat.clearByType(found.space.id, { type, module: type === 'module' ? moduleId.trim() : undefined, scope, by: me });
+  chatNoticesChanged(removed.flatMap((m) => m.told || []));
   // Only public ids are told: a private message was only ever on its author's page. Clearing chat (or all) takes the
   // pictures too, the caller's or everyone's; the pages drop those by the same rule (clearTakesPicture), so a clear of
   // pictures alone is told as well.
@@ -11646,15 +11747,17 @@ app.delete('/api/spaces/:id/chat/:messageId', (req, res) => {
   const gone = found.chat.remove(found.space.id, req.params.messageId, moderator ? null : me, me);
   if (gone === false) return res.status(403).json({ error: 'you can only delete a message you sent' });
   if (!gone) return res.status(404).json({ error: 'no such message' });
+  chatNoticesChanged(gone.told || []);
   // Only a public message was ever on anyone else's page; a private one's id is not told to the call.
   if (gone.visibility !== 'private') tellChat(found.space.id, { type: 'chat-delete', id: gone.id });
   res.json({ ok: true });
 });
 
-// A message's words, changed by its author (GitHub #2306): PATCH { text }, for CHAT_LIMITS.EDIT_MS from when it was posted, by
+// A message's words, changed by its author (GitHub #2306): PATCH { text, mentions? }, for CHAT_LIMITS.EDIT_MS from when it was posted, by
 // this clock, and until someone else replies to it. Never anyone else's (a moderator's neither), a guest's (they share one sender), a
 // picture, a command or an AI answer. Needs chatRead too, since a refusal says who replied. 409 { error, reason }: `reason` is
-// 'time', 'replied' or 'kind'. An aside's messages too. Told as chat-edited { id, text, edited, preview }.
+// 'time', 'replied' or 'kind'. An aside's messages too. Told as chat-edited { id, text, edited, preview, mentions? }.
+// `mentions` as for a post; left out, the ones still in the words stay. Someone new to it is told, nobody twice (tellChatPeople).
 function editChatMessage(req, res) {
   const found = chatSpaceFor(req, res, 'chat', { aside: true });
   if (!found || !chatSpaceFor(req, res, 'chatRead', { aside: true })) return;
@@ -11672,7 +11775,9 @@ function editChatMessage(req, res) {
   if (picture) return picture.by === me ? notWords() : notYours();
   const clean = cleanChatText(text);
   if (clean.length > CHAT_LIMITS.MAX_TEXT) return res.status(400).json({ error: `A message is at most ${CHAT_LIMITS.MAX_TEXT} characters.` });
-  const out = found.chat.edit(space.id, id, me, { text: clean, link: space.aside ? '' : findLink(clean) });
+  const named = req.body.mentions === undefined ? { mentions: undefined } : chatMentions(req, found);
+  if (named.error) return res.status(400).json({ error: named.error });
+  const out = found.chat.edit(space.id, id, me, { text: clean, link: space.aside ? '' : findLink(clean), mentions: named.mentions });
   if (!out) return res.status(404).json({ error: 'no such message' });
   if (out.refused === 'author') return notYours();
   if (out.refused === 'kind') return notWords();
@@ -11681,7 +11786,9 @@ function editChatMessage(req, res) {
   if (out.refused) return res.status(400).json({ error: 'The message is empty.' });
   const message = chatLabelled(out.message);
   if (out.changed && message.visibility !== 'private') {
-    tellChat(space.id, { type: 'chat-edited', id: message.id, text: message.text, edited: message.edited, preview: message.preview || null });
+    tellChat(space.id, { type: 'chat-edited', id: message.id, text: message.text, edited: message.edited, preview: message.preview || null, ...(message.mentions ? { mentions: message.mentions } : {}) });
+    chatNoticesChanged(found.chat.toldOf(space.id, message.id));
+    tellChatPeople(space, message.id);
   }
   res.json({ message });
 }
@@ -11706,6 +11813,8 @@ app.patch('/api/spaces/:id/chat/:messageId', (req, res) => {
     tellChat(found.space.id, visibility === 'public'
       ? { type: 'chat-visibility', id: out.message.id, visibility, message: chatLabelled(aiAnswerForReader(out.message, () => false)), replies: chatHistory.repliesTo(found.space.id, out.message.id).map((m) => m.id) } // one object for every reader: no pointers; a page reads them (the ones it may open) from GET /chat
       : { type: 'chat-visibility', id: out.message.id, visibility });
+    chatNoticesChanged(chatHistory.toldOf(found.space.id, out.message.id));
+    tellChatPeople(found.space, out.message.id);
   }
   res.json({ message: chatForSender(found, out.message) });
 });
@@ -11813,10 +11922,12 @@ app.post('/api/spaces/:id/chat', (req, res) => {
     if (!(who.user ? store.spacePermissions(who.user.key, space.id) : store.roleSet('guest')).chatRead) return res.status(403).json({ error: 'your role cannot do that' });
     if (!found.chat.quoteOf(space.id, replyTo)) return res.status(404).json({ error: 'That message is gone.' });
   }
+  const named = chatMentions(req, found);
+  if (named.error) return res.status(400).json({ error: named.error });
   // Always an ordinary public message: private ones are made only by the command and AI routes. Its first link
   // (plan-chat-links.md) is stored as `preview: { url }` at once; nothing is fetched here.
   // An agent's message carries `agent: true` from its account (never from its name or the request), so every page labels
-  // it; nothing else about it differs: no mention, no notification (Chat sends none), the live streams of the space only.
+  // it; it names nobody and tells nobody (chatMentions, agentChatText), the live streams of the space only.
   const text = req.agent ? agentText : req.body?.text;
   const message = chatLabelled(found.chat.add(space.id, {
     by: who.user ? who.user.key : 'guest',
@@ -11824,6 +11935,7 @@ app.post('/api/spaces/:id/chat', (req, res) => {
     text,
     link: space.aside ? undefined : findLink(typeof text === 'string' ? text : ''), // an aside has nothing that could keep it
     replyTo,
+    mentions: named.mentions,
     agent: Boolean(req.agent) && who.user?.agent === true,
     whose: req.agent ? store.whoseAgent(who.user?.key) : null,
   }));
@@ -11831,7 +11943,10 @@ app.post('/api/spaces/:id/chat', (req, res) => {
   if (req.agent && message) res.locals.agentLog = { message: message.id }; // the message's id, never its text
   // Told to the live streams at once; the sender's page draws it from this answer, and a page that already drew this id
   // ignores the repeat.
-  if (message) tellChat(space.id, { type: 'chat', ...message });
+  if (message) {
+    tellChat(space.id, { type: 'chat', ...message });
+    tellChatPeople(space, message.id);
+  }
   res.json({ message });
 });
 
@@ -19904,6 +20019,7 @@ function sourceOf(id, about = null) {
   if (id === HOST_SOURCE && about && about.kind === 'added') return { moduleName: word('space', { cap: true }), icon: about.change === 'removed' ? 'user-minus' : 'user-plus' };
   if (id === HOST_SOURCE && about && about.kind === 'missed') return { moduleName: membersWord(), icon: 'phone-slash' };
   if (id === HOST_SOURCE && about && about.kind === 'friend') return { moduleName: membersWord(), icon: about.step === 'accepted' ? 'user-check' : 'user-plus' };
+  if (id === HOST_SOURCE && about && about.kind === 'chat') return { moduleName: store.spaceById(about.space)?.name || word('space', { cap: true }), icon: about.why === 'reply' ? 'reply' : 'at' };
   if (id === HOST_SOURCE && about && about.kind === 'role') return { moduleName: 'Roles', icon: 'user-shield' };
   if (id === HOST_SOURCE) return { moduleName: word('module', { many: true, cap: true }), icon: 'puzzle-piece' };
   const { manifest } = modules.enabled(id);
@@ -19979,6 +20095,7 @@ const addedUsers = (key) => store.userByKey(key);
 function noticeIsSettled(n, userKey) {
   const about = n.module === HOST_SOURCE ? n.about : null;
   if (!about) return false;
+  if (about.kind === 'chat') return !chatNoticeNow(n, userKey);
   // An agent's token or sign-in ending: no longer news once that way in is gone or replaced (a new token, a new sign-in,
   // Revoke, the agent deleted), and the "ends in" one once it has ended (the "has ended" one takes its place).
   if (about.kind === 'token') {
@@ -20023,8 +20140,14 @@ function noticeIsSettled(n, userKey) {
 const bellList = (userKey) => {
   noticeTokenEnds(currentEnvironment());
   return moduleHooks.list(userKey).filter((n) => !n.quiet && (n.module === HOST_SOURCE || modules.enabled(n.module)) && !noticeIsSettled(n, userKey))
-    .map((n) => ({ ...n, ...sourceOf(n.module, n.about) }));
+    .map((n) => noticeOut(n, userKey));
 };
+// A notice as it is sent: with who it is from, and a chat message's words as they are now.
+function noticeOut(n, userKey) {
+  const now = n.about?.kind === 'chat' ? chatNoticeNow(n, userKey) : null;
+  const said = now ? { ...n, title: now.title, body: now.body, about: { ...n.about, why: now.why } } : n;
+  return { ...said, ...sourceOf(said.module, said.about) };
+}
 // The bell's notice to the people who manage the environment (owners and the admin) and to an ordinary agent's person when an agent's token or sign-in ends
 // within 7 days, and again once it has (Thomas, 2026-12-20): so the app is not found broken first. The rule and its record are
 // in module-notices.js (planTokenEnds): once per way in per point, at most once a day per agent. Looked at when a bell or Today
@@ -20066,7 +20189,16 @@ app.get('/api/notifications', requireUser, (req, res) => {
   // `asks`: the agents' delete asks waiting for this person's answer (plan-agent-edit-delete.md, "The bell and the badge").
   res.json({ notifications: list, byModule, unread: Object.values(byModule).reduce((a, b) => a + b, 0), asks: deleteAsksWaitingFor(currentUser(req)) });
 });
+// { seen: [<notice ids>] }: what they are about was seen (a chat message, GitHub #2304), which also reads them; this person's other
+// pages ask again. { module } or { id } reads those, {} every one: the bell opened, not the message seen.
 app.post('/api/notifications/read', requireUser, (req, res) => {
+  if (req.body?.seen !== undefined) {
+    const ids = req.body.seen;
+    if (!Array.isArray(ids) || ids.length > 50 || ids.some((id) => typeof id !== 'string')) return res.status(400).json({ error: 'seen is a list of at most 50 notice ids.' });
+    const { key } = currentUser(req);
+    if (moduleHooks.markSeen(key, ids)) moduleHooks.tell('notices', { userKey: key });
+    return res.json({ ok: true });
+  }
   moduleHooks.markRead(currentUser(req).key, { module: typeof req.body?.module === 'string' ? req.body.module : null, id: typeof req.body?.id === 'string' ? req.body.id : null });
   res.json({ ok: true });
 });
@@ -20078,9 +20210,12 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
   sseWrite(res, 'retry: 5000\n\n');
   const onNote = listenIn(env, ({ userKey, notification }) => {
     if (userKey !== key || notification.quiet || (notification.module !== HOST_SOURCE && !modules.enabled(notification.module))) return;
-    sseWrite(res, `event: notification\ndata: ${JSON.stringify({ ...notification, ...sourceOf(notification.module, notification.about) })}\n\n`);
+    sseWrite(res, `event: notification\ndata: ${JSON.stringify(noticeOut(notification, key))}\n\n`);
   });
   moduleHooks.on('notification', onNote);
+  // Notices of theirs changed with nothing new to say (a chat message deleted or edited, or seen on another page): a bare event.
+  const onNotices = listenIn(env, ({ userKey }) => { if (userKey === key) sseWrite(res, 'event: notices\ndata: {}\n\n'); });
+  moduleHooks.on('notices', onNotices);
   const onInvite = listenIn(env, (invite) => {
     if (invite.to !== key || Date.now() - invite.at > INVITE_MS) return;
     sseWrite(res, `event: invite\ndata: ${JSON.stringify({ id: invite.id, spaceId: invite.spaceId, fromName: invite.fromName })}\n\n`);
@@ -20106,6 +20241,7 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
   req.on('close', () => envContext.run(env, () => {
     clearInterval(beat);
     moduleHooks.off('notification', onNote);
+    moduleHooks.off('notices', onNotices);
     inviteEvents.off('invite', onInvite);
     inviteEvents.off('friends', onMembers);
     themeEvents.off('theme', onTheme);

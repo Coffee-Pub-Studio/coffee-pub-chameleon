@@ -50,6 +50,10 @@
 //     notices  the unread notices, as GET /api/notifications lists them ({ id, module, scope, spaceId, title, body, at,
 //              read, by, moduleName, icon, ... }), newest first, none about a space the person may not enter; at
 //              most 50
+//     mentions the Chat messages that name this person, or answer one of theirs, and that they have not seen yet, newest first, at
+//              most 10: [{ id, title, text, at, why: 'mention' | 'reply' | 'everyone', href, space: { id, name, icon } }]. `title`
+//              "Lee mentioned you", `text` the message's words now, `href` its place in Chat, `id` the notice's. Opening the bell
+//              does not take one off; seeing the message does (POST /api/notifications/read { seen }). Not in the agent read.
 //     spaces   where things stand: one a space the person is in and may enter (the same set as `changed`),
 //              at most 100. Those with something for me (a need or something new) first, the most needs first, then the
 //              most new; then the rest by `visited`, the latest first, never visited last; then by name:
@@ -114,6 +118,7 @@ const { personGate } = require('./person-gate');
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const CHANGED_MAX = 50; // spaces in `changed`
 const NOTICES_MAX = 50;
+const MENTIONS_MAX = 10;
 const SPACES_MAX = 100; // space rows worked out in full, in one request
 const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 
@@ -225,9 +230,13 @@ function mountToday(app, deps) {
     if (agent) return answer;
     const enterable = new Set(homes.map((r) => r.id));
     const todo = destinationModule(user, 'todo');
+    const bell = bellList(user.key).filter((n) => !n.spaceId || enterable.has(n.spaceId));
+    const spaceOf = new Map(homes.map((r) => [r.id, { id: r.id, name: r.name, icon: spaceIcon(r) }]));
     return {
       ...answer,
-      notices: bellList(user.key).filter((n) => !n.read && (!n.spaceId || enterable.has(n.spaceId))).slice(0, NOTICES_MAX),
+      notices: bell.filter((n) => !n.read).slice(0, NOTICES_MAX),
+      mentions: bell.filter((n) => n.about?.kind === 'chat' && !n.seen).slice(0, MENTIONS_MAX)
+        .map((n) => ({ id: n.id, title: n.title, text: n.body, at: new Date(n.at).toISOString(), why: n.about.why, href: n.href, space: spaceOf.get(n.spaceId) })),
       week: got.week,
       counts: todo ? { todo: openDue(user, todo, tz, got.today) } : {},
       spaces: spaceRows(user, homes, { needs, entries, marks, today: got.today, doors: got.doors, finished: got.finished, finishedBefore: got.finishedBefore }),

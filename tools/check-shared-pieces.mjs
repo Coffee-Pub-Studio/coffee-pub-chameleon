@@ -42,6 +42,7 @@ const RULE = 'CLAUDE.md, "Shared pieces are mandatory" (Thomas, 2026-12-23)';
 
 const MENU_FILES = new Set(['public/host-menu.js', 'public/menu-flyout.js', 'public/sdk/host.js']);
 const DIALOG_FILES = new Set(['public/confirm.js', 'public/prompt.js', 'public/pick-window.js', 'public/sdk/host.js']);
+const PICK_FILES = new Set(['public/mentions.js']); // the @ list of Chat and comments: a listbox beside a text box, never a dialog
 const FIND_FILES = new Set(['public/module-frame.js', 'public/sdk/host.js']);
 
 // Blank out comments, keeping every newline, so a rule is not tripped by prose and line numbers stay right.
@@ -87,6 +88,7 @@ export function scanFile({ rel, kind, text: raw }, ctx = {}) {
     }
     if (isJs) {
       for (const m of text.matchAll(/(?:\.role\s*=\s*|setAttribute\(\s*["']role["']\s*,\s*)["'](?:dialog|listbox|alertdialog)["']/g)) {
+        if (PICK_FILES.has(rel) && m[0].includes('listbox')) continue;
         // setting it on a <dialog> element made in the same few lines is a dialog; anything else is a popup of its own
         if (!/["']dialog["']/.test(near(text, m.index, 300, 0))) hit('popup-role', m.index);
       }
@@ -183,6 +185,7 @@ function selfTest() {
     ['menu-role', js(`m.setAttribute('role', 'menuitem')`), js(`m.setAttribute('role', 'menuitem')`, 'public/host-menu.js')],
     ['popup-role', html(`<div role="dialog"></div>`), html(`<dialog role="dialog"></dialog>`)],
     ['popup-role', js(`const p = document.createElement('div'); p.setAttribute('role', 'listbox');`), js(`const d = make(doc, 'dialog', 'x'); d.setAttribute('role', 'alertdialog');`)],
+    ['popup-role', js(`m.setAttribute('role', 'dialog')`, 'public/mentions.js'), js(`m.setAttribute('role', 'listbox')`, 'public/mentions.js')],
     ['dialog-shell', html(`<dialog class="mine"></dialog>`), html(`<dialog class="sdk-editor mine"></dialog>`)],
     ['dialog-shell', js(`const d = document.createElement('dialog'); d.className = 'x';`), js(`const d = document.createElement('dialog'); d.className = 'sdk-dialog-pick';`)],
     ['native-dialog', js(`if (!window.confirm('Sure?')) return;`), js(`const ok = await hostConfirm('Sure?'); function confirm(x) {}`)],

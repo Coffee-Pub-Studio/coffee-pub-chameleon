@@ -2435,9 +2435,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     const run = (state) => {
       const columnEl = { querySelector: (q) => parts[q] };
       const doc = { body: { classList: { contains: () => true } } };
-      new Function('columnEl', 'document', 'unread', 'assistantNew', 'tiles', 'inCall', 'callAreaWanted', `${src}\nsyncRail();`)(columnEl, doc, 0, 0, new Map(), state.inCall, () => state.area);
+      new Function('columnEl', 'document', 'unread', 'assistantNew', 'tiles', 'inCall', 'callAreaWanted', 'mentionsHere', 'waitingWords', `${src}\nsyncRail();`)(columnEl, doc, state.unread || 0, 0, new Map(), state.inCall, () => state.area, () => state.named || [], (list) => (list.length ? `${list.length} mentions you` : ''));
       return { hidden: parts['#side-column-rail-call'].hidden, dot: parts['#side-column-rail-call-dot'].hidden, name: parts['#side-column-rail-call'].attrs['aria-label'], tip: parts['#side-column-rail-call'].dataset.tip, time: parts['#side-column-rail-call-dot'].textContent };
     };
+    const chatRail = (state) => { run({ inCall: false, area: true, ...state }); return [parts['#side-column-rail-unread'].hidden, parts['#side-column-rail-unread'].textContent, parts['#side-column-rail-chat'].attrs['aria-label']]; };
+    for (const [state, want] of [[{}, [true, '0', 'Chat']], [{ unread: 12 }, [false, '9+', 'Chat, 12 unread']], [{ unread: 5, named: [1] }, [false, '@1', 'Chat, 5 unread, 1 mentions you']], [{ named: [1] }, [false, '@1', 'Chat, 1 mentions you']]]) {
+      if (JSON.stringify(chatRail(state)) !== JSON.stringify(want)) fail(F, `the rail's chat count for ${JSON.stringify(state)}: ${JSON.stringify(chatRail(state))}, not ${JSON.stringify(want)}`);
+    }
     const idleRail = run({ inCall: false, area: true });
     const liveRail = run({ inCall: true, area: true });
     const noneRail = run({ inCall: false, area: false });

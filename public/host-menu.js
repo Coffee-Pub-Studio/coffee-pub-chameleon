@@ -336,7 +336,7 @@ function build(trigger, items, inline) {
     if (count) {
       const badge = doc.createElement('span');
       badge.className = 'sdk-badge';
-      badge.textContent = String(count);
+      badge.textContent = `${item.badgeAt ? '@' : ''}${count}`; // `badgeAt`: how many are for this person by name
       // `badgeTone: 'ok'` draws it green; `badgeLabel` ("2 updates available") is said after the row's name.
       if (item.badgeTone === 'ok') badge.dataset.tone = 'ok';
       if (item.badgeLabel && !item.ariaLabel) b.setAttribute('aria-label', `${spoken || item.label || item.title || ''}, ${item.badgeLabel}`);

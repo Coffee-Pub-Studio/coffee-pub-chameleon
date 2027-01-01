@@ -442,11 +442,11 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   assert.ok(update.lastIndexOf("nav.draw('secondary');") > update.lastIndexOf('menu.appendChild(b);'), 'update() asks for the fold again after drawing the tabs');
   // The tabs are moduleRows()'s, the one order rule the left nav and the phone drawer read (plan-left-nav-layout.md, step 6),
   // which leaves the conference out (the call is the pinned call item): no list of its own here.
-  assert.match(update, /for \(const r of moduleRows\(navList\(\)\)\) tab\(r\.kind === 'builtin' \? \{ builtin: r\.id \} : \{ module: r\.id \}, r\.icon, r\.label, r\.open && \(!isNarrow\(\) \|\| r\.current\), r\.unread\);/, 'the tab bar draws moduleRows(navList())');
+  assert.match(update, /for \(const r of moduleRows\(navList\(\)\)\) tab\(r\.kind === 'builtin' \? \{ builtin: r\.id \} : \{ module: r\.id \}, r\.icon, r\.label, r\.open && \(!isNarrow\(\) \|\| r\.current\), r\.unread, r\.kind === 'builtin' \? builtinNamed\[r\.id\] : null\);/, 'the tab bar draws moduleRows(navList())');
   assert.ok(!/for \(const m of available\)/.test(update) && !/builtinList/.test(update), 'no order rule of its own');
   assert.match(canvasJs, /import \{ moduleRows \} from '\/primary-nav\.js';/);
   assert.match(update, /b\.className = 'sdk-tabbar-tab';/);
-  assert.match(update, /<span class="sdk-tabbar-glyph"><i class="fa-solid fa-\$\{escapeHtml\(icon\)\} fa-fw" aria-hidden="true"><\/i>\$\{n \? `<span class="sdk-badge-micro" aria-hidden="true">/, 'the icon in its box, the Chips micro count at the box\'s corner');
+  assert.match(update, /<span class="sdk-tabbar-glyph"><i class="fa-solid fa-\$\{escapeHtml\(icon\)\} fa-fw" aria-hidden="true"><\/i>\$\{n \|\| at \? `<span class="sdk-badge-micro" aria-hidden="true">/, 'the icon in its box, the Chips micro count at the box\'s corner');
   assert.match(update, /if \(current\) b\.setAttribute\('aria-current', 'page'\);/);
   assert.match(canvasJs, /view = shown\.includes\('chat'\) \? 'chat' : /, 'the chat is the view a phone starts on');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');

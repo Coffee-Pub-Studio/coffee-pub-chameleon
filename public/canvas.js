@@ -189,6 +189,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   let order = 0;
   let unread = {}; // module id -> unread notifications, from brand.js
   const builtinUnread = {}; // built-in module id -> unread count (the chat's messages)
+  const builtinNamed = {}; // and how many of them are for this person by name: { n, words } (setBuiltinNamed)
 
   const canvasDoc = () => canvas.ownerDocument;
   const canvasWin = () => canvasDoc().defaultView || window;
@@ -3213,7 +3214,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     const builtinList = columnMode() ? [] : [...builtins.values()].sort((a, b) => a.order - b.order).filter((def) => !def.allowed || def.allowed());
     // Names only, so the menu stays short (issue #1091, item 4); a module's one-line description is the row's tooltip.
     const items = [{ heading: 'Open for you' }];
-    for (const def of builtinList) items.push({ toggle: true, checked: shown(def.id), icon: def.icon, label: def.name, ...(def.description ? { tip: def.description } : {}), badge: builtinUnread[def.id] || 0, onPick: () => flipShown(def.id) });
+    for (const def of builtinList) items.push({ toggle: true, checked: shown(def.id), icon: def.icon, label: def.name, ...(def.description ? { tip: def.description } : {}), badge: builtinNamed[def.id]?.n || builtinUnread[def.id] || 0, ...(builtinNamed[def.id]?.n ? { badgeAt: true, badgeLabel: builtinNamed[def.id].words } : {}), onPick: () => flipShown(def.id) });
     for (const m of offered()) items.push({ toggle: true, checked: shown(m.id), icon: m.icon, tint: colorOf(m.id), label: m.name, ...(m.description ? { tip: m.description } : {}), badge: unreadOf(m.id), onPick: () => flipShown(m.id) });
     // The file windows (public/file-viewer.js) are over the canvas, not modules of it: one entry closes them all (plan-attachments-vault.md, decision 20).
     const filesOpen = fileWindowCount(canvasDoc());
@@ -3292,7 +3293,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     // the bar's pinned call item, space.js); a locked workspace's tabs are the modules open in it (a tab never adds one,
     // plan-shared-workspaces.md, "Phones"). So the tabs are the workspace shown's: picking another (the phone drawer,
     // plan-left-nav-layout.md decision 8) shows it, and they follow. The current tab is the view being shown.
-    const tab = (data, icon, name, current, n) => {
+    const tab = (data, icon, name, current, n, named = null) => {
       const b = menu.ownerDocument.createElement('button');
       b.type = 'button';
       b.className = 'sdk-tabbar-tab';
@@ -3300,12 +3301,13 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       b.classList.toggle('on', current);
       if (current) b.setAttribute('aria-current', 'page');
       // The icon in its 24 by 24 box, the count at the box's corner; a tab with a count says so in its name.
-      if (n) b.setAttribute('aria-label', `${name}, ${n} new`);
-      b.innerHTML = `<span class="sdk-tabbar-glyph"><i class="fa-solid fa-${escapeHtml(icon)} fa-fw" aria-hidden="true"></i>${n ? `<span class="sdk-badge-micro" aria-hidden="true">${n > 9 ? '9+' : n}</span>` : ''}</span><span class="sdk-tabbar-label">${escapeHtml(name)}</span>`;
+      const at = named?.n || 0; // for me by name: the count in its place
+      if (n || at) b.setAttribute('aria-label', [name, n ? `${n} new` : '', at ? named.words : ''].filter(Boolean).join(', '));
+      b.innerHTML = `<span class="sdk-tabbar-glyph"><i class="fa-solid fa-${escapeHtml(icon)} fa-fw" aria-hidden="true"></i>${n || at ? `<span class="sdk-badge-micro" aria-hidden="true">${at ? '@' : ''}${(at || n) > 9 ? '9+' : at || n}</span>` : ''}</span><span class="sdk-tabbar-label">${escapeHtml(name)}</span>`;
       menu.appendChild(b);
     };
     menu.innerHTML = '';
-    for (const r of moduleRows(navList())) tab(r.kind === 'builtin' ? { builtin: r.id } : { module: r.id }, r.icon, r.label, r.open && (!isNarrow() || r.current), r.unread);
+    for (const r of moduleRows(navList())) tab(r.kind === 'builtin' ? { builtin: r.id } : { module: r.id }, r.icon, r.label, r.open && (!isNarrow() || r.current), r.unread, r.kind === 'builtin' ? builtinNamed[r.id] : null);
     // The tabs are new: the bar folds again (nav-bar.js, plan-phone-space-bar.md), so the tabs that do not fit and
     // their unread counts go into its "...", and the view being shown keeps its tab. On the next frame, before a paint.
     nav.draw('secondary');
@@ -3517,6 +3519,12 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     suspend: () => { suspended = true; },
     setBuiltinUnread(id, n) {
       builtinUnread[id] = n;
+      update();
+    },
+    // How many of them are for this person by name (Chat's mentions), shown as "@1" in the count's place; `words` say it ("1 mentions you").
+    setBuiltinNamed(id, n, words = '') {
+      if ((builtinNamed[id]?.n || 0) === n && (builtinNamed[id]?.words || '') === words) return;
+      builtinNamed[id] = { n, words };
       update();
     },
     closeAll: closeAllModules,

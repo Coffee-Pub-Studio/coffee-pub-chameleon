@@ -133,7 +133,7 @@ test('chat-visibility beside chat-delete: made public, drawn by its time and cou
   assert.match(apply, /else if \(data\.type === 'chat-clear'\) dropSharedChat\(\);/);
   assert.ok(!/publishChat|publishData\([^)]*topic: 'chat'|sendChatMessage|registerByteStreamHandler\('chat-image'|RoomEvent\.ChatMessage/.test(space), 'nothing of the chat goes over the call');
   assert.match(space, /const space = currentSpace;\n\s*if \(!space\) return;\n\s*try \{\n\s*await api\('DELETE', `\/api\/spaces\/\$\{encodeURIComponent\(space\.id\)\}\/chat`\);\n[\s\S]{0,200}?\n\s*dropSharedChat\(\);/, 'the clearer empties its own page after the server answers (the chat showing: Home\'s or the space\'s)');
-  assert.match(read('server/index.js'), /chatHistory\.clear\(found\.space\.id\);\n\s*forgetChatPictures\(found\.space\.id, \(\) => true\);\n\s*tellChat\(found\.space\.id, \{ type: 'chat-clear' \}\);/, 'the server always tells the live stream');
+  assert.match(read('server/index.js'), /chatHistory\.clear\(found\.space\.id\);\n\s*chatNoticesChanged\(told\);\n\s*forgetChatPictures\(found\.space\.id, \(\) => true\);\n\s*tellChat\(found\.space\.id, \{ type: 'chat-clear' \}\);/, 'the server always tells the live stream');
   const notice = fnBody(space, 'function applyVisibilityNotice(data) {');
   assert.match(notice, /dropChatMessage\(data\.id\);/, 'made private: gone for everyone else');
   assert.match(notice, /addEntry\(entry, entry\.by === me\?\.key\);/, 'made public: added, as a new message from its author');
@@ -1256,8 +1256,9 @@ test('the status area: the module frame\'s status bar under the composer, always
 
 test('the composer hint: plain defaults for Chat and the Assistant, back to them after a send, a cancel or a switch of view (#346)', () => {
   assert.ok(chat.includes("const HINTS = ['Send a message or type / for commands', 'Send a message, or / for commands', 'Send a message'];"), 'Chat\'s hint, then its shorter ones');
+  assert.ok(chat.includes("const MENTION_HINTS = ['Message, @ for people, / for commands', 'Message, @ people, / commands', 'Message, or type @ or /', 'Send a message'];"), 'with the @ list, for who can name people here');
   assert.ok(chat.includes("const ASK_HINTS = ['Instruct the Assistant or type / for commands', 'Instruct the Assistant, or / for commands', 'Instruct the Assistant'];"), 'the Assistant\'s hint, then its shorter ones');
-  assert.match(read('public/space.html'), /<textarea id="chat-input"[^>]*placeholder="Send a message or type \/ for commands"/, 'the page starts with Chat\'s');
+  assert.match(read('public/space.html'), /<textarea id="chat-input"[^>]*placeholder="Message, @ for people, \/ for commands"/, 'the page starts with Chat\'s');
   assert.ok(!/something on the trip|Chat or type|Ask the AI, paste/.test(chat + read('public/space.html') + read('modules/travel/module.json')), 'the odd and old hints are gone');
   assert.match(fnBody(chat.replace(/^ {2}/gm, ''), 'function resetHint() {'), /!parseCommand\(el\.value \|\| ''\)\) el\.placeholder = defaultHint\(\)/, 'a command being typed keeps its example, anything else gets the view\'s hint');
   assert.match(fnBody(chat.replace(/^ {2}/gm, ''), 'function setView('), /resetHint\(\);/, 'switching view resets the hint, even over a command\'s example');

@@ -293,6 +293,7 @@
   {"kind":"route","method":"PUT","path":"/api/spaces/:id/where","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/spaces/:id/bring-everyone","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/bring-everyone","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/api/spaces/:id/chat/people","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/spaces/:id/chat/typing","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/chat","name":null,"part":null},
   {"kind":"route","method":"DELETE","path":"/api/spaces/:id/chat/private","name":null,"part":null},

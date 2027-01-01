@@ -28,6 +28,10 @@
 // and what are read each time it is sent (quoteOf), so an edit shows, and an original that is deleted, aged out or
 // made private is not quoted to anyone. `edited` is when its author last changed the words (edit, GitHub #2306).
 //
+// An ordinary message that names people carries `mentions` ([{ key, who }], server/chat-mentions.js, GitHub #2304), only names that
+// stand in its words. `told` is the keys of those already told of it, so an edit or a change of who sees it never tells them
+// twice; it is the server's own and never sent (shown).
+//
 // Once, on the first start after the upgrade, the old private AI threads (DATA_DIR/ai-threads.json) are moved in as
 // private messages (moveThreads); chat-private.json is marked `threadsMoved` and the old file is renamed, never
 // deleted.
@@ -47,6 +51,7 @@ const MAX_AI_TEXT = 8000;
 const MAX_SUMMARIES = 20;
 const ID_RE = /^[a-f0-9]{12}$/;
 const { cleanWhose } = require('./agent-whose');
+const { mentionsIn, storedMentions, sameMentions } = require('./chat-mentions');
 
 const newId = () => crypto.randomBytes(6).toString('hex');
 const cleanText = (text, max = Infinity) => String(text ?? '').replace(/\p{Cc}/gu, (c) => (c === '\n' || c === '\t' ? c : '')).trim().slice(0, max);
@@ -117,6 +122,8 @@ const copy = (m) => ({
   ...(Array.isArray(m.summaries) ? { summaries: m.summaries.map((s) => ({ ...s })) } : {}),
   ...(m.preview && typeof m.preview === 'object' ? { preview: { ...m.preview } } : {}),
   ...(m.kept && typeof m.kept === 'object' ? { kept: { ...m.kept } } : {}),
+  ...(Array.isArray(m.mentions) ? { mentions: m.mentions.map((p) => ({ ...p })) } : {}),
+  ...(Array.isArray(m.told) ? { told: [...m.told] } : {}),
   ...(m.attached && typeof m.attached === 'object' ? { attached: { ...m.attached } } : {}),
   ...(m.sent && typeof m.sent === 'object' ? { sent: JSON.parse(JSON.stringify(m.sent)) } : {}),
   ...(Array.isArray(m.used) ? { used: m.used.map((r) => ({ ...r })) } : {}),
@@ -176,6 +183,8 @@ class ChatHistory {
       }
       const list = [...theirs, ...mine].sort((a, b) => a.at - b.at);
       for (const m of list) {
+        if ('mentions' in m) { const mentions = m.kind ? [] : storedMentions(m.text, m.mentions); if (mentions.length) m.mentions = mentions; else delete m.mentions; }
+        if ('told' in m) { const told = (Array.isArray(m.told) ? m.told : []).filter((k) => typeof k === 'string'); if (told.length) m.told = told; else delete m.told; }
         if (!('reactions' in m)) continue;
         const reactions = storedReactions(m.reactions);
         if (reactions.length) m.reactions = reactions;
@@ -293,6 +302,7 @@ class ChatHistory {
   // does an answer whose question is gone or someone else's.
   shown(spaceId, m) {
     const out = copy(m);
+    delete out.told;
     if (isPrivate(m)) delete out.reactions; // kept, and back when it is shared again (plan-chat-reactions.md)
     if (!m.kind && m.replyTo) {
       out.quote = this.quoteOf(spaceId, m.replyTo);
@@ -335,12 +345,13 @@ class ChatHistory {
   // for a signed-in person (the routes never pass `private` for a guest). `kind` absent is an ordinary message;
   // `command` (with `command` and, for a module's command, `module`) the echo of a command; `ai` an AI answer, with
   // `summaries` and `replyTo`. `link` (plan-chat-links.md): the ordinary message's link, found by the route with
-  // findLink (server/chat-links.js), stored as `preview: { url }`.
+  // findLink (server/chat-links.js), stored as `preview: { url }`. `mentions`: the people the route says it may name,
+  // [{ key, who }]; those whose name is in the words are kept.
   //
   // `agent: true` (plan-agent-access.md, step 5) marks an ordinary public message an agent account posted, so every page
   // labels it "(agent)" whatever its `who` says. Only the chat route sets it, from the account, never from the request.
   // `whose` (server/agent-whose.js) is kept with it, for once the account is gone.
-  add(spaceId, { by, who, text, visibility, kind, command, module, summaries, replyTo, at, link, prompt, sent, used, numbered, leftOut, cut, attached, agent, whose }) {
+  add(spaceId, { by, who, text, visibility, kind, command, module, summaries, replyTo, at, link, prompt, sent, used, numbered, leftOut, cut, attached, agent, whose, mentions }) {
     const ai = kind === 'ai' || command === 'ai';
     const clean = cleanText(text, ai ? MAX_AI_TEXT : MAX_TEXT);
     if (!clean) return null;
@@ -370,6 +381,8 @@ class ChatHistory {
       if (Array.isArray(leftOut) && leftOut.length) message.leftOut = JSON.parse(JSON.stringify(leftOut.slice(0, 20)));
       if (cut === true) message.cut = true;
     }
+    const named = kind ? [] : mentionsIn(clean, mentions);
+    if (named.length) message.mentions = named;
     if (!kind && typeof link === 'string' && link && link.length <= MAX_LINK) message.preview = { url: link };
     if (!this.spaces[spaceId]) this.spaces[spaceId] = [];
     const list = this.spaces[spaceId];
@@ -386,8 +399,9 @@ class ChatHistory {
   // until someone else answers it (their own answer does not count, nor a private one). null: no such message for this
   // person. { refused } : 'author' (someone else's), 'kind' (a command or an AI answer), 'time', 'replied' (with `who`)
   // or 'empty'. Else the message and whether it changed: the same words change nothing. `link` is the new words' first
-  // link: another one than before starts a new `preview`, and what was read or kept of the old one goes.
-  edit(spaceId, messageId, by, { text, link, now = Date.now() }) {
+  // link: another one than before starts a new `preview`, and what was read or kept of the old one goes. `mentions` as for
+  // add; left out, those it had that are still in the words stay.
+  edit(spaceId, messageId, by, { text, link, mentions, now = Date.now() }) {
     this.prune(spaceId);
     const m = this.find(spaceId, messageId, by);
     if (!m) return null;
@@ -398,8 +412,10 @@ class ChatHistory {
     if (now - m.at >= EDIT_MS) return { refused: 'time' };
     const clean = cleanText(text, MAX_TEXT);
     if (!clean) return { refused: 'empty' };
-    if (clean === m.text) return { message: this.shown(spaceId, m), changed: false };
+    const named = mentionsIn(clean, mentions === undefined ? m.mentions : mentions);
+    if (clean === m.text && sameMentions(named, m.mentions)) return { message: this.shown(spaceId, m), changed: false };
     m.text = clean;
+    if (named.length) m.mentions = named; else delete m.mentions;
     m.edited = Math.floor(now);
     const url = typeof link === 'string' && link.length <= MAX_LINK ? link : '';
     if (url !== (m.preview?.url || '')) {
@@ -409,6 +425,18 @@ class ChatHistory {
     }
     this.flush();
     return { message: this.shown(spaceId, m), changed: true };
+  }
+
+  // The keys told of a message, or of any message of the space when none is named; and more of them told.
+  toldOf(spaceId, messageId = null) {
+    return [...new Set((this.spaces[spaceId] || []).filter((m) => m.told && (!messageId || m.id === messageId)).flatMap((m) => m.told))];
+  }
+
+  setTold(spaceId, messageId, keys) {
+    const m = (this.spaces[spaceId] || []).find((x) => x.id === messageId);
+    if (!m || !keys.length) return;
+    m.told = [...new Set([...(m.told || []), ...keys])];
+    this.save();
   }
 
   // Changes who sees a message, and nothing else. null: no such message for this person (someone else's private one
