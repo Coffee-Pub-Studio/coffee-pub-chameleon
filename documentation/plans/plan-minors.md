@@ -5,8 +5,8 @@ sign-up step, the parent's pages, the progress page), and the To-do, Calendar an
 object is for). quality-assurance reads steps 1 to 6 as a security change whatever the build kind. A lawyer reads
 "For the lawyer" before any of it is turned on.
 
-**Status:** Draft, 2027-01-01, for issues #2346 and #2347. Thomas has decided the shape and answered four of the
-questions the same day (decisions 8 to 11); the open questions at the end are his. Nothing is built. Facts about the
+**Status:** Draft, 2027-01-01, for issues #2346 and #2347. Thomas has decided the shape and answered five of the
+questions the same day (decisions 8 to 12); the open questions at the end are his. Nothing is built. Facts about the
 product were read as code on `main` at `bf32f318` (who may add people to a space, at `75de75a0`); nothing was run.
 
 **This is not legal advice.** The planner is not a lawyer. Nothing here says what a law requires, or that a way of
@@ -34,23 +34,26 @@ Thomas, 2027-01-01:
    next steps drawn from all of that.
 7. **A parent opens it by a private link emailed to them.** It is live and can be turned off (#2347).
 
-His answers to questions 1, 2, 4 and 5 of this plan, the same day:
+His answers to questions 1, 2, 4, 5 and 15 of this plan, the same day:
 
 8. **One tutor and one student may be alone on a call in an ordinary space only if a parent agrees.** Reason: that is
    how one-to-one tutoring works.
 9. **Two students may have a private call with each other, as part of the parent's agreement.** The planner's lean was
    no private calls for minors at all. *The risk:* someone who signs up with a false age counts as a student, so an
-   adult could be alone with a child in a call nobody can look into. What lowers it is under "Private calls between
+   adult could be alone with a child in a call nobody can hear. What lowers it is under "Private calls between
    students"; nothing here removes it.
 10. **Owners and moderators may add a student to a space.** A member who is neither may not.
 11. **No guests with students.** A space with a student takes no guests, and nobody under 18 comes in as a guest.
+12. **A private call between two students has a chat, and it is saved so a parent can read it.** The planner's lean was
+    no chat in these calls. Reason: a parent can see their child's messages (decision 4). It changes
+    [plan-members](plan-members.md), decision 15, for calls between minors only.
 
 Earlier decisions this plan meets:
 
 - **Friends, private calls and their chat** ([plan-members](plan-members.md)): a private call may be asked of a friend
   or someone in a shared space, and its chat is read by nobody else, owners included, and never saved. So an adult and
-  a minor never share one (decision 4). Between students it is allowed (decision 9), which leaves its chat as question
-  15.
+  a minor never share one (decision 4). Between students it is allowed (decision 9), and there the chat is saved for
+  their parents (decision 12). For adults nothing changes.
 - **Agreements** ([plan-legal-signup](plan-legal-signup.md)): a changed text asks everyone again at once; agents wait
   for their person. Its question for the lawyer on what age to ask is taken up here by decisions 1 and 2.
 - **Study Guide** ([plan-study-guide](plan-study-guide.md), decision 4): everyone in the space sees every learner's
@@ -190,8 +193,9 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
    when needed.
    **Private calls between students are not a switch:** they are part of what the parent agrees to (decision 9), so the
    page says them on their own line above the button, never only inside the long text. Words for the lawyer to rework:
-   "Your child can have private calls with other students in their spaces. Nobody else can see or hear these calls, us
-   included. We ask each student's age but do not check it."
+   "Your child can have private calls with other students in their spaces. Nobody else can see or hear these calls, and
+   we do not record them. What the students type to each other in a private call is saved for 30 days, and you and the
+   other student's parent can read it. We ask each student's age but do not check it."
 6. **The record,** per environment, added to and never rewritten: the child's key, the text and its version, the time,
    the typed name, the relation, the address, each choice and each change of one. The exact text of each version is
    kept too, or the record names words nobody can show.
@@ -248,7 +252,32 @@ Decision 9. A private call, or a private conversation from a call, may hold mino
   moderator adds it to their space, where it is marked **Under 18** for them to question; its own parent's address had to
   agree; there are no friend requests to get near a child outside that space; and each parent's page lists every private
   call, with whom and how long. None of these is proof of age.
-- **Its chat** is question 15.
+
+### The chat in those calls
+
+Decision 12. Today every private call's chat is held in memory only and is gone when the last person leaves. That stays
+for adults. For a call between minors:
+
+- **Kept:** each message is written to disk as it is sent, in a file of its own, apart from the space chat and from
+  people's private AI messages. If it can't be saved it isn't sent, and the student is told.
+- **How long:** as long as space chat, 30 days from each message and at most 500 a call. Ending the call changes nothing
+  for the parents. An account deleted, or a consent withdrawn, before then is for the lawyer.
+- **The students** see what they see now: the chat goes from their screen when both have left. The line above it says so
+  and who can read: "You, Sam, and your parents can read this. It leaves your screen when you both leave. Parents can
+  read it for 30 days."
+- **Who can read it:** each student's own parent, on their page under **Spaces and messages**, as "Private call with
+  Sam", beside the call's time and length, and with the same emailed code if question 3 is a yes. Nobody else in the
+  product: not owners, moderators, the host admin, agents or the AI. It is in no search, no server log and not in the
+  owner's copy of the environment. Whoever runs the server can reach its files and backups, as with everything kept,
+  and the privacy notice has to say so.
+- **Both sides are shown** (the planner's lean). In a class chat another student's words are hidden from a parent
+  (question 3); here half a conversation would hide the very words a parent needs, those of someone who may not be a
+  student. So each parent reads another family's child, and both the consent and the students' line say it.
+- **Nothing is hidden by deleting or editing.** The parent reads the message as first sent, marked deleted or changed.
+- **Text and links only** (the planner's lean). Chat pictures are kept for minutes, so a parent would see only that one
+  was sent. The picture button is not there in these calls.
+- **When a parent stops being able to read:** the day their own child turns 18, or when their link is turned off. The
+  other student's parent keeps reading until the 30 days are up.
 
 ### Limits
 
@@ -278,8 +307,10 @@ Decision 9. A private call, or a private conversation from a call, may hold mino
 - **Three parts:** Progress, **Spaces and messages**, and **Consent** (what was agreed, the choices, Withdraw).
 - **Spaces and messages:** each space by name, the adults in it, the sessions, and the messages as Q3 says. Chat's 30
   days and 500 messages hold here too. A picture shows as "A picture was sent". A message deleted by an adult stays
-  readable to the parent, marked deleted, until the 30 days are up (Q6).
-- **The teen is told,** on the waiting page and always in Profile: "Your parent can read your messages here."
+  readable to the parent, marked deleted, until the 30 days are up (Q6). Private calls
+  with other students are listed here too, with their chat (decision 12).
+- **The teen is told,** on the waiting page and always in Profile: "Your parent can read your messages here,
+  the chat in private calls too."
 - **The address can be replaced** by the parent (**New link**) or an owner. The old one stops at once.
 - **A second parent or guardian** can be added by the first, with their own link. Who may consent, and what happens
   when two disagree, is for the lawyer.
@@ -325,6 +356,8 @@ Decision 9. A private call, or a private conversation from a call, may hold mino
 | Who may enter | `mayEnter` in `server/space-access.js` | 2: one condition there, so every route follows |
 | Who was on a call | the live register (`server/live.js`), in memory only | 2: a small record, for calls with a minor or a learner |
 | Chat for the parent | `server/chat-history.js` | 2: a reading for one child, and deleted messages kept until their time for these spaces |
+| The saved chat of a call between students | `asideChat`, the same `ChatHistory` class held in memory; its 30 days and 500 messages | 2: the same class with a file of its own for these calls. Not a second chat |
+| Keeping that file out of the owner's copy | `server/environment-export.js`, which already leaves out `chat-private.json` | 1: one more name on its list |
 | Goals | `owners`, `doneAt`, `progress` | 1, through the summary |
 | Who an object is for | nothing shared; Goals has `owners` | 2: `people` in `objectSummary`, and one **For** picker in the SDK for To-do and Calendar, which Goals' owner picker moves onto |
 | To-do, Calendar | the objects | 3: the stored **For** field, patch version each |
@@ -349,6 +382,8 @@ None of these has an answer here, and nothing goes on for real people before the
 7. What must be deleted on withdrawal, including words in shared chat and documents; and for an account found to be
    under 13.
 8. Private calls between students, and whether the line on the consent page covers them, given that ages are not checked.
+   Saving their typed messages and showing them to both parents, so each reads another family's child; how long; and
+   what happens to them when one account is deleted, one consent is withdrawn or one student turns 18.
 9. Showing a minor's messages to a parent: what the teen must be told, and the words of others in the same chat.
 10. A minor's work going to an AI provider, and each provider's own terms.
 11. A minor on a stream or recording, including when the recording is made by the owner's own software.
@@ -371,15 +406,16 @@ None of these has an answer here, and nothing goes on for real people before the
 Sizes: **S** one file or page and its check; **M** a few files in one layer; **L** server and pages together with new
 stored data. Each step leaves `main` green. Steps 1 to 6 sit behind one switch that stays off until the lawyer has
 answered and step 6 is in, because a half-built set would either lock teenagers out or let them in without limits.
-Until step 4 is in, step 2 refuses every one-to-one and only owners add a student.
+Until step 4 is in, step 2 refuses every one-to-one and every private call for a minor, and only owners add a
+student.
 
 | Step | What | Who | Size | Needs |
 |---|---|---|---|---|
 | 0 | The option pages and mocks below | experience-design | M | Q3 |
 | 1 | The birth date, the one gate, the switch, existing accounts, the owner's correction | server-development, then experience-design | L | Q10 |
-| 2 | The limits: `server/minors.js` and every row of the table | server-development, then experience-design for the refusals | L | 1, Q15 |
+| 2 | The limits: `server/minors.js` and every row of the table | server-development, then experience-design for the refusals | L | 1 |
 | 3 | The parent: text, email, link, record, choices, withdraw, 18 | server-development, then experience-design | L | 1, mocks, Q9, Q11 |
-| 4 | The record of calls, the one-to-one yes, and a moderator adding a student | server-development, then experience-design | L | 2, 3 |
+| 4 | The record of calls, the one-to-one yes, a moderator adding a student, and private calls between students with their saved chat | server-development, then experience-design | L | 2, 3 |
 | 5 | The parent's **Spaces and messages**, with the code | both | M | 3, Q3, Q6 |
 | 6 | AI, agents and streams | server-development | M | 3, Q7, Q8 |
 | 7 | `people` in the summary, the **For** picker, results by person | server-development, experience-design | M | Q12 |
@@ -408,7 +444,8 @@ Each shows the live version beside it where one exists, at desktop and phone wid
 - **Checked by a tool:** every row of "Every way an adult and a minor could be alone", tried as a member, moderator,
   owner, host admin, guest and agent, by route and not by page; a space brought down to two by removing people; a yes
   for one adult or space not counting for another;
-  two students allowed a private call and an adult refused it; each birthday edge (the day before 13 and 18, 29
+  two students allowed a private call and an adult refused it; its chat on disk, read by those two parents and refused to
+  everyone else, in no search, log or owner's copy, gone after 30 days; an adults' private chat still never on disk; each birthday edge (the day before 13 and 18, 29
   February, time zones); a held account refused on every route in the route table but the named few; a GET of the
   consent link agreeing to nothing; withdrawal ending sessions and streams; the mail cap; a second learner's name,
   score or message never in a first learner's answer; a draft never in a link's answer; the birth date in no answer but
@@ -445,9 +482,7 @@ The planner's lean is given with each. "Blocks" names the steps that cannot star
 14. **Telling someone something is wrong** (blocks turning it on): there is no way to report a person today, and
     [Report a problem](plan-report-a-problem.md) is about the product. *Lean: a small "Tell the owner" for a minor and
     a parent, planned on its own.* If the worry is about the owner, it needs to reach the host.
-15. **The chat in a private call between two students** (blocks 2). A private call's chat is read by nobody else and never
-    saved, but a parent can see their child's messages (decision 4). *Lean: no chat in these calls,* so what the parent
-    was told stays true. The other way is to keep it and say in the consent that it cannot be seen.
+15. Answered: the chat in a private call between two students (decision 12).
 
 Small choices taken on the lean unless Thomas says otherwise: code says `guardian`, because `parent` already means
 other things there, and people read "parent or guardian"; the mark reads **Under 18**; a minor cannot be an owner or

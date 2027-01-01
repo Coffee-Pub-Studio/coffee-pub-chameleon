@@ -43,6 +43,8 @@ The private call screen:
 13. **Join the call is in the centre**, as in a space.
 14. **It lasts until both people have left.** Away and a dropped connection are not leaving. Then it is gone.
 15. **The chat is read by the two people only.** Owners, the admin and agents cannot, and it is never saved.
+    Changed for calls between two people under 18 (Thomas, 2027-01-01): that chat is saved so their parents can read it
+    ([plan-minors](plan-minors.md), decision 12). Not built.
 16. **A person Away alone on a call:** the call ends after 10 minutes with nobody else on it.
 17. **Keeping a private space** so people always have one is not for now.
 
