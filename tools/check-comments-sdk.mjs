@@ -714,7 +714,7 @@ else {
       await shot(ann, '1280-light');
 
       // a refusal's sentence shown as sent: a reader (no comment right) sees no writing; the rate limit says wait
-      await call('PATCH', `/api/users/${people.bob.key}/spaces/${sp.id}`, { cookie: admin, body: { permissions: {} } });
+      await call('PATCH', `/api/users/${people.bob.key}/spaces/${sp.id}`, { cookie: admin, body: { level: 'member' } });
       for (const t2 of [ann, bob, mod]) await t2.close();
     }
 

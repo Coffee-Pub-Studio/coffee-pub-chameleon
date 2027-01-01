@@ -733,11 +733,15 @@ try {
     assert.ok(isAsked(await call(null, 'GET', '/api/me', { cookie: people.target.cookie })));
     // An owner and the admin cannot agree for someone either: no route that changes an account takes it.
     const record = [{ doc: 'terms', version: V1.terms, at: new Date().toISOString() }, { doc: 'nda', version: V1.nda, at: new Date().toISOString() }];
+    const had = (await call(null, 'GET', `/api/spaces/${spaceId}`, { cookie: people.admin.cookie })).json.space.members.map((m) => m.key || m);
+    const joined = await call(null, 'PATCH', `/api/spaces/${spaceId}`, { cookie: people.admin.cookie, body: { members: [...had, target.key] } });
+    assert.equal(joined.status, 200, joined.text); // in the space, so the change there is made and not just refused
     for (const who of ['owner', 'admin']) {
       const patched = await call(null, 'PATCH', `/api/users/${target.key}`, { cookie: people[who].cookie, body: { displayName: 'Target', agreed: record } });
       assert.equal(patched.status, 200, patched.text);
       assert.ok(!('agreed' in patched.json.user));
-      await call(null, 'PATCH', `/api/users/${target.key}/spaces/${spaceId}`, { cookie: people[who].cookie, body: { agreed: record, permissions: {} } });
+      const inSpace = await call(null, 'PATCH', `/api/users/${target.key}/spaces/${spaceId}`, { cookie: people[who].cookie, body: { agreed: record, level: 'member' } });
+      assert.equal(inSpace.status, 200, inSpace.text);
     }
     const made = await makePerson('madewith', 'member', { agreed: record });
     assert.ok(!('agreed' in onDisk(single, 'target')) && !('agreed' in onDisk(single, 'madewith')), 'still nothing recorded for either');

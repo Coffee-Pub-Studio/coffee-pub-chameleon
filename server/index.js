@@ -9569,6 +9569,8 @@ app.delete('/api/users/:key/images/:slot', requireOwner, (req, res) => {
 app.patch('/api/users/:key/spaces/:spaceId', requireManagerOf, (req, res) => {
   if ((req.body || {}).member !== undefined) return addOwnAgentToSpace(req, res);
   if (!isOwner(req)) return requireOwner(req, res);
+  const { level, useDefaultImages } = req.body || {};
+  if (level === undefined && useDefaultImages === undefined) return res.status(400).json({ error: 'Send a level or useDefaultImages: there is nothing to change.' });
   const tickBefore = store.spaceLevel(req.params.key, req.params.spaceId) === 'moderator';
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
   tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceLevel(req.params.key, req.params.spaceId) === 'moderator', by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));

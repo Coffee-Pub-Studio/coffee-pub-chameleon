@@ -261,6 +261,11 @@ try {
     for (const who of ['mona', 'mia', 'vera']) assert.equal((await level('vera', B, 'member', T[who])).status, 403, `${who} can't`);
     const bad = await level('vera', B, 'owner');
     assert.deepEqual([bad.status, bad.json.error], [400, 'level must be one of moderator, member, visitor.']);
+    // A body that names nothing this route changes is refused, the old tick among them, never a 200 that did nothing.
+    for (const body of [{}, { permissions: { moderator: true } }, { levle: 'visitor' }]) {
+      const none = await as(admin)('PATCH', `/api/users/${key.ann}/spaces/${A}`, body);
+      assert.deepEqual([none.status, none.json.error], [400, 'Send a level or useDefaultImages: there is nothing to change.'], JSON.stringify(body));
+    }
     ok(await level('vera', B, 'member', T.olive), 'an owner can');
     ok(await vera('PUT', data('todo', 'task:v1', B), { value: { title: 'mine' } }), 'a member again, she writes');
     ok(await level('vera', B, 'visitor', T.olive), 'and back');

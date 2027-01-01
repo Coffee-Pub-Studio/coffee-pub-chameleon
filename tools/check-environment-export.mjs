@@ -245,6 +245,22 @@ test('a session or stream key weaker than the ones the server makes is replaced 
   assert.deepEqual([store.sessionSecret, store.streamKey], [strong.session, strong.stream]);
 });
 
+test('a moderator tick in a copy made before levels is restored as the level moderator', () => {
+  for (const backup of [false, true]) {
+    const src = seededApp();
+    const space = src.spaces[0];
+    const user = src.users.find((u) => u.key === 'demoper1'); // a plain member: an owner moderates whatever is stored
+    space.members = [...new Set([...space.members, user.key])];
+    user.spaces = { [space.id]: { images: {}, useDefaultImages: true, permissions: { moderator: true } } };
+    const [[, data]] = ex.restoreEntries([['app.json', Buffer.from(JSON.stringify(src))]], { backup });
+    const { store } = loadStore(JSON.parse(data.toString('utf8')));
+    assert.equal(store.spaceLevel(user.key, space.id), 'moderator');
+    const again = ex.exportApp(store.data).users.find((u) => u.key === user.key).spaces[space.id];
+    assert.equal(again.level, 'moderator', 'and the next copy says so as a level');
+    assert.ok(!('permissions' in again));
+  }
+});
+
 test("a restore's files carry no session or stream key; every other file is as it was", () => {
   const src = seededApp();
   const app = Buffer.from(JSON.stringify(src));
