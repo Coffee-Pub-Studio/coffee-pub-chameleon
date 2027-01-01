@@ -1,14 +1,13 @@
 #!/usr/bin/env node
 /*
- * check-whiteboard-strip-phone.mjs -- the tool strip on a phone (whiteboard.css, the max-width 640px rule), in a real browser at 390 pixels wide
- * against a throwaway server (tools/shots.mjs; no LiveKit). Guards: with a note picked the strip is ONE row (not rows stacked over the board) that
- * scrolls sideways (its content is wider than it) and fits the screen. (The wide window's wrapping and the standing column are not covered here.)
+ * check-whiteboard-strip-phone.mjs -- the Whiteboard on a phone, in a real browser at 390 pixels wide against a throwaway server (tools/shots.mjs; no
+ * LiveKit). The manifest says surfaces.phone.mode "desktop" (plan-phone-app.md), so a phone is never given the board or its tool strip squeezed to its
+ * width: it gets the host's "made for a bigger screen" card, which fits the screen. A wide window gets the strip (so the check does look in the right place).
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 
 const { startServer, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('../../../tools/shots.mjs');
 const { PASSWORD } = await import('../../../tools/shots-seed.mjs');
@@ -17,18 +16,6 @@ const bin = findBrowser();
 if (!bin) {
   console.log('check-whiteboard-strip-phone: SKIPPED. No Chromium found (set CHROME_PATH, or install one: npx playwright install chromium). This is not a pass; nothing was measured.');
   process.exit(0);
-}
-
-// A PNG of 200 by 120 pixels, a plain grey: made here so the check needs no file.
-function png(w, h) {
-  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
-  const crc = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type), data]); const sum = Buffer.alloc(4); sum.writeUInt32BE(crc(body)); return Buffer.concat([len, body, sum]); };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 2;
-  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x99)]);
-  const raw = Buffer.concat(Array.from({ length: h }, () => row));
-  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 let failed = 0;
@@ -57,32 +44,26 @@ try {
   const put = (b) => call('PUT', `/api/modules/whiteboard/data/${encodeURIComponent(`block:main:${b.id}`)}?scope=space&space=${space}`, { value: { by: 'x', at: now, z: 5, ...b } });
   await put({ id: 's1', type: 'rect', x: 100, y: 120, w: 160, h: 100, fill: 'gold', stroke: 'auto', weight: 2, text: '' });
   browser = await launch(bin);
+  const signIn = async (t) => { for (const kv of cookie.split('; ')) { const i2 = kv.indexOf('='); await t.cdp.send('Network.setCookie', { name: kv.slice(0, i2), value: kv.slice(i2 + 1), url: server.base, httpOnly: true }, t.sid); } };
+  const board = `${server.base}/modules/whiteboard?space=${space}&popout=1`;
   tab = new Tab(browser.cdp, {});
   await tab.open(390, 'light');
-  for (const kv of cookie.split('; ')) { const i2 = kv.indexOf('='); await tab.cdp.send('Network.setCookie', { name: kv.slice(0, i2), value: kv.slice(i2 + 1), url: server.base, httpOnly: true }, tab.sid); }
-  await tab.cdp.send('Page.navigate', { url: `${server.base}/modules/whiteboard?space=${space}&popout=1` }, tab.sid);
-  await tab.waitFor('#module-frame >>> .wb-block[data-id="s1"]');
+  await signIn(tab);
+  await tab.cdp.send('Page.navigate', { url: board }, tab.sid);
+  await tab.waitFor('.sdk-bigger');
+  await sleep(1000);
+  const m = await tab.eval(`(() => { const c = __q('.sdk-bigger'); const r = c.getBoundingClientRect(); return { x: r.x, w: r.width, board: Boolean(__q('#module-frame >>> .wb-block')), strip: Boolean(__q('#module-frame >>> #paint')), sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`);
+  check(!m.board && !m.strip, 'on a phone neither the board nor its tool strip is drawn');
+  check(m.w > 0 && m.x >= 0 && m.x + m.w <= 390 && m.sideways <= 1, `the bigger-screen card fits the screen (${m.w} px at ${m.x}, ${m.sideways} sideways)`);
+  await tab.close();
+  tab = new Tab(browser.cdp, {});
+  await tab.open(1280, 'light');
+  await signIn(tab);
+  await tab.cdp.send('Page.navigate', { url: board }, tab.sid);
   await (await import('./lib/open-board.mjs')).openBoard(tab); // the page opens on the list of boards
-  await sleep(1500);
-  const Q = (sel) => `__q('#module-frame >>> ${sel}')`;
-  const blocks = async () => { const r = await call('GET', `/api/modules/whiteboard/data?scope=space&space=${space}`); return (r.items || []).map((it) => it.value).filter((v) => v && v.type); };
-  const press = async (x0, y0, x1, y1) => {
-    await tab.mouse('mouseMoved', x0, y0, { button: 'none', clickCount: 0 });
-    await tab.mouse('mousePressed', x0, y0);
-    for (let k = 1; k <= 6; k += 1) await tab.mouse('mouseMoved', x0 + ((x1 - x0) * k) / 6, y0 + ((y1 - y0) * k) / 6, { button: 'left', clickCount: 0 });
-    await tab.mouse('mouseReleased', x1, y1);
-    await sleep(900);
-  };
-  const r = await tab.eval(`(() => { const r = ${Q('.wb-block[data-id="s1"]')}.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
-  await tab.mouse('mouseMoved', r.x + r.w / 2, r.y + r.h - 6, { button: 'none', clickCount: 0 });
-  await tab.mouse('mousePressed', r.x + r.w / 2, r.y + r.h - 6);
-  await tab.mouse('mouseReleased', r.x + r.w / 2, r.y + r.h - 6);
-  await sleep(800);
-  const strip = () => tab.eval(`(() => { const p = ${Q('#paint')}; const r = p.getBoundingClientRect(); return { h: r.height, w: r.width, scroll: p.scrollWidth, client: p.clientWidth, hidden: p.hidden }; })()`);
-  let m = await strip();
-  check(!m.hidden && m.h < 60, `on a phone the strip is one row (${m.h} px high)`);
-  check(m.scroll > m.client + 20, `and it scrolls sideways (${m.scroll} wide in ${m.client})`);
-  check(m.w <= 390, `and it fits the screen (${m.w} px)`);
+  await tab.waitFor('#module-frame >>> .wb-block[data-id="s1"]');
+  await tab.waitFor('#module-frame >>> #paint');
+  check(true, 'on a wide window the board and the strip are there');
 } catch (err) {
   failed += 1;
   console.error(`FAIL ${err.stack || err}`);

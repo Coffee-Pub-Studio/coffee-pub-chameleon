@@ -11,7 +11,7 @@
  *   - "Add from the Vault" in the + opens the Vault's file chooser and a picked picture goes in the middle of what is in sight;
  *   - a file removed in the Vault reads "Picture not found" on its block (the existing missing look);
  *   - deleting the block drops the link (the Vault says it is used by nothing); Ctrl Z brings the block back and links it again;
- *   - 390 wide: the + has the same "Add from the Vault" (there is no drag on a phone); a picture goes in, and so does a PDF, as a card.
+ *   - 820 wide (a tablet, which drags nothing across): the + has the same "Add from the Vault"; a picture goes in, and so does a PDF, as a card. A phone is not given the board (check-whiteboard-strip-phone).
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass. SHOTS_KEEP=<dir> keeps the pictures.
  */
 import fs from 'node:fs';
@@ -168,7 +168,9 @@ try {
   // A refresh: saved and read back.
   await tab.cdp.send('Page.reload', {}, tab.sid);
   await tab.waitFor('[data-layout-tab]');
+  await sleep(1500); // as in open(): a click before the page has settled is lost
   await tab.click('[data-layout-tab]', 'Work');
+  await tab.waitFor('[data-module-root=vault] >>> .vt-row', 'Harbour.png');
   await tab.waitFor('[data-module-root=whiteboard] >>> .wb-block');
   await tab.click('[data-module-root=whiteboard] >>> #boards .sdk-open'); // a reload opens on the list of boards again
   await tab.waitFor('[data-module-root=whiteboard] >>> #app[data-view="board"]');
@@ -237,31 +239,27 @@ try {
     check(await until(async () => (await blocks(tab)).some((x) => x.type === 'file' && /Rooming list/.test(x.chip))), 'and the card shows its file again');
   }
 
-  // ---- 390 wide: the + has Add from the Vault (a phone has no drag) ----
+  // ---- 820 wide: the + has Add from the Vault (a narrow has no drag) ----
   {
-    const phone = await open(390);
-    await phone.mouse('mouseMoved', 85, 22, { button: 'none', clickCount: 0 });
-    await phone.mouse('mousePressed', 85, 22);
-    await phone.mouse('mouseReleased', 85, 22);
-    await sleep(600);
-    await phone.click('[data-layout-tab=whiteboard]');
-    await phone.waitFor('[data-module-root=whiteboard] >>> #board');
-    await phone.click('[data-module-root=whiteboard] >>> #boards .sdk-open'); // the page opens on the list of boards
-    await phone.waitFor('[data-module-root=whiteboard] >>> #app[data-view="board"]');
-    await until(async () => (await blocks(phone)).length > 0);
+    const narrow = await open(820);
+    await narrow.click('[data-layout-tab=whiteboard]');
+    await narrow.waitFor('[data-module-root=whiteboard] >>> #board');
+    await narrow.click('[data-module-root=whiteboard] >>> #boards .sdk-open'); // the page opens on the list of boards
+    await narrow.waitFor('[data-module-root=whiteboard] >>> #app[data-view="board"]');
+    await until(async () => (await blocks(narrow)).length > 0);
     await sleep(1500);
-    const before = (await blocks(phone)).filter((b) => b.type === 'image').length;
-    await addFromVault(phone, 'Room photo.jpg');
+    const before = (await blocks(narrow)).filter((b) => b.type === 'image').length;
+    await addFromVault(narrow, 'Room photo.jpg');
     await sleep(1500);
-    check(await until(async () => (await blocks(phone)).filter((b) => b.type === 'image').length === before + 1), '390 wide: "Add from the Vault" in the + puts the picture on the board');
-    check(await until(async () => (await blocks(phone)).some((b) => b.type === 'image' && b.loaded)), '390 wide: and it is drawn');
-    const cards = (await blocks(phone)).filter((b) => b.type === 'file').length;
-    await addFromVault(phone, 'Rooming list.pdf');
-    check(await until(async () => (await blocks(phone)).filter((b) => b.type === 'file').length === cards + 1), '390 wide: "Add from the Vault" puts a PDF on the board as a file card');
-    check(await until(async () => (await blocks(phone)).some((b) => b.type === 'file' && /Rooming list/.test(b.chip))), '390 wide: and the card shows the file\'s name');
-    const wide = await phone.eval(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
-    check(wide, '390 wide: the page does not scroll sideways');
-    await shoot(phone, 'added-390');
+    check(await until(async () => (await blocks(narrow)).filter((b) => b.type === 'image').length === before + 1), '820 wide: "Add from the Vault" in the + puts the picture on the board');
+    check(await until(async () => (await blocks(narrow)).some((b) => b.type === 'image' && b.loaded)), '820 wide: and it is drawn');
+    const cards = (await blocks(narrow)).filter((b) => b.type === 'file').length;
+    await addFromVault(narrow, 'Rooming list.pdf');
+    check(await until(async () => (await blocks(narrow)).filter((b) => b.type === 'file').length === cards + 1), '820 wide: "Add from the Vault" puts a PDF on the board as a file card');
+    check(await until(async () => (await blocks(narrow)).some((b) => b.type === 'file' && /Rooming list/.test(b.chip))), '820 wide: and the card shows the file\'s name');
+    const wide = await narrow.eval(`document.documentElement.scrollWidth <= window.innerWidth + 1`);
+    check(wide, '820 wide: the page does not scroll sideways');
+    await shoot(narrow, 'added-820');
   }
 } catch (err) {
   failed += 1;
