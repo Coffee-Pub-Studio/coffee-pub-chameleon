@@ -76,7 +76,51 @@ test('your places: only what GET /api/destinations lists, a malformed one left o
   assert.equal(got[0].href, '/');
   assert.deepEqual(got.filter((p) => p.current).map((p) => p.id), ['calendar']);
   assert.equal(columnPlaces({ needs: null })[0].count, 0, 'no count before the read');
-  assert.ok(got.slice(1).every((p) => p.count === 0), 'only Today has a count: no new read for the others');
+  assert.ok(got.slice(1).every((p) => p.count === 0), 'no count handed in: none drawn');
+});
+
+test('your places\' counts: Calendar events today, To-do my open (marked when one is overdue), people online now; quiet, named, none at 0', () => {
+  const { columnPlaces } = nav;
+  const dests = [...DESTS, { id: 'members', name: 'Players', icon: 'user-group', href: '/members' }];
+  const at = (counts, id, needs = 2) => columnPlaces({ destinations: dests, needs, counts, choice: { map: true } }).find((p) => p.id === id);
+  const all = { calendar: 3, todo: { open: 5, late: 1 }, members: 2, map: 9 };
+  assert.deepEqual([at(all, 'calendar').count, at(all, 'calendar').quiet, at(all, 'calendar').words], [3, true, '3 events today']);
+  assert.equal(at({ calendar: 1 }, 'calendar').words, '1 event today');
+  assert.deepEqual([at(all, 'todo').count, at(all, 'todo').late, at(all, 'todo').words], [5, true, '5 open to-dos, 1 overdue']);
+  assert.deepEqual([at({ todo: { open: 1, late: 0 } }, 'todo').late, at({ todo: { open: 1, late: 0 } }, 'todo').words], [undefined, '1 open to-do']);
+  assert.equal(at({ todo: { open: 2, late: 7 } }, 'todo').words, '2 open to-dos, 2 overdue', 'never more overdue than open');
+  assert.deepEqual([at(all, 'members').count, at(all, 'members').words], [2, '2 online now']);
+  assert.equal(at(all, 'map').count, 0, 'no other place has a count');
+  const today = at(all, 'today');
+  assert.deepEqual([today.count, today.quiet, today.words], [2, undefined, '2 need you'], 'Today stays the solid badge: never quiet');
+  assert.equal(at({}, 'today', 1).words, '1 needs you');
+  for (const none of [{}, { calendar: 0, todo: { open: 0, late: 0 }, members: 0 }, { calendar: -1, todo: { late: 3 }, members: '4' }]) {
+    for (const id of ['calendar', 'todo', 'members']) assert.deepEqual([at(none, id).count, at(none, id).words], [0, undefined], `${id}: nothing at 0 or when not known`);
+  }
+});
+
+test('online now: the person\'s ties only, as the Members page says it; never themselves, an agent, or anyone offline', () => {
+  const { onlineCount } = nav;
+  const u = (key, more) => ({ key, tied: true, present: true, online: false, ...more });
+  assert.equal(onlineCount([u('ana'), u('ben', { present: false, online: true })], 'me'), 2, 'on the site, or in a space');
+  assert.equal(onlineCount([u('me'), u('ana', { present: false }), u('bot', { agent: true }), u('stranger', { tied: false }), { key: 'guestview', present: true }], 'me'), 0);
+  assert.equal(onlineCount(undefined, 'me'), 0);
+});
+
+test('the counts are drawn with the shared badge and late mark, from the reads the column already has', () => {
+  const piece = read('public/space-nav.js');
+  assert.match(piece, /c\.className = 'sdk-badge space-nav-count';\n\s*if \(p\.quiet\) c\.dataset\.tone = 'quiet';/, 'the shared badge, quiet but for Today');
+  assert.match(piece, /mark\.className = 'sdk-mark space-nav-late';\n\s*mark\.dataset\.kind = 'late';/, 'the shared late mark');
+  assert.match(piece, /a\.setAttribute\('aria-label', `\$\{p\.label\}, \$\{p\.words\}`\);/, 'the row\'s name says what the number is');
+  assert.match(piece, /const said = b\.classList\.contains\('space-nav-place'\) && b\.getAttribute\('aria-label'\);/, 'folded, the tooltip says it too');
+  const column = read('public/left-column.js');
+  assert.match(column, /const counts = \{ calendar: today\?\.on\.length, todo: today\?\.counts\?\.todo, members: onlineCount\(seen\?\.users, myKey\(\)\) \};/, 'Today\'s read and presence');
+  assert.match(column, /on: Array\.isArray\(got\.on\) \? got\.on : \[\], counts: got\.counts \|\| \{\}/);
+  assert.match(read('public/sdk/system.css'), /\n\.sdk-badge\[data-tone="quiet"\] \{[^}]*color-mix\(in srgb, var\(--ink-neutral\)[^}]*clip-path: none;\n\}/, 'the quiet tone, on theme tokens, in the shared piece');
+  const css = read('public/style.css');
+  assert.match(css, /\n\.space-nav \.space-nav-count:not\(\[data-tone\]\) \{\n\s*background: var\(--micro-fill\);/, 'only the untoned count (needs you) is solid');
+  assert.match(css, /\.space-nav-count\[data-tone="quiet"\] \{\n\s*background: var\(--text-muted\);/, 'folded, a quiet dot is not the solid one');
+  assert.match(css, /\.space-nav-late \+ \.space-nav-count \{\n\s*display: none;/, 'folded, an overdue to-do shows the late mark');
 });
 
 test('the choice is kept in this browser, under one key, and only booleans for a place id are read', () => {

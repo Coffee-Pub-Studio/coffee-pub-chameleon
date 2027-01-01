@@ -2,7 +2,8 @@
 // plan-left-nav-cards.md, step 3). public/space-nav.js draws the column; this fills it on every page that has it (the space page,
 // Home included, and the Calendar, To-do and Map pages), from reads the person already has, so it needs no new sight:
 //   - your places: Today, then the destinations GET /api/destinations lists for this person (brand.js's destinationsNow and
-//     app:destinations) that they keep on (PLACES_KEY, set on their profile), Today's count the person's Today read's needs;
+//     app:destinations) that they keep on (PLACES_KEY, set on their profile), Today's count the person's Today read's needs,
+//     Calendar's its `on` rows, To-do's its `counts.todo`, and the people's who presence says is online (space-nav.js, placeCount);
 //   - the projects: their spaces from presence (GET /api/presence, or the page's own copy of it: `presence`), in the order of the
 //     Today read's `spaces` rows, split into cover cards (a need or a call live) and the deck (splitSpaces), with the mark "N need
 //     you" on All <spaces> (selected out of a project, in Today's place); the spaces they may join or ask to enter; in a project, that project's cover card (`holds`).
@@ -17,7 +18,7 @@
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
 import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, noticeToast, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav, actionToast, myKey } from '/brand.js';
 import { nav } from '/nav-bar.js';
-import { createSpaceNav, columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
+import { createSpaceNav, columnPlaces, onlineCount, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces, isBigCard } from '/space-card.js';
 import { openHostMenu } from '/host-menu.js';
@@ -94,7 +95,7 @@ export async function leaveConversation(aside, nameOf) {
 // open project's menu (Leave <space>), after Pin or Unpin. `talking()`: the id of the conversation open on this page, or ''; `awayOn()`: the id
 // of the call the person is Away on, or ''; `talkMenu(aside)`: the page's own rows of a conversation's menu (without it, Leave).
 export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', holds = () => false, presence = null, callKeys = () => [], openMenu = () => [], talking = () => '', awayOn = () => '', talkMenu = null } = {}) {
-  let today = null; // { needs, spaces } from GET /api/today, or null until read (or when refused)
+  let today = null; // { needs, spaces, on, counts } from GET /api/today, or null until read (or when refused)
   let ownPresence = null; // GET /api/presence, read here when the page keeps no copy
   let pinned = []; // the ids the person pinned, in pin order (GET /api/me/pinned-spaces)
   let pinSaves = 0; // how many times a Pin or Unpin began or ended: a read that began before is older than it
@@ -122,9 +123,12 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     // Out of a project the column's view is All <spaces>: that row is selected where Today would be (Thomas, 2026-12-21).
     const place = current();
     const allSelected = !held && place === 'today';
-    spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc) }));
     const openId = open();
     const seen = presenceNow();
+    // The places' counts, from the two reads the column has already: Today's (what is on today; the person's open to-dos,
+    // `counts.todo`) and presence's (who is online).
+    const counts = { calendar: today?.on.length, todo: today?.counts?.todo, members: onlineCount(seen?.users, myKey()) };
+    spaceNav.showPlaces(columnPlaces({ destinations: destinationsNow(), needs: today ? today.needs.length : null, current: allSelected ? '' : place, choice: placeChoiceNow(doc), counts }));
     setHeaderSearch(pageSearch.header());
     pageSearch.listenIn(doc, () => spaceNav.el.ownerDocument === doc);
     const { list, joins } = columnSpaces({ spaces: seen?.spaces, users: seen?.users, rows: today?.spaces, needs: today?.needs });
@@ -170,7 +174,7 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
     ]);
     if (n !== asking) return;
     // No counts and no mark when Today is refused: the column still leads everywhere.
-    today = got ? { needs: Array.isArray(got.needs) ? got.needs : [], spaces: Array.isArray(got.spaces) ? got.spaces : [] } : null;
+    today = got ? { needs: Array.isArray(got.needs) ? got.needs : [], spaces: Array.isArray(got.spaces) ? got.spaces : [], on: Array.isArray(got.on) ? got.on : [], counts: got.counts || {} } : null;
     if (pres) ownPresence = { spaces: Array.isArray(pres.spaces) ? pres.spaces : [], users: Array.isArray(pres.users) ? pres.users : [], asides: Array.isArray(pres.asides) ? pres.asides : [] };
     if (Array.isArray(pins?.pinnedSpaces) && saves === pinSaves) pinned = pins.pinnedSpaces;
     paint();
