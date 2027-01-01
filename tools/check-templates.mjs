@@ -256,7 +256,8 @@ try {
 
   await test('the travel and games templates in the new shape: the same behaviour, their modules one entry each', () => {
     const t = templates.get('travel');
-    assert.deepEqual(t.words, { space: { one: 'trip', many: 'trips' } });
+    assert.deepEqual(t.words, { space: { one: 'trip', many: 'trips' }, moderator: { one: 'trip leader', many: 'trip leaders' }, member: { one: 'planner', many: 'planners' }, visitor: { one: 'viewer', many: 'viewers' } });
+    assert.deepEqual(t.account, { one: 'member', many: 'members' }, 'an account is no planner');
     assert.deepEqual(Object.keys(t.modules), ['travel', 'maps', 'research', 'vault', 'assistant', 'calendar', 'budget', 'polls', 'todo', 'documents', 'weather', 'whiteboard', 'chat', 'conference']);
     assert.deepEqual([t.modules.travel, t.modules.vault, t.modules.maps], [{ name: 'Itinerary' }, {}, {}]);
     assert.deepEqual([t.icons.home, 'lobby' in t, t.spaceDefaults, t.workspace], ['suitcase-rolling', false, { profile: 'participants' }, TRAVEL_WORKSPACE]);
@@ -389,7 +390,7 @@ try {
   });
 
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
-    const fields = 'id, name, description, version, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene, flags';
+    const fields = 'id, name, description, version, words, home, account, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene, flags';
     for (const key of ['verbs', 'theme', 'moduleNames', 'moduleIcons', 'access', 'permissions']) {
       assert.deepEqual(problems(minimal({ [key]: {} })), [`"${key}" is not a template field; the fields are ${fields}.`], key);
     }
@@ -424,20 +425,29 @@ try {
     assert.deepEqual(problems(minimal({ description: 'x'.repeat(130 * 1024) })), ['A template can be at most 128 KB.']);
   });
 
-  await test('locked words (decisions 5, 6 and 32): only space and member; home in its own field; every locked one refused', () => {
-    for (const key of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'moderator', 'guest', 'host', 'admin']) {
+  await test('locked words (decisions 5, 6 and 32): only space, member, moderator and visitor; home and the account word in their own fields; every locked one refused', () => {
+    for (const key of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'guest', 'host', 'admin']) {
       assert.deepEqual(problems(minimal({ words: { [key]: { one: 'x', many: 'xs' } } })), [`words: "${key}" reads the same everywhere, so a template can't change it.`], key);
     }
     assert.deepEqual(problems(minimal({ words: { home: { one: 'Trips', many: 'Trips' } } })), ['words: the Home word goes in "home", not in "words".']);
-    assert.deepEqual(problems(minimal({ words: { lobby: { one: 'x', many: 'xs' } } })), ['words: there is no word called "lobby"; a template may change space and member.']);
+    assert.deepEqual(problems(minimal({ words: { lobby: { one: 'x', many: 'xs' } } })), ['words: there is no word called "lobby"; a template may change space, moderator, member and visitor.']);
     assert.deepEqual(problems(minimal({ words: { space: { one: 'trip' } } })), ['words: The word for space needs both its singular and its plural.']);
     assert.deepEqual(problems(minimal({ words: { space: { one: 'trip', many: 'trips' }, member: { one: 'player', many: 'players' } }, home: { one: 'Trips', many: 'Trips' } })), []);
+    assert.deepEqual(problems(minimal({ words: { moderator: { one: 'guide', many: 'guides' }, visitor: { one: 'viewer', many: 'viewers' } }, account: { one: 'person', many: 'people' } })), []);
+    assert.deepEqual(problems(minimal({ account: { one: 'person' } })), ['account: The word for account needs both its singular and its plural.']);
     assert.deepEqual(problems(minimal({ home: { one: 'Trips' } })), ['home: The word for the home page needs both its singular and its plural.']);
     // What a store reads: a locked word a template (or an owner) holds reads the default anyway.
     const env = freshEnvironment('locked');
     templates.useLive(env.store, { ...templates.cleanTemplate(minimal({ words: { space: { one: 'trip', many: 'trips' } }, home: { one: 'Journeys', many: 'Journeys' } })), words: { space: { one: 'trip', many: 'trips' }, owner: { one: 'boss', many: 'bosses' } } });
     const w = env.store.resolvedWords();
     assert.deepEqual([w.space.one, w.home.one, w.owner.one], ['trip', 'Journeys', 'owner']);
+    // The environment's member word is the account word where a template has one; a space on the template reads the level's.
+    templates.useLive(env.store, templates.get('travel'));
+    env.store.templateById = (id) => templates.get(id);
+    const trip = env.store.addSpace({ name: 'Lisbon', template: 'travel' });
+    const three = (x) => [x.moderator.one, x.member.one, x.visitor.one];
+    assert.deepEqual([three(env.store.resolvedWords()), three(env.store.wordsOf(trip.id))], [['trip leader', 'member', 'viewer'], ['trip leader', 'planner', 'viewer']]);
+    for (const key of ['moderator', 'visitor']) assert.throws(() => env.store.updateSettings({ words: { [key]: { one: 'x', many: 'xs' } } }), (err) => err.status === 400 && err.message === `Only a template changes the ${key} word.`);
     assert.deepEqual(env.store.resolvedVerbs(), { enter: 'Enter', layout: 'Layout' });
     assert.throws(() => env.store.updateSettings({ verbs: { enter: 'Board' } }), (err) => err.status === 400 && err.message === 'The enter and layout verbs read the same everywhere, so they can\'t be changed.');
     assert.throws(() => env.store.updateSettings({ words: { owner: { one: 'boss', many: 'bosses' } } }), (err) => err.status === 400 && err.message === 'The owner word reads the same everywhere, so it can\'t be changed.');
@@ -903,7 +913,7 @@ try {
       assert.deepEqual(Object.keys(t.modules), Object.keys(templates.get('project').modules), 'the modules it lists, by id, as the template had them');
       const trip = await api('POST', '/api/environment/templates', { from: 'travel', id: 'trips', name: 'Trips' });
       assert.equal(trip.status, 201, trip.text);
-      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' } }, TRAVEL_WORKSPACE]);
+      assert.deepEqual([trip.json.template.modules.travel, trip.json.template.words, trip.json.template.account, trip.json.template.workspace], [{ name: 'Itinerary' }, { space: { one: 'trip', many: 'trips' }, moderator: { one: 'trip leader', many: 'trip leaders' }, member: { one: 'planner', many: 'planners' }, visitor: { one: 'viewer', many: 'viewers' } }, { one: 'member', many: 'members' }, TRAVEL_WORKSPACE]);
       for (const [body, status, error] of [
         [{ from: 'travel', id: 'trips', name: 'Again' }, 409, 'There is already a template called trips.'],
         [{ from: 'travel', id: 'project', name: 'Again' }, 409, 'There is already a template called project.'],
@@ -927,7 +937,7 @@ try {
       for (const [body, error] of [
         [{ words: { owner: { one: 'boss', many: 'bosses' } } }, 'words: "owner" reads the same everywhere, so a template can\'t change it.'],
         [{ modules: { chat: {}, travel: { permissions: { view: ['guest'] } } } }, 'modules.travel: a template sets only name, icon, settings, labels and starter.'],
-        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene, flags.'],
+        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, account, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene, flags.'],
         [{ version: 9 }, 'A template\'s version is the server\'s to set.'],
         [{ id: 'other' }, 'A template\'s id can\'t be changed; copy it to make one with another id.'],
         [{ home: { one: 'x', constructor: { prototype: 1 } } }, 'A template can\'t hold a key called "constructor".'],

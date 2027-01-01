@@ -142,6 +142,8 @@ or in words.
 The space's settings panel is **Configuration** in every word a person reads; code keeps `setup` (Thomas, 2026-12-31).
 
 The three planner modules are shown as **Goals**, **Itinerary** and **Project**; "Planner" is not a word for a person to read in the product or the templates (Thomas, 2026-12-07).
+The one exception is a level, not a module: Travel shows a member of a trip as "planner" (Thomas, 2027-01-01), inside trips
+only; accounts elsewhere (Manage, Profile) stay "member" even where Travel is the default template.
 
 Identifiers (file formats and their markers, fenced blocks, stored keys, cookies, environment variables) are
 named by kind, never by the product. The product's name comes only from `PRODUCT_NAME`; the brand, Coffee Pub,

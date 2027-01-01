@@ -59,7 +59,7 @@ export function readBasics(root, { editing = true } = {}) {
 }
 
 // --- Experience Labels ----------------------------------------------------------------------------------------------------
-const WORD_ROWS = ['space', 'member'].map((key) => [key, cap(DEFAULTS[key].one)]);
+const WORD_ROWS = ['space', 'moderator', 'member', 'visitor'].map((key) => [key, cap(DEFAULTS[key].one)]);
 const wordRow = (key, name, w, base, { editable, article }) => {
   if (!editable) {
     const text = w ? `${e(w.one)} / ${e(w.many)}` : `<span class="sdk-card-sub">${e(base.one)} / ${e(base.many)}, the usual</span>`;

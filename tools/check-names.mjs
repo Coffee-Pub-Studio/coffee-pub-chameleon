@@ -269,12 +269,13 @@ function wordsCheck() {
     try { fn(); n += 1; } catch (err) { fail(`check-names words: ${name}: ${err.message}`); }
   };
   const { Store } = require('../server/store.js');
-  test('the vocabulary: three changeable keys, the rest locked, the host\'s two among them, in the Names\' order, home after space', () => {
+  test('the vocabulary: three the owner changes, two more a template does, the rest locked, the host\'s two among them, in the Names\' order, home after space', () => {
     assert.deepEqual(WORDS.KEYS, ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest']);
     assert.deepEqual(WORDS.FIXED, ['host', 'admin']);
     assert.deepEqual(WORDS.CHANGEABLE, ['space', 'home', 'member']);
-    assert.deepEqual(WORDS.LOCKED, ['host', 'environment', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'visitor', 'guest']);
-    assert.deepEqual(WORDS.SPACE_KEYS, ['space', 'member']);
+    assert.deepEqual(WORDS.LOCKED, ['host', 'environment', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'guest']);
+    assert.deepEqual(WORDS.SPACE_KEYS, ['space', 'moderator', 'member', 'visitor']);
+    assert.deepEqual(WORDS.TEMPLATE_KEYS, ['space', 'home', 'moderator', 'member', 'visitor']);
   });
   // plan-primary-nav.md, decision 13: the home page's word, by default the space word's plural with a capital.
   test('home follows the space word unless it is set: the owner\'s, else the template\'s, else the space word\'s plural', () => {
@@ -302,7 +303,7 @@ function wordsCheck() {
   });
   test('the template pages name a word row from DEFAULTS, and the Home page row for what it is', () => {
     const fields = fs.readFileSync(path.join(ROOT, 'public', 'template-fields.js'), 'utf8');
-    assert.match(fields, /const WORD_ROWS = \['space', 'member'\]\.map\(\(key\) => \[key, cap\(DEFAULTS\[key\]\.one\)\]\);/);
+    assert.match(fields, /const WORD_ROWS = \['space', 'moderator', 'member', 'visitor'\]\.map\(\(key\) => \[key, cap\(DEFAULTS\[key\]\.one\)\]\);/);
     assert.match(fields, /wordRow\('home', 'Home page'/, 'the Home page row is named for what it is, not for the space word\'s plural');
     assert.match(fields, /LOCKED\.map\(\(k\) => line\(cap\(DEFAULTS\[k\]\.one\)/, 'the locked words are named from DEFAULTS');
   });
@@ -356,7 +357,8 @@ function wordsCheck() {
     assert.equal(refused({ host: { one: 'a', many: 'b' } }), "The host word is the host's own and can't be changed.");
     assert.equal(refused({ admin: null }), "The admin word is the host's own and can't be changed.");
     assert.equal(refused({ room: { one: 'a', many: 'b' } }), 'There is no word called room; the words you can change are space, home, member.');
-    for (const key of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'moderator', 'guest']) assert.equal(refused({ [key]: { one: 'a', many: 'b' } }), `The ${key} word reads the same everywhere, so it can't be changed.`, key);
+    for (const key of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'guest']) assert.equal(refused({ [key]: { one: 'a', many: 'b' } }), `The ${key} word reads the same everywhere, so it can't be changed.`, key);
+    for (const key of ['moderator', 'visitor']) assert.equal(refused({ [key]: { one: 'a', many: 'b' } }), `Only a template changes the ${key} word.`, key);
     assert.equal(refused({ space: 'trip' }), 'The word for space must be its singular and plural, or null to use the default.');
     assert.equal(refused({ space: { one: 'trip' } }), 'The word for space needs both its singular and its plural.');
     assert.equal(refused({ space: { one: 'trip', many: 'trips', icon: 'x' } }), 'The word for space takes only one, many and a.');

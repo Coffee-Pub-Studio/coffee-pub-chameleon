@@ -197,9 +197,10 @@ await test('locked words read the defaults in every space; Home, no space and an
   const store = fresh('words', { env: 'games' });
   const p = store.addSpace({ name: 'P', template: 'project' });
   const look = store.lookOf(p.id);
-  for (const k of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'moderator', 'guest', 'host', 'admin']) {
+  for (const k of ['environment', 'aside', 'canvas', 'module', 'object', 'owner', 'guest', 'host', 'admin']) {
     assert.equal(look.words[k].one, k, `${k} is locked`);
   }
+  assert.deepEqual([look.words.moderator.one, look.words.visitor.one], ['moderator', 'visitor'], 'a template that names no level word');
   assert.equal(look.words.home.many, 'Games', 'home is the environment\'s');
   assert.deepEqual(look.verbs, { enter: 'Enter', layout: 'Layout' });
   for (const id of [null, 'nosuchspace', '__proto__', 'constructor', '']) {

@@ -7,7 +7,23 @@
     "space": {
       "one": "trip",
       "many": "trips"
+    },
+    "moderator": {
+      "one": "trip leader",
+      "many": "trip leaders"
+    },
+    "member": {
+      "one": "planner",
+      "many": "planners"
+    },
+    "visitor": {
+      "one": "viewer",
+      "many": "viewers"
     }
+  },
+  "account": {
+    "one": "member",
+    "many": "members"
   },
   "flags": [
     { "key": "traveler", "one": "traveler", "many": "travelers", "on": "joining" }

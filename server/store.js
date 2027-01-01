@@ -1490,7 +1490,7 @@ class Store {
     const env = { ...this.sharedWords() };
     if (!this.templatedSpaceOf(id)) return env;
     const t = this.spaceTemplateFor(id);
-    const full = words.resolve(this.data.settings.words, t ? words.ownOnly(t.words) : null);
+    const full = words.resolve(this.data.settings.words, t ? t.words : null);
     for (const k of words.SPACE_KEYS) env[k] = full[k];
     return env;
   }
@@ -1673,7 +1673,7 @@ class Store {
 
   // The template's own words, unresolved ({ <key>: { one, many, a? } }), or null for an environment with no template.
   templateWordsView() {
-    return this.templateWords ? words.ownOnly(this.templateWords) : null;
+    return this.templateWords ? words.ownOnly(this.templateWords, words.TEMPLATE_KEYS) : null;
   }
 
   // The owner's own words as stored (settings.words), unresolved: { <key>: { one, many, a? } }, {} when none are set.
@@ -3470,7 +3470,8 @@ class Store {
   }
 
   // A signed-in person enters a space that is open to accounts or guests: added to its members, marked as having come
-  // in on their own, at the space's "New people join as" (joinAs), or as the visitor they were when they left (startLevel). `by` 'request': an owner approved it, and `level` is the one they chose, if they did.
+  // in on their own, at the space's "New people join as" (joinAs), or as the visitor they were when they left (startLevel). `by` 'request': an owner approved it, and `level` is the one they chose, if they did;
+  // 'invite': they came by an owner's invite link, so they came in the same way but are not marked as on their own.
   // Already in: nothing changes but a level the owner chose. The caller has asked space-access.mayEnter first.
   joinSpace(key, id, by = 'self', level = undefined) {
     const space = this.data.spaces.find((r) => r.id === id);
@@ -3484,7 +3485,7 @@ class Store {
     }
     space.members.push(key);
     this.startLevel(user, id, chosen, space.joinAs);
-    this.spaceEntry(user, id).joined = { by: by === 'request' ? 'request' : 'self', at: new Date().toISOString() };
+    if (by !== 'invite') this.spaceEntry(user, id).joined = { by: by === 'request' ? 'request' : 'self', at: new Date().toISOString() };
     this.save();
     return this.spaceById(id);
   }

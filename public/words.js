@@ -30,9 +30,10 @@
 export const KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest'];
 // The two the host keeps: neither an owner nor a template changes them.
 export const FIXED = ['host', 'admin'];
-// The words an owner or a template may change (plan-templates-redesign.md, decision 6): Space, Member and the Home page's
-// plural. Every other word is locked: it reads the same everywhere (decisions 5 and 32).
-export const CHANGEABLE = ['space', 'home', 'member'];
+// The words a template may change (plan-templates-redesign.md, decision 6; plan-space-roles.md, "How a template relabels"):
+// Space, Member and the Home page's plural, which an owner may too, and the levels Moderator and Visitor, which only a
+// template does. Every other word is locked: it reads the same everywhere (decisions 5 and 32).
+export const CHANGEABLE = ['space', 'home', 'moderator', 'member', 'visitor'];
 export const LOCKED = KEYS.filter((k) => !FIXED.includes(k) && !CHANGEABLE.includes(k));
 
 const capital = (text) => (text ? text.charAt(0).toLocaleUpperCase('en') + text.slice(1) : text);
