@@ -20,6 +20,8 @@
  *     or has no summary.done; each space row's `finished` counts objects done today or in the six days before, in `tz`, from
  *     the field the module wrote (a time or a day), anyone's; none with no date, a date after now, or reopened; only spaces
  *     and modules the person may read. `finishedBefore` counts the seven days before those (8 to 14 days ago) by the same rule.
+ *   - `counts.todo`: my open to-dos and how many are late, only while the To-do destination is shown to me; the environment's
+ *     list too; nothing from a space I cannot enter or a module I may not read; a pair once; not in the agent read.
  *   - The next step's sentence drops a title's repeated area ("Research: Research from any AI" says "Research from any AI").
  *   - A person in 30 spaces, each with tasks, events and polls, the travel template's phases and three facts: one request
  *     answers, in a sensible time, with at most 50 rows a group and a row for every space.
@@ -173,6 +175,40 @@ await test('occurrences: a weekly repeat on its day, a skipped day, a whole-day 
   assert.deepEqual(occurrences(span, tz, Date.parse('2026-12-16T00:00:00Z'), Date.parse('2026-12-17T00:00:00Z')), [{ day: '2026-12-15', last: '2026-12-17' }]);
   const monthly = { allDay: true, start: '2026-10-16', end: null, repeat: { every: 'month', until: null } };
   assert.deepEqual(occurrences(monthly, tz, Date.parse('2026-12-16T00:00:00Z'), Date.parse('2026-12-17T00:00:00Z')), [{ day: '2026-12-16', last: null }]);
+});
+
+await test('open to-dos: not done and mine, a pair counted once, late by the day in tz, only the module asked for', () => {
+  const { makeWalk } = require('../server/today-walk.js');
+  const produce = { kind: 'task', key: 'task:{id}', summary: { when: 'due' }, today: { due: true, people: 'who' } };
+  const mod = (id, scope) => ({ entry: {}, manifest: { id, version: '1', scope, refs: { produces: [produce] } } });
+  const rows = {
+    'list space:s1': [['a', { who: ['me'], due: '2026-12-10' }], ['b', { who: 'me' }], ['c', { who: ['you'], due: '2026-12-01' }], ['d', { who: ['me'], done: true }], ['twin', { who: ['me'], due: '2026-12-10' }]],
+    'list environment': [['e', { who: ['me'], due: '2026-12-16' }]],
+    'list person': [['f', { who: ['me'], due: '2026-12-15' }]],
+    'other space:s1': [['x', { who: ['me'] }]],
+    'other environment': [['y', { who: ['me'] }]],
+  };
+  const deps = {
+    modules: { enabledAll: () => [mod('list', ['space', 'environment', 'person']), mod('other', ['space', 'environment'])] },
+    moduleData: { memo: (k, sig, ms, read) => read(), stampOf: () => 0 },
+    readableSpacesOf: () => [{ id: 's1', name: 'S1' }],
+    refScope: (who, { provider, kind, scope, space }) => {
+      const m = deps.modules.enabledAll().find((x) => x.manifest.id === provider).manifest;
+      const scopeKey = scope === 'space' ? `space:${space}` : scope;
+      return { manifest: m, produce, scopeKey, ref: { module: provider, kind, scope, ...(space ? { space } : {}) } };
+    },
+    objectRows: (at) => (rows[`${at.manifest.id} ${at.scopeKey}`] || []).map(([id, value]) => ({ key: `task:${id}`, value })),
+    isFileKind: () => false,
+    objectSummary: (at, id, value) => ({ ref: { ...at.ref, id }, title: id, when: value.due, done: value.done === true }),
+    markPair: (s) => (s.ref.id === 'twin' ? { ...s, copy: true, twinOf: { ...s.ref, id: 'a' } } : s),
+    pairIndex: () => null,
+    copySight: () => ({ hides: () => false }),
+    moduleCan: () => true, modulePerms: () => ({}), spaceIcon: () => 'x', shownModule: (m) => ({ name: m.id, icon: 'x' }),
+  };
+  const walk = makeWalk(deps);
+  assert.deepEqual(walk.openDue({ key: 'me' }, 'list', 'UTC', '2026-12-16'), { open: 4, late: 2 }, 'a, b, e, f; a and f late; due today is not');
+  rows['list space:s1'] = rows['list space:s1'].filter(([id]) => id !== 'a');
+  assert.deepEqual(walk.openDue({ key: 'me' }, 'list', 'UTC', '2026-12-16'), { open: 4, late: 2 }, 'the copy counts when its original is not counted');
 });
 
 // --- the manifest ------------------------------------------------------------------------------------------------------
@@ -366,6 +402,39 @@ try {
     assert.deepEqual([bad.status, bad.json.error], [400, 'tz is a time zone, such as Europe/Lisbon.']);
     assert.equal((await today(mia, '')).status, 200, 'no tz reads the server\'s zone');
   });
+  // --- the left column's count: counts.todo ------------------------------------------------------------------------------
+  await test('server: counts.todo is my open to-dos while the To-do page is shown to me, from what I may read only', async () => {
+    const counts = async (who) => (await today(who)).json.counts;
+    const settings = async (body) => assert.equal((await srv.call('PATCH', '/api/settings', { token: admin, body })).status, 200);
+    const role = async (body) => assert.equal((await srv.call('PATCH', '/api/roles/member', { token: admin, body })).status, 200);
+    assert.deepEqual(await counts(mia), {}, 'the To-do destination is off: no count');
+    await settings({ showTodo: true });
+    // Portugal: t1 (late), t3 (dated ahead), t5 (no day) open; t2 and t4 done. The closed bakery and Otto's own are not hers.
+    assert.deepEqual(await counts(mia), { todo: { open: 3, late: 1 } });
+    assert.deepEqual(await counts(otto), { todo: { open: 4, late: 2 } }, 'his own space as well');
+    const own = async (id, due, done = false) => {
+      const [m, key, value] = task(id, `Environment ${id}`, due, done);
+      const r = await srv.call('PUT', `/api/modules/${m}/data/${encodeURIComponent(key)}?scope=environment`, { token: admin, body: { value } });
+      assert.equal(r.status, 200, r.text);
+    };
+    await own('v1', nyDay(-1));
+    await own('v2', nyDay(0));
+    await own('v3', nyDay(-1), true);
+    assert.deepEqual(await counts(mia), { todo: { open: 5, late: 2 } }, 'the environment\'s own list too; due today is not late, done is not open');
+    await role({ 'module.todo.edit': false });
+    assert.deepEqual(await counts(mia), { todo: { open: 0, late: 0 } }, 'none are hers where she may not write');
+    await role({ 'module.todo.edit': true, 'module.todo.view': false });
+    assert.deepEqual(await counts(mia), {}, 'a role that may not read To-do gets no count');
+    await role({ 'module.todo.view': true });
+    assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: false } })).status, 200);
+    assert.deepEqual(await counts(mia), { todo: { open: 6, late: 3 } }, 'the opened space counts');
+    assert.equal((await srv.call('PATCH', `/api/spaces/${B}`, { token: admin, body: { closed: true } })).status, 200);
+    assert.deepEqual(await counts(mia), { todo: { open: 5, late: 2 } }, 'closed again, it does not');
+    for (const id of ['v1', 'v2']) await own(id, '', true);
+    await settings({ showTodo: false });
+    assert.deepEqual(await counts(mia), {});
+  });
+
   // --- what changed (phase 2) --------------------------------------------------------------------------------------------
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const seen = (who, body) => srv.call('POST', '/api/today/seen', { token: who.token, body });
@@ -774,7 +843,7 @@ try {
         const before = fs.readFileSync(visitsFile, 'utf8');
         const r = await readToday();
         assert.equal(r.status, 200, r.text);
-        assert.deepEqual(Object.keys(r.json), ['day', 'since', 'next', 'needs', 'on', 'changed']);
+        assert.deepEqual(Object.keys(r.json), ['day', 'since', 'next', 'needs', 'on', 'changed'], 'no counts, no space rows');
         assert.deepEqual(r.json.needs.map((x) => [x.why, x.title, x.space.id]), [['overdue', 'Renew passport', P], ['due', 'Buy euros', P]]);
         assert.deepEqual(r.json.on.map((x) => x.title), ['Walking tour']);
         assert.deepEqual([r.json.since, r.json.changed], [null, []], 'no since: nothing counted as new');
