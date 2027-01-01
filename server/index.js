@@ -2992,7 +2992,7 @@ hostRouter.post('/api/host/login/verify', async (req, res) => {
   if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(hostRegistry.sessionSecret, fresh, auth.TRUST), auth.TRUST_COOKIE);
   res.json({ admin: { key: fresh.key, login: fresh.login } });
 });
-hostRouter.post('/api/host/logout', (req, res) => { auth.clearSessionCookie(req, res, auth.HOST_COOKIE); auth.clearSessionCookie(req, res, auth.TRUST_COOKIE); res.json({ ok: true }); });
+hostRouter.post('/api/host/logout', (req, res) => { auth.clearSessionCookie(req, res, auth.HOST_COOKIE); res.json({ ok: true }); });
 hostRouter.get('/api/host/me', (req, res) => {
   const found = currentHostAdmin(req);
   if (!found) return res.status(401).json({ error: 'sign in first' });
@@ -5217,13 +5217,8 @@ app.get('/j/:token', (req, res) => {
   res.redirect('/');
 });
 
-// Signing out forgets this browser for two-step sign-in too: the next sign-in here asks for a code again.
-function signOutCookies(req, res) {
-  auth.clearSessionCookie(req, res);
-  auth.clearSessionCookie(req, res, auth.TRUST_COOKIE);
-}
 app.get('/logout', (req, res) => {
-  signOutCookies(req, res);
+  auth.clearSessionCookie(req, res);
   res.redirect('/login');
 });
 
@@ -5766,7 +5761,7 @@ app.post('/api/invites/:token/accept', (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  signOutCookies(req, res);
+  auth.clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 

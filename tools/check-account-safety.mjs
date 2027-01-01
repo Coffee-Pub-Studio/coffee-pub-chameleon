@@ -7,7 +7,7 @@
  *     and never refused;
  *   a session that ended stays ended whatever is changed afterwards, and so does a remembered browser; an account nothing
  *     was changed on keeps its sessions;
- *   a remembered browser's cookie is no session, and signing out takes it away;
+ *   a remembered browser's cookie is no session, and signing out keeps it: the next sign-in there skips the code;
  *   the host admin's password and second step end its sessions inside environments;
  *   replacing a second step asks for the password or a code, and a half-finished set-up is no second step.
  * The servers are live, on throwaway data; nothing here needs a call service.
@@ -232,7 +232,7 @@ await test('sessions: every one that ended stays ended through two-step on, rese
   end(last);
   await dead('a new password');
 });
-await test('remembered browser: its cookie is no session, by cookie or by bearer, and signing out takes it away', async () => {
+await test('remembered browser: its cookie is no session, by cookie or by bearer, and signing out keeps it', async () => {
   const p = await person('gus');
   const two = await twoStep(p.session);
   const passed = await call(server, 'POST', '/api/login/verify', { body: { pending: (await login('gus')).json.pending, code: nextCode(two.secret), remember: true } });
@@ -242,8 +242,9 @@ await test('remembered browser: its cookie is no session, by cookie or by bearer
   assert.equal((await login('gus', { cookies: { [T]: session } })).json.mfaRequired, true, 'and a session is no remembered browser');
   for (const [method, url] of [['POST', '/api/logout'], ['GET', '/logout']]) {
     const out = await call(server, method, url, { cookies: { [S]: session, [T]: trust } });
-    assert.deepEqual([out.set[S], out.set[T]], ['', ''], `${method} ${url} clears both`);
+    assert.deepEqual([out.set[S], out.set[T]], ['', undefined], `${method} ${url} clears the session alone`);
   }
+  assert.ok((await login('gus', { cookies: { [T]: trust } })).json.user, 'the next sign-in there skips the code');
 });
 
 await test('replacing a second step asks for the password or a code, and counts the wrong ones', async () => {
@@ -369,7 +370,7 @@ await test('console: a right password that still owes a code clears nothing, and
   assert.equal((await asHost('POST', '/api/host/me/mfa/start', { password: 'wrong-password-1' }, two.session)).status, 401);
   await twoStep(two.session, { password: PASSWORD }, '/api/host/me', H, { host: 'admin' });
 });
-await test('console: a remembered browser is no session there, and signing out takes it away', async () => {
+await test('console: a remembered browser is no session there, and signing out keeps it', async () => {
   assert.equal((await asHost('POST', '/api/host/admins', { login: 'third', password: PASSWORD })).status, 201);
   const two = await twoStep((await consoleIn({ who: 'third' })).set[H], null, '/api/host/me', H, { host: 'admin' });
   const passed = await call(server, 'POST', '/api/host/login/verify', { host: 'admin', body: { pending: (await consoleIn({ who: 'third' })).json.pending, code: nextCode(two.secret), remember: true } });
@@ -378,7 +379,7 @@ await test('console: a remembered browser is no session there, and signing out t
   assert.ok((await consoleIn({ who: 'third', cookies: { [T]: trust } })).json.admin, 'it skips the code');
   assert.equal((await asHost('GET', '/api/host/me', undefined, trust)).status, 401);
   const out = await call(server, 'POST', '/api/host/logout', { host: 'admin', cookies: { [H]: passed.set[H], [T]: trust } });
-  assert.deepEqual([out.set[H], out.set[T]], ['', '']);
+  assert.deepEqual([out.set[H], out.set[T]], ['', undefined]);
 });
 await test('hosted: the host admin\'s second step and password end its sessions inside environments, for good', async () => {
   const before = (await envIn('one')).set[S];
