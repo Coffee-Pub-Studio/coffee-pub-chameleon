@@ -85,7 +85,7 @@ test('the styles: the picker (44px on touch, a sheet on a phone) and the pressed
   assert.match(touch, /@media \(max-width: 640px\) \{\s*\.sdk-emoji-picker \{\s*inset: auto 0 0 0;/);
   assert.match(css, /\.sdk-chip-tag:is\(button, \[role="button"\]\)\[aria-pressed="true"\] \{\s*background: var\(--fill-selected\);\s*color: var\(--text-selected\);/);
   assert.ok(css.includes('.sdk-chip-glyph {'));
-  assert.ok(/button\.sdk-chip-tag\) \{ overflow: visible; \}/.test(css), 'a tag button\'s 44px hit area is not cut');
+  assert.ok(/\.sdk-chip-tag:is\(button, a\)\) \{ overflow: visible; \}/.test(css), 'a tag button\'s or link\'s 44px hit area is not cut');
 });
 
 if (failures.length) {
