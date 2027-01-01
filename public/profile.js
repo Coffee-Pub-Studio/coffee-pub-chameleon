@@ -1166,6 +1166,13 @@ const signInEnds = () => {
   const lost = agents && setups ? 'Their agents and the set-up agents they connected are' : agents ? 'Their agents are' : 'The set-up agents they connected are';
   return `${own ? 'You are' : 'They are'} signed out everywhere. ${own ? lost.replace('Their', 'Your').replace('they connected', 'you connected') : lost} disconnected too.`;
 };
+// Taking an owner away asks each time whether the access key is replaced too (Thomas, 2027-01-01): they could see it, and a new one
+// breaks every link made with the old. Keeping it is the main answer. Resolves 'keep', 'replace' or false.
+const askAccessKey = ({ title, message = '', verb }) => confirmDialog({
+  title,
+  message: [message, `${word('owner', { many: true, cap: true })} can see the access key. If you replace it, OBS links and the Studio app stop working until you copy the new links.`].filter(Boolean).join('\n\n'),
+  choices: [{ id: 'replace', label: `${verb} and replace key`, kind: 'destructive' }, { id: 'keep', label: `${verb}, keep key`, kind: 'final' }],
+});
 $('account-save').addEventListener('click', () => run(async () => {
   const patch = { displayName: $('e-name').value };
   if (!$('e-login').disabled) patch.login = $('e-login').value; // the admin's sign-in is not changed here
@@ -1173,6 +1180,11 @@ $('account-save').addEventListener('click', () => run(async () => {
   const password = $('e-password').value;
   if (password && signInEnds() && !await confirmDialog({ title: `Change the password of ${user.displayName}?`, message: signInEnds(), action: 'Change', kind: 'destructive' })) return;
   if (password) patch.password = password;
+  if (user.role === 'owner' && patch.role && patch.role !== 'owner') {
+    const key = await askAccessKey({ title: `Stop ${user.displayName} being ${word('owner', { a: true })}?`, verb: 'Change' });
+    if (!key) return;
+    patch.replaceKey = key === 'replace';
+  }
   user = (await api('PATCH', `/api/users/${user.key}`, patch)).user;
   $('e-password').value = '';
   maskPassword('e-password');
@@ -1239,8 +1251,11 @@ $('kick-btn').addEventListener('click', () => run(async () => {
   say('kicked');
 }));
 $('delete-btn').addEventListener('click', () => run(async () => {
-  if (!await confirmDialog({ title: `Delete ${user.displayName}?`, message: `${(user.agents || []).length ? 'Their images, links and agents go with them.' : 'Their images and links go with them.'}${hasOwnerRights(user) ? ' The set-up agents they connected are disconnected too.' : ''}`, action: 'Delete', kind: 'final' })) return;
-  await api('DELETE', `/api/users/${user.key}`);
+  const title = `Delete ${user.displayName}?`;
+  const message = `${(user.agents || []).length ? 'Their images, links and agents go with them.' : 'Their images and links go with them.'}${hasOwnerRights(user) ? ' The set-up agents they connected are disconnected too.' : ''}`;
+  const sure = user.role === 'owner' ? await askAccessKey({ title, message, verb: 'Delete' }) : await confirmDialog({ title, message, action: 'Delete', kind: 'final' });
+  if (!sure) return;
+  await api('DELETE', `/api/users/${user.key}${sure === 'replace' ? '?replaceKey=1' : ''}`);
   location.href = '/admin';
 }));
 

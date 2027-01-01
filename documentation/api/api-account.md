@@ -69,6 +69,8 @@ A guest gets 403 on the four colour routes. An agent's token cannot reach any of
 |---|---|---|
 | `POST /api/environment/delete-request` `{ reason? }` | An owner, on a hosted server | Asks the host admin to delete the environment; the host admin carries it out on the console. 404 `not hosted` on a single install. |
 | `DELETE /api/environment/delete-request` | The same | Withdraws the request. 200 `{ ok: true }`. |
+| `PATCH /api/users/:key` `{ role: "member", replaceKey? }` | An owner or the admin | Takes the owner role away. `replaceKey: true` also makes a new stream key, as the next row; left out or `false`, the key stays. 200 `{ user }`. 400 `replaceKey is true or false.`, or `replaceKey is only for taking an owner away.` when `true` comes with any other change. Nothing is changed by a refusal. |
+| `DELETE /api/users/:key?replaceKey=1` | The same | Deletes an owner and makes a new stream key. Left out or `0`, the key stays. 200 `{ ok: true }`. 400 `replaceKey is 1 or 0.`, or the sentence above when the person is not an owner. |
 | `POST /api/stream-key/regenerate` | An owner | Makes a new stream key. 200 `{ streamKey }`. Every OBS link with the old key stops working. |
 | `GET /api/backgrounds` | Signed in | `{ backgrounds }`: the pictures that ship with the product, for the picker beside an image slot. 401 `sign in first`. |
 | `GET /api/pages/:path` | The stream key | What a keyed page needs to mount the module that claims `:path`: `{ page: { path, entry, module } }`. 404 `no such page`. |
