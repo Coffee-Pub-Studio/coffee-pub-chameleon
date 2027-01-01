@@ -6,7 +6,7 @@ import '/agreement-redirect.js';
 import { sameSiteNext } from '/next-address.js';
 import { validRef, withRef } from '/error-ref.js';
 import { word, envWord, setWords, setVerbs } from '/words.js';
-import { themeButton, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, useDefaultMode, themeMode as modeNow } from '/theme-mode.js';
+import { themeButton, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, useDefaultMode, pickThemeMode, themeMode as modeNow } from '/theme-mode.js';
 import { loadWelcome, hasWelcome, showWelcome } from '/welcome-note.js';
 import { openSpaceAdd } from '/space-add.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
@@ -16,6 +16,7 @@ import { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntr
 export { word, envWord, words, fill, applyWords, setWords, setSpaceLook, clearSpaceLook, hasSpaceLook, verb, verbs, setVerbs } from '/words.js';
 // Light and dark (GitHub #62): the mode showing now, and a popped-out window following this page's look.
 export { themeMode, followTheme } from '/theme-mode.js';
+export { pickThemeMode };
 
 // Escapes text going into innerHTML -- a space's or the environment's name is an owner-set
 // string, not something we generated, so it isn't safe to trust verbatim.

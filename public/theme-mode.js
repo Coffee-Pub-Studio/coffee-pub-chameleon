@@ -188,20 +188,25 @@ window.addEventListener('storage', (event) => {
   applyMode(isMode(event.newValue) ? event.newValue : null);
 });
 
-// The person flips the switch: at once here, then kept (the account, or this browser). The bar's button and the shared
-// page's switch call it.
-export async function toggleThemeMode() {
-  if (fixedToDefault) return;
-  const next = themeMode() === 'dark' ? 'light' : 'dark';
-  store(next);
-  applyMode(next);
-  if (signedIn === false) return;
+// The person's own pick: at once here, then kept (the account, or this browser). null follows the default again. Resolves false when
+// it could not be kept on the account.
+export async function pickThemeMode(mode) {
+  if (fixedToDefault) return false;
+  store(mode);
+  applyMode(mode || envMode || 'dark');
+  if (signedIn === false) return false;
   try {
-    const res = await fetch('/api/me', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ themeMode: next }) });
+    const res = await fetch('/api/me', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ themeMode: mode }) });
     if (res.status === 401) signedIn = false; // a guest after all: the browser keeps it
+    return res.ok;
   } catch {
-    // offline: this browser keeps it, and the account catches up on the next flip
+    return false; // offline: this browser keeps it, and the account catches up on the next flip
   }
+}
+
+// The bar's button and the shared page's switch flip it.
+export async function toggleThemeMode() {
+  await pickThemeMode(themeMode() === 'dark' ? 'light' : 'dark');
 }
 
 // The shared page's switch: the same sun, track and moon as Manage > Theme's (.theme-mode in style.css), a button with

@@ -7222,7 +7222,7 @@ body.chat-window {
   }
 }
 
-/* A narrow list: Skip and Notices get a line of their own, under the words, so a title is never squeezed. */
+/* A narrow list: Skip gets a line of its own, under the words, so a title is never squeezed. */
 @container get-started-list (max-width: 430px) {
   .sdk-row[data-state="open"]:has(.btn-quiet) {
     flex-wrap: wrap;
@@ -7241,6 +7241,52 @@ body.chat-window {
   .sdk-row[data-state="open"] > .sdk-row-meta > :is(.btn-primary, i) {
     margin-left: auto;
   }
+}
+
+/* The camera and microphone check (public/device-check.js), in the shared dialog: your picture, the mic's meter, the devices. */
+.device-check {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.device-check-view {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  max-height: 30vh;
+  overflow: hidden;
+  border-radius: var(--radius-medium);
+  background: var(--surface-page);
+  color: var(--text-muted);
+}
+.device-check-video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scaleX(-1); /* your own picture, as a mirror shows it */
+}
+.device-check-view > [hidden] {
+  display: none;
+}
+.device-check-mic {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.device-check-meter {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--edge-field);
+  border-radius: var(--radius-small);
+  overflow: hidden;
+}
+.device-check > .btn {
+  align-self: flex-start;
+}
+.device-check > :is(p, button)[hidden],
+.device-check > label[hidden] {
+  display: none;
 }
 
 /* The focus, with its context (plan-home-vision.md, phase 2). The next step's sentence, then Why now under it, in the banner's own

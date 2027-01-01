@@ -217,13 +217,14 @@ The rows are shaped as above, with these differences from a person's answer:
   { "id": "look", "group": "everyone", "state": "done" },
   { "id": "welcome", "group": "everyone", "state": "skipped", "optional": true },
   { "id": "profile", "group": "you", "state": "open" },
+  { "id": "notices", "group": "you", "state": "done", "optional": true },
   { "id": "app", "group": "you", "state": "open", "optional": true }
 ] }
 ```
 
 - `hidden`: the person put the card away. `left`: how many rows are `open`; `GET /api/me` carries the same number as `getStartedLeft` (`null` with no list), for the account menu.
 - `scene`: the picture the page draws, the one the environment's template names ([architecture-environments](../architecture/architecture-environments.md)), else `shopfront`. `icon`: the home icon for the sign in it, the owner's or the template's, or `null` with neither.
-- `rows`, in the order they are drawn. `group` is `everyone` (sent to owners and the admin only) or `you`. `state` is `open`, `done` or `skipped`. The page has the words.
+- `rows`, in the order they are drawn. `group` is `everyone` (sent to owners and the admin only), `you` or `join`. `hello` and `around` carry `space`, the space the row's Start opens. `state` is `open`, `done` or `skipped`. The page has the words.
 
 | Row | Group | Done when | Left out when |
 |---|---|---|---|
@@ -233,17 +234,22 @@ The rows are shaped as above, with these differences from a person's answer:
 | `people` | `everyone` | There is another person: not an agent, a demo account, the admin or the host admin's stand-in. | |
 | `email` (optional) | `everyone` | The environment's mail account can send: an SMTP account, or a connected Gmail that is not stopped. | |
 | `terms` | `you` | They agreed to the current texts. The agreement step comes before Today, so a person who sees the row has. | The server has no text to agree to. |
+| `devices` (optional) | `you` | The person said it works in the camera and microphone check, which the page opens outside any call; kept as `getStarted.devices`. | They can't join a call anywhere here: no call service, the conference off, or neither their role nor a space of theirs allows it. |
 | `profile` | `you` | They have a profile picture. | Their role may not change it. |
+| `address` (optional) | `you` | Their own email address is confirmed (`emailConfirmed`); saving it is not enough. | This environment cannot send email now: no account, or a stopped Gmail. |
+| `notices` (optional) | `you` | They have set a notice switch themselves (`PATCH /api/me/notices`, or the turn-off link in a notice email), even if it now reads as before; kept on the account as `getStarted.notices`. Opening Profile > Notices is not enough, so someone content with every switch on uses Skip. | |
+| `mode` (optional) | `you` | They have chosen light or dark (`PATCH /api/me` with `themeMode`, from the row or the top bar's switch), `null` for the default included; kept on the account as `getStarted.mode`. | |
 | `ai` (optional) | `you` | One of their agents has a way in, or has made a call. | Agents is off here or on the server, or an owner turned theirs off. |
 | `app` (optional) | `you` | The page said it is installed. | |
+| `hello` (optional) | `join` | They have posted a message in a space's chat (`getStarted.hello`, kept after the chat drops the message; or one of theirs is still there). | They are in no space, or may not post in any. |
+| `around` (optional) | `join` | The page said a module was open on the canvas in a space (`getStarted.around`). | They are in no space, or there is no module they can open in any of theirs. |
+| `friend` (optional) | `join` | They have a friend, or have sent or accepted a request (`getStarted.friend`, so a declined request does not open the row again). | Nobody to add: there is nobody else they can find and have not blocked. |
 
 While this server offers Sign in with Google, the `email` row has `"google": true`. A demo account has no list, and so no `email` row.
 
-While this environment can send email, the `app` row also has `"notices": true`, and the page offers Profile > Notices on it.
-
 ### `PATCH /api/me/get-started`
 
-For the signed-in person's own list. The body is exactly one of `{ "hidden": true }` (or `false`), `{ "skip": "<id>" }` for an optional row, and `{ "app": true }`, which the page sends when it runs as the installed app. Answers `{ "getStarted": { ... } }`. 400 for any other body; 401 signed out or with the access key; 403 for a guest, an agent or an account with no list. It is kept on the account as `getStarted` (`hidden`, `skipped`, `app`; only what is set) and left out of an owner's copy.
+For the signed-in person's own list. The body is exactly one of `{ "hidden": true }` (or `false`), `{ "skip": "<id>" }` for an optional row, or one of `{ "app": true }` (the page runs as the installed app), `{ "devices": true }` (the person says the camera and microphone check works) and `{ "around": true }` (a module was open in a space). Answers `{ "getStarted": { ... } }`. 400 for any other body; 401 signed out or with the access key; 403 for a guest, an agent or an account with no list. It is kept on the account as `getStarted` (`hidden`, `skipped` and the marks `app`, `devices`, `around`, `notices`, `mode`, `hello`, `friend`; only what is set) and left out of an owner's copy.
 
 ## `POST /api/today/seen`
 

@@ -38,6 +38,7 @@ import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarker
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
 import { sheetHistory } from '/sheet-history.js';
+import { CALL_PREFS_KEY, micConstraints, fillDeviceSelects, testSpeaker, rmsOf, showLevel } from '/devices.js';
 import { openEmojiPicker, closeEmojiPicker } from '/emoji-picker.js';
 import { iconPicker } from '/icon-picker.js';
 import { copyOrShow } from '/prompt.js';
@@ -1689,7 +1690,6 @@ const DEFAULT_PREFS = {
   pttKey: 'Space', muteKey: 'Mod+KeyD', camKey: 'Mod+KeyE',
 };
 // Call preferences (layout, devices, volumes, keys). brand.js moves the key they had before the Names plan on load.
-const PREFS_KEY = 'app.call';
 const prefs = loadPrefs();
 // The Layout menu's note (canvas.js's onNote): written in the menu's last row, where it is seen. A note from docking with
 // the menu closed (Join the call, a titlebar's Dock, a module's own window coming back) would sit unheard out of the
@@ -1738,6 +1738,7 @@ const canvas = createCanvas({
   // stay in this page (overlayParams, below).
   frameParams: () => (guestMode ? new URLSearchParams() : overlayParams()),
   onTabs: () => paintCallTab(), // the phone's tabs are new: Online, the call item, says whether the call is the view
+  onModule: () => noteLooked(),
   // A module made for a bigger screen, reached on a phone (plan-phone-app.md, step 4): its own page over the space, which shows the
   // host's card (module.js) with its link, never the module squeezed; Back closes it onto the space.
   onBiggerScreen: (m, ref) => {
@@ -5220,6 +5221,20 @@ function hideDashboard({ draw = true } = {}) {
   syncDashboardView();
   if (draw) { markLayoutTabs(); paintTabSides(); }
   sayWhere();
+  noteLooked();
+}
+// Get started's Look around a space: a tool is on the canvas in a space I am in, not behind the Dashboard. Said once a visit of the
+// page, a moment later, when what is on screen has settled (a layout put back behind the Dashboard is not looked at).
+let looked = false;
+let lookedTimer = 0;
+function noteLooked() {
+  if (looked || guestMode) return;
+  clearTimeout(lookedTimer);
+  lookedTimer = setTimeout(() => {
+    if (looked || !entered || !currentSpace || currentSpace.isAside || dashShown || !document.body.classList.contains('in-space') || !canvas.hasModules()) return;
+    looked = true;
+    api('PATCH', '/api/me/get-started', { around: true }).catch(() => {}); // no list (an agent, a demo account): nothing to tick
+  }, 800);
 }
 // The page follows: the canvas is not drawn under the Dashboard (style.css, .work.view-dashboard), a floating module waits beside it,
 // and the Conference layout gives way while the Dashboard shows (conferenceShown), as does the call In the workspace (callPlaceNow).
@@ -5845,7 +5860,7 @@ document.addEventListener('app:notification', (event) => {
 
 function loadPrefs() {
   try {
-    return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') };
+    return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(CALL_PREFS_KEY) || '{}') };
   } catch (err) {
     return { ...DEFAULT_PREFS };
   }
@@ -5853,7 +5868,7 @@ function loadPrefs() {
 
 function savePrefs() {
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(CALL_PREFS_KEY, JSON.stringify(prefs));
   } catch (err) {
     // private mode or storage off: the session still works
   }
@@ -7764,12 +7779,6 @@ function toggleChat(open = !canvas.builtinOpen('chat')) {
 const mic = { ctx: null, raw: null, source: null, level: null, gate: null, analyser: null, timer: 0, dest: null, track: null, open: true, shown: 0, bypass: false };
 let pttHeld = false; // while the push-to-talk key is held: its code (see onKeyUp)
 
-function micConstraints() {
-  const c = { noiseSuppression: prefs.noise, echoCancellation: prefs.echo, autoGainControl: prefs.agc };
-  if (prefs.micId) c.deviceId = { exact: prefs.micId };
-  return c;
-}
-
 async function buildMicGraph() {
   mic.ctx = new AudioContext();
   mic.level = mic.ctx.createGain();
@@ -7808,12 +7817,12 @@ function rebuildMicDestination() {
 async function openMic() {
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs) });
   } catch (err) {
     if (!prefs.micId) throw err;
     prefs.micId = ''; // the remembered device is gone
     savePrefs();
-    stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints() });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(prefs) });
   }
   const raw = stream.getAudioTracks()[0];
   if (!mic.ctx) await buildMicGraph();
@@ -7847,11 +7856,7 @@ function showMicLevel(level) {
   const pct = Math.max(0, Math.min(100, Math.round(level * 100)));
   if (pct === micShown) return;
   micShown = pct;
-  const el = $('meter');
-  const n = Math.min(5, Math.round(level * 5));
-  el.style.setProperty('--pct', pct + '%');
-  el.setAttribute('aria-valuenow', String(n));
-  el.setAttribute('aria-valuetext', ['Silent', 'Quiet', 'Quiet', 'Medium', 'Loud', 'Loud'][n]);
+  showLevel($('meter'), level);
 }
 
 function closeMic() {
@@ -7883,13 +7888,9 @@ function onMicLevel({ level, open }) {
   }
 }
 
-const samples = new Float32Array(512);
 function meterFromAnalyser() {
   if (!mic.analyser) return;
-  mic.analyser.getFloatTimeDomainData(samples);
-  let sum = 0;
-  for (let i = 0; i < samples.length; i += 1) sum += samples[i] * samples[i];
-  onMicLevel({ level: Math.sqrt(sum / samples.length), open: true });
+  onMicLevel({ level: rmsOf(mic.analyser), open: true });
 }
 
 // The master volume (Settings > Audio output) multiplies every remote
@@ -8195,18 +8196,7 @@ async function fillDevices() {
   } catch (err) {
     console.warn('[app] device list:', err.message);
   }
-  const wantedFor = { audioinput: prefs.micId, videoinput: prefs.camId, audiooutput: prefs.speakerId };
-  for (const [kind, select] of [['audioinput', $('mic-select')], ['videoinput', $('cam-select')], ['audiooutput', $('speaker-select')]]) {
-    select.textContent = '';
-    for (const d of devices.filter((d) => d.kind === kind)) {
-      const option = document.createElement('option');
-      option.value = d.deviceId;
-      option.textContent = d.label || kind;
-      select.appendChild(option);
-    }
-    const wanted = wantedFor[kind];
-    if (wanted && [...select.options].some((o) => o.value === wanted)) select.value = wanted;
-  }
+  fillDeviceSelects(devices, { audioinput: $('mic-select'), videoinput: $('cam-select'), audiooutput: $('speaker-select') }, { audioinput: prefs.micId, videoinput: prefs.camId, audiooutput: prefs.speakerId });
 }
 
 // --- join / leave ---------------------------------------------------------------
@@ -9139,38 +9129,14 @@ $('speaker-select').addEventListener('change', async (e) => {
   savePrefs();
   await applySpeaker();
 });
-// A short tone through whichever speaker is picked above -- routed through
-// an <audio> element (not straight to AudioContext.destination) since
-// setSinkId is how a specific output device actually gets chosen, same as
-// every remote participant's own audio already goes through one.
-$('test-speaker').addEventListener('click', async () => {
-  try {
-    const ctx = new AudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.frequency.value = 440;
-    osc.connect(gain);
-    const dest = ctx.createMediaStreamDestination();
-    gain.connect(dest);
-    const now = ctx.currentTime;
-    gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.25, now + 0.05); // fade in/out so it doesn't click
-    gain.gain.setValueAtTime(0.25, now + 0.55);
-    gain.gain.linearRampToValueAtTime(0, now + 0.65);
-    const audio = new Audio();
-    audio.srcObject = dest.stream;
-    if (prefs.speakerId && audio.setSinkId) await audio.setSinkId(prefs.speakerId).catch(() => {});
-    await audio.play();
-    osc.start(now);
-    osc.stop(now + 0.7);
-    osc.onended = () => {
-      audio.pause();
-      ctx.close();
-    };
-  } catch (err) {
-    setStatus(`test speaker: ${err.message}`, true);
-  }
+// A device picked outside the call (the camera and microphone check, device-check.js) is this page's choice too.
+document.addEventListener('app:devices', async ({ detail }) => {
+  Object.assign(prefs, detail);
+  if (detail.micId !== undefined && mic.raw) await openMic().catch((err) => setStatus(`microphone: ${err.message}`, true));
+  if (detail.camId !== undefined && inCall) await restartCamera();
+  if (detail.speakerId !== undefined) await applySpeaker();
 });
+$('test-speaker').addEventListener('click', () => testSpeaker(prefs.speakerId).catch((err) => setStatus(`test speaker: ${err.message}`, true)));
 $('master-volume').addEventListener('input', (e) => {
   prefs.masterVolume = Number(e.target.value);
   savePrefs();
@@ -10346,8 +10312,18 @@ document.addEventListener('app:enter-space', (event) => {
   if (connected && currentSpace.isAside && currentSpace.origin === id) returnFromAside();
   else if (action === 'back' && connected && currentSpace.id === id) { returnToCanvas(); showDashboard(); rememberDashboard(); } // the project's card: its Dashboard
   else if (action === 'setup') openSetupFor(id, event.detail.tab || '');
+  else if (action === 'chat') sayHelloIn(id);
   else joinInvitedSpace(id);
 });
+// Get started's Say hello: into the space with its chat in front, ready to type.
+async function sayHelloIn(id) {
+  await joinInvitedSpace(id);
+  if (!entered || currentSpace?.id !== id) return; // Stay here, or it could not be entered
+  if (phoneWidth()) hideDashboard();
+  toggleChat(true);
+  canvas.showBuiltin('chat');
+  $('chat-input')?.focus();
+}
 
 // Also called directly by the profile page overlay, right after it saves a
 // background/call-prefs change -- otherwise the call keeps running with

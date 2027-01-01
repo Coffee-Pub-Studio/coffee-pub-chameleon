@@ -2098,6 +2098,7 @@ class Store {
     if (mode !== null && mode !== 'light' && mode !== 'dark') throw new StoreError('the mode is light or dark, or null to follow the default');
     if (mode === null) delete user.themeMode;
     else user.themeMode = mode;
+    this.markStarted(key, 'mode');
     this.save();
     return user.themeMode || null;
   }
@@ -2590,6 +2591,13 @@ class Store {
   }
 
   // What this person did with Get started on Today, in place of what was kept (server/get-started.js). Answers the user.
+  // Notes on the account that a step of Get started has been done (server/get-started.js), where nothing else stored says so.
+  markStarted(key, step) {
+    const user = this.userByKey(key);
+    if (!user || user.agent || cleanGetStarted(user.getStarted)?.[step]) return;
+    this.setGetStarted(key, { ...cleanGetStarted(user.getStarted), [step]: true });
+  }
+
   setGetStarted(key, value) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
@@ -2744,6 +2752,7 @@ class Store {
     }
     const clean = cleanNotices(next);
     if (clean) user.notices = clean; else delete user.notices;
+    this.markStarted(key, 'notices');
     this.save();
     return this.noticeSwitches(user);
   }

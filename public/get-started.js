@@ -18,7 +18,7 @@
 //
 // Motion: a step is mostly done on another page, so the row states last drawn are kept in this browser (SEEN) and what changed since plays
 // when the card is next on screen. The new state is on the page before anything moves, so nothing waits; reduced motion only fades it in.
-import { api, escapeHtml, iconClasses, myKey, word, showNote, openPage, viewProfile, installOffered, installFromPrompt, setGetStartedLeft } from '/brand.js';
+import { api, escapeHtml, iconClasses, myKey, word, showNote, openPage, viewProfile, installOffered, installFromPrompt, setGetStartedLeft, pickThemeMode, openDestination } from '/brand.js';
 import { confirmDialog } from '/confirm.js';
 import { installHint, isInstalled } from '/install-hint.js';
 import { celebrate, motion, stillMotion } from '/celebrate.js';
@@ -30,12 +30,18 @@ const ROWS = {
   people: { icon: 'user-group', tint: 'blue', title: () => 'Add people', sub: () => 'Send a link, or make accounts', href: '/admin#joining' },
   email: { icon: 'envelope', tint: 'red', title: () => 'Set up email', sub: (r) => (r.google ? 'Sign in with Google or app password' : 'Connect with an app password'), href: '/admin#email' },
   terms: { icon: 'file-signature', tint: 'blue', title: () => 'Agree to the terms', sub: () => 'Read and agree before you go on', href: '/agree' },
+  devices: { icon: 'video', tint: 'pink', title: () => 'Test your camera and microphone', sub: () => 'Before your first call' },
   profile: { icon: 'user', tint: 'green', title: () => 'Set up your profile', sub: () => 'Your name and picture', href: '/profile' },
+  address: { icon: 'at', tint: 'teal', title: () => 'Add your email', sub: () => 'So notices can reach you there', href: '/profile#notices' },
+  notices: { icon: 'bell', tint: 'orange', title: () => 'Choose your notices', sub: () => 'What reaches you, and how', href: '/profile#notices' },
+  mode: { icon: 'circle-half-stroke', tint: 'purple', title: () => 'Choose light or dark', sub: () => 'How this looks to you' },
   ai: { icon: 'robot', tint: 'gold', title: () => 'Connect your AI', sub: () => 'Let Claude or another AI help you here', href: '/profile#connections' },
-  app: { icon: 'mobile-screen-button', tint: 'purple', title: (r) => (r.notices ? 'Get the app and choose your notices' : 'Get the app'), sub: () => 'Install it on your phone or computer' },
+  app: { icon: 'mobile-screen-button', tint: 'purple', title: () => 'Get the app', sub: () => 'Install it on your phone or computer' },
+  hello: { icon: 'comment-dots', tint: 'teal', title: () => 'Say hello', sub: () => `Post your first message in ${word('space', { a: true })}` },
+  around: { icon: 'compass', tint: 'blue', title: () => `Look around ${word('space', { a: true })}`, sub: () => 'Open one and try a tool' },
+  friend: { icon: 'user-plus', tint: 'green', title: () => 'Add a friend', sub: () => 'So you can call each other', href: '/members' },
 };
-const NOTICES = '/profile#notices';
-const GROUPS = [['everyone', 'For everyone here'], ['you', 'You']];
+const GROUPS = [['everyone', 'For everyone here'], ['you', 'Set up'], ['join', 'Join in']];
 const READY = 'You\'re ready. Get started stays in your account menu.';
 const SEEN = 'get-started.seen'; // { who, rows: { <id>: <state> } }, as last drawn on this screen
 
@@ -80,10 +86,8 @@ function rowHtml(r, next) {
     ? `<a class="${cls}" href="${href}" data-gs-open="${r.id}"${label}>${words}</a>`
     : `<button class="${cls}" type="button" data-gs-open="${r.id}"${label}>${words}</button>`);
   const titled = r.state === 'done' || next ? name : opener('sdk-open', name);
-  // While mail is set up (the read's `notices`): the way to Profile > Notices, whatever the row's state.
-  const notices = r.notices ? `<a class="btn btn-small btn-quiet" href="${NOTICES}" data-gs-notices aria-label="Notices: ${name}">Notices</a>` : '';
-  const meta = !open ? `${r.state === 'done' ? 'Done' : 'Skipped'}${notices}`
-    : notices + (r.optional ? `<button class="btn btn-small btn-quiet" type="button" data-gs-skip="${r.id}" aria-label="Skip: ${name}">Skip</button>` : '')
+  const meta = !open ? (r.state === 'done' ? 'Done' : 'Skipped')
+    : (r.optional ? `<button class="btn btn-small btn-quiet" type="button" data-gs-skip="${r.id}" aria-label="Skip: ${name}">Skip</button>` : '')
       + (next ? opener('btn btn-small btn-primary', 'Start', ` aria-label="Start: ${name}"`) : '<i class="fa-solid fa-chevron-right fa-fw" aria-hidden="true"></i>');
   return `<li><div class="sdk-row" data-gs-row="${r.id}" data-state="${r.state}">${checkHtml(r.state)}`
     + `<span class="sdk-card-icon sdk-card-icon-soft" data-tint="${tint}" aria-hidden="true"><i class="fa-solid fa-${icon}"></i></span>`
@@ -287,12 +291,43 @@ async function getApp() {
 }
 window.addEventListener('appinstalled', () => { if (view && view.rows.some((r) => r.id === 'app' && r.state !== 'done')) save({ app: true }, { quiet: true }); });
 
+// The camera and microphone, tried here, outside any call (device-check.js).
+async function tryDevices() {
+  try {
+    const { checkDevices } = await import('/device-check.js');
+    if (await checkDevices()) await save({ devices: true });
+  } catch (err) {
+    showNote(err.message, '', 'danger');
+  }
+}
+// Light, dark or the default, kept on the account (theme-mode.js); the list is read again once it is.
+async function chooseMode() {
+  const pick = (id, mode) => ({ id, even: true, label: { light: 'Light', dark: 'Dark', default: 'Default' }[id], run: async () => { if (!await pickThemeMode(mode)) throw new Error('That was not saved. Try again.'); } });
+  const chosen = await confirmDialog({
+    title: 'Choose light or dark',
+    message: 'Default is what everyone here starts with. The sun and moon at the top changes it any time.',
+    choices: [pick('light', 'light'), pick('dark', 'dark'), pick('default', null)],
+  });
+  if (!chosen) return;
+  takeGetStarted((await api('GET', '/api/today')).getStarted);
+  redraw();
+}
+
+// A space, entered (`action`: 'chat' for its chat in front): the space page takes it; from anywhere else it is the page itself.
+function enterSpace(id, action) {
+  document.dispatchEvent(new CustomEvent('app:enter-space', { detail: { id, action }, cancelable: true }));
+}
+
 function openRow(id) {
+  if (id === 'hello' || id === 'around') { enterSpace(view.rows.find((r) => r.id === id).space, id === 'hello' ? 'chat' : undefined); return; }
+  if (id === 'friend') { openDestination(ROWS.friend.href); return; }
+  if (id === 'devices') { tryDevices(); return; }
+  if (id === 'mode') { chooseMode().catch((err) => showNote(err.message, '', 'danger')); return; }
   if (id === 'space') { $('home-add-space')?.click(); return; } // Home's own Add, so the new one opens as it always does
   if (id === 'app') { getApp(); return; }
   if (id === 'profile') { viewProfile(); return; }
   if (id === 'terms') { location.href = ROWS.terms.href; return; }
-  openPage(ROWS[id].href, id === 'ai' ? 'profile' : 'manage'); // over the space while present in one, else the page
+  openPage(ROWS[id].href, ROWS[id].href.startsWith('/profile') ? 'profile' : 'manage'); // over the space while present in one, else the page
 }
 
 export function onGetStarted(event) {
@@ -314,12 +349,10 @@ export function onGetStarted(event) {
   }
   const row = event.target.closest('[data-gs-row]');
   if (!row) return Boolean(event.target.closest('#get-started, #get-started-done'));
-  const notices = Boolean(event.target.closest('[data-gs-notices]'));
-  if (row.dataset.state === 'done' && !notices) return true;
+  if (row.dataset.state === 'done') return true;
   // A click meant for a new tab or window is the browser's.
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return true;
   event.preventDefault();
-  if (notices) { openPage(NOTICES, 'profile'); return true; }
   openRow(row.dataset.gsRow);
   return true;
 }

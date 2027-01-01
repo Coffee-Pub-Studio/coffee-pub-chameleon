@@ -113,7 +113,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // element, drawn as the menu's last row. `frameParams()`: what a composite's page is handed besides its space (the same
 // handoff a page over the call gets: from=space and the space's name), so a link inside it that leads on to
 // another page keeps its way back.
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null, onModule = null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -2247,6 +2247,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       placeWaiting(mod);
       tellWaiting([m.id]);
     } else if (mode === 'dock') openModuleDocked(m); else openModuleFloating(m);
+    onModule?.(m.id);
     markRead(m.id);
     update();
   }
@@ -3509,6 +3510,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   return {
     refresh,
     restore,
+    // Whether a module other than the built-in Chat and call is open.
+    hasModules: () => [...opened.keys()].some((id) => !builtins.has(id)),
     // Ask the next restore to open just this module, on this item (a pointer), instead of the remembered modules.
     requestOpen: (module, ref) => { openRequest = { module, ref, at: Date.now() }; },
     suspend: () => { suspended = true; },

@@ -27,6 +27,18 @@ const mailbox = (x) => at(x-522,0,'<path class="l" d="M522 154v20"/><path class=
 const letter = (x,y,k=1) => at(x,y,'<rect class="c l" x="-18" y="-12" width="36" height="24" rx="3"/><path class="l" d="M-17-10L0 3 17-10"/><circle class="b l" cx="17" cy="-12" r="5"/>',k);
 const letterStand = (x) => at(x,0,'<path class="l" d="M-16 148v26M16 148v26"/><rect class="a l" x="-24" y="142" width="48" height="7" rx="3"/>')+letter(x,129);
 const owl = (x) => at(x,0,'<path class="l" d="M0 156v18M-14 156h28"/><path class="a l" d="M-16 156v-30l6 5a18 18 0 0 1 20 0l6-5v30z"/><circle class="c l" cx="-6" cy="137" r="4.500"/><circle class="c l" cx="6" cy="137" r="4.500"/><path class="b l" d="M-3 143h6l-3 5z"/>')+letter(x+2,160,.62);
+// A person's own two steps, the same in every scene: their address on a post left of the middle (a scene's `post` moves it off
+// what stands there), their bell on one to the right.
+const atPost = (x) => at(x,0,'<path class="l" d="M0 100v74"/><circle class="c l" cy="84" r="16"/><circle class="b l x" cy="84" r="3.500"/><path class="l x" d="M3.500 80.500v5a3 3 0 0 0 6 0v-1.500a9.500 9.500 0 1 0-4.500 8"/>');
+const bellPost = (x) => at(x,0,'<path class="l" d="M0 103v71M0 70v4"/><path class="d l" d="M-14 98c7-2 4-11 6-17 1-5 4-7 8-7s7 2 8 7c2 6-1 15 6 17z"/><path class="b l" d="M-4 98a4 4 0 0 0 8 0z"/><path class="l x" d="M-17 80q-3 5 0 10M17 80q3 5 0 10"/>');
+// The camera on its post between the helper and the phone, and light or dark as a sun half day, half night, in the sky on the right.
+const camera = (x) => at(x,0,'<path class="l" d="M0 94v80"/><rect class="a l" x="-15" y="72" width="23" height="22" rx="4"/><path class="b l" d="M8 80l9-6v18l-9-6z"/><circle class="c l x" cx="-3.500" cy="83" r="5"/>');
+const friendHeart = (x) => at(x,82,HEART,1.3);
+const halfSun = (x) => at(x,0,'<circle class="d l" cy="78" r="12"/><path class="k l" d="M0 66a12 12 0 0 1 0 24z"/><path class="l x" d="M-17 78h-5M-12 66l-4-4M-12 90l-4 4M0 61v-5M0 95v5"/>');
+// Joining in: a speech bubble over the two on the left for a first message, a heart beside them for a friend, and a magnifying
+// glass for looking around.
+const bubble = (x) => at(x,-10,'<path class="c l" d="M-17 66h34a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H0l-9 9v-9h-8a5 5 0 0 1-5-5V71a5 5 0 0 1 5-5z"/><g class="x"><circle class="k" cx="-8" cy="78" r="2.200"/><circle class="k" cy="78" r="2.200"/><circle class="k" cx="8" cy="78" r="2.200"/></g>');
+const magnifier = (x) => at(x,-6,'<circle class="c l" cy="76" r="10"/><path class="l" d="M7 83l8 10"/><path class="l x" d="M-5 74a6 6 0 0 1 5-4"/>');
 const notice = (x,y,post) => at(x,y,`${post?`<path class="l" d="M0 28v${174-y-28}"/>`:''}<rect class="c l" x="-10" width="20" height="28" rx="2"/><path class="l" d="M-5 7h10M-5 12.500h7"/><path class="l x" d="M-4 20l3 3 5.500-6"/>`);
 const plate = (sign,x,y,w,h,f='a') => `<rect class="${f} l" x="${x-w/2}" y="${y}" width="${w}" height="${h}" rx="6"/>${sign(x,y+h/2,h*.6)}`;
 const CUP = '<path class="l" d="M44 30h4a7 7 0 0 1 0 14h-5"/><path class="b l" d="M12 26h33v13a14 14 0 0 1-14 14h-5a14 14 0 0 1-14-14z"/><path class="l" d="M7 58h43M23 19c-4-5 3-6 0-11M34 19c-4-5 3-6 0-11"/>';
@@ -54,7 +66,7 @@ const SCENES = {
   +p('space','<path class="l" d="M318 146v28M386 146v28"/><rect class="c l" x="308" y="139" width="88" height="8" rx="3"/><path class="b l" d="M320 139v-5h20v5z"/>')
   +p('terms',notice(412,66))
   +p('people',pack(58,66,'d')+person(58,66,'b')+pack(97,54,'b')+person(97,54,'a'))+p('welcome',board(146))+p('ai',robot(424))+p('app',phone(472))+p('email',letterStand(524))}},
-  mountain: { flags: [[14,36,246,12],[310,24,546,36]], draw: (p, sign) => `
+  mountain: { post: 117, flags: [[14,36,246,12],[310,24,546,36]], draw: (p, sign) => `
   <path class="c l" d="M104 174L250 42l50 50 30-26 110 108z"/>`
   +p('look','<path class="a" d="M118 174c40-34 90-38 134-16s100 2 166 16z"/><path class="b l" d="M250 42l-25 22.500 13 6 12-8 12 8 14-3z"/><path class="l" d="M250 42V6"/><path class="a l" d="M250 8h56l-9 14 9 14h-56z"/>'+sign(273,22,19))
   +'<path class="l" d="M186 174c44-12 6-34 34-46s8-34 26-48"/>'
@@ -76,7 +88,7 @@ const SCENES = {
   +p('space','<rect class="d l" x="186" y="112" width="48" height="40" rx="2"/><rect class="d l" x="312" y="112" width="60" height="40" rx="2"/><g class="x"><path class="l" d="M194 143h12M200 143v9M214 143h12M220 143v9M322 143h12M328 143v9M348 143h12M354 143v9"/><path class="a l" d="M324 118h36v14h-36z"/></g>')
   +p('terms',notice(248,118))
   +p('people',pack(58,60,'a')+person(58,60,'b')+pack(96,52,'b')+person(96,52,'a'))+p('welcome',board(146))+p('profile',person(280,54,'a',174,wave(280,54)))+p('ai',robot(420))+p('app',phone(469))+p('email',mailbox(523))},
-  lounge: { flags: [[14,26,224,38],[312,38,546,26]], draw: (p, sign) => `
+  lounge: { post: 119, flags: [[14,26,224,38],[312,38,546,26]], draw: (p, sign) => `
   <path class="b l" d="M38 174l-5-26h34l-5 26z"/><path class="a l" d="M50 148c-4-22-24-26-30-22 0 14 12 24 30 22zM50 148c-2-34 8-48 20-50 8 16 0 40-20 50zM50 148c8-14 24-16 32-10-4 10-18 16-32 10z"/>
   <rect class="c l" x="198" y="112" width="138" height="44" rx="12"/>`
   +p('look',plate(sign, 268,32,88,38)+'<rect class="b l" x="198" y="112" width="138" height="44" rx="12"/>')
@@ -128,5 +140,5 @@ export function sceneHtml(name, { rows = [], done = false, icon = null } = {}) {
   };
   const scene = SCENES[Object.hasOwn(SCENES, name) ? name : 'shopfront'];
   const piece = (id, drawing) => `<g class="sdk-art-piece" data-piece="${id}" data-on="${on(id)}">${drawing}</g>`;
-  return `<svg class="sdk-art" viewBox="0 0 560 180" aria-hidden="true">${done ? `<g data-bunting>${bunting(scene.flags)}</g>` : ''}${scene.draw(piece, signOf(icon))}<path class="l" d="M8 174h544"/></svg>`;
+  return `<svg class="sdk-art" viewBox="0 0 560 180" aria-hidden="true">${done ? `<g data-bunting>${bunting(scene.flags)}</g>` : ''}${scene.draw(piece, signOf(icon))}${piece('devices',camera(443))}${piece('mode',halfSun(532))}${piece('hello',bubble(78))}${piece('friend',friendHeart(30))}${piece('around',magnifier(151))}${piece('address',atPost(scene.post || 125))}${piece('notices',bellPost(493))}<path class="l" d="M8 174h544"/></svg>`;
 }
