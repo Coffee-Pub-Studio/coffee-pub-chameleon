@@ -331,7 +331,7 @@ function spacePage(s) {
   const body = `with (s) {
     ${cut(page, 'let phasesSaid = \'\';\nfunction announcePhases() {', '\n}\n')}
     ${cut(page, 'let lookAsked = 0;\n', '\n}\n')}
-    ${cut(page, 'let lookFor = null;\nfunction followPhaseSet() {', '\n}\n')}
+    ${cut(page, 'let lookFor = null;', '\n}\n')}
     return { announcePhases, refreshSpaceLook, followPhaseSet };
   }`;
   return new Function('s', body)(s);
