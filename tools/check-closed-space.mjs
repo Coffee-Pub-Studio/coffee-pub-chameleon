@@ -137,6 +137,8 @@ await test('server/index.js: no bare members.includes gates a route unless it is
     ["...(aside.members.includes(key) ? { spaceId: aside.id } : {}), private: true });", 'aside-started: sends a private aside\'s id only to its own people; asides cannot be closed'],
     ["if (person && !space.members.includes(key) && !person.agent && !hasOwnerRights(person)) endCallOf(key, space.id, 'access');", 'endCallsOfRemoved: takes a person who is no longer on the list off the call; it lets nobody in'],
     ["if (people.some((k) => !space.members.includes(k)))", 'checks who was chosen, not who asks; the asker passed the route\'s own entry test'],
+    ['const levelBefore = found.key && space.members.includes(found.key)', 'answering an access request: whether the requester was on the list already, so that only a changed level is told; the asker is an owner who passed closedTo'],
+    ["if (!store.spaceById(spaceId).members.includes(key)) return res.status(404)", 'a moderator ticking flags: checks the person ticked, not who asks (the asker passed moderates()); a closed space\'s moderator sets up its plain members, so userIsIn would wrongly refuse them'],
   ];
   const lines = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8').split('\n');
   const used = new Set();
