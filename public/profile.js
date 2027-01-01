@@ -16,6 +16,7 @@ import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 import { mountAgentPage, agentRow, worksText } from '/agent-page.js';
 import { mountAgentAdd } from '/agent-add.js';
 import { agentsOn, heldSentence, capSentence } from '/agents-on.js';
+import { mountProfileNotices } from '/profile-notices.js';
 
 const $ = (id) => document.getElementById(id);
 const editingKey = decodeURIComponent(location.pathname.split('/')[2] || '') || null;
@@ -1283,6 +1284,7 @@ function buildModuleTabs() {
 // that names no section shown (an old one, a module that is off, the conference off) opens the first section.
 const SECTIONS = {
   account: { label: 'Account', icon: 'user', lede: () => (editingKey ? 'Their picture, name and role.' : 'Your picture, name and role.') },
+  notices: { label: 'Notices', icon: 'bell', lede: () => 'What you are told, and where it reaches you.' },
   signin: { label: 'Sign-in', icon: 'right-to-bracket', lede: () => 'Two-step sign-in and the personal link.' },
   look: { label: 'Look', icon: 'palette', lede: () => 'The colours you see, and your left nav.' },
   pictures: { label: 'Pictures', icon: 'image', lede: () => (editingKey ? 'What OBS and the call show for them.' : 'What OBS and the call show for you.') },
@@ -1298,7 +1300,7 @@ const place = createSettingsPlace({
   page: true,
   label: 'Profile',
   groups: [
-    { id: 'own', heading: 'Profile', items: ['account', 'signin', 'look', 'pictures', 'spaces', 'connections'].map((id) => itemOf(id, { hidden: ['look', 'spaces', 'connections'].includes(id) })) },
+    { id: 'own', heading: 'Profile', items: ['account', 'notices', 'signin', 'look', 'pictures', 'spaces', 'connections'].map((id) => itemOf(id, { hidden: ['notices', 'look', 'spaces', 'connections'].includes(id) })) },
     { id: 'modules', heading: '', items: [itemOf('conference', { hidden: true }), itemOf('calendars', { hidden: true })] },
   ],
   onSelect: (id) => onSection(id),
@@ -1522,6 +1524,8 @@ async function init() {
   buildModuleTabs();
   render();
   openAddress(location.hash.slice(1));
+  // Notices are your own, and not for an account that can have no address (the host admin's, a demo person).
+  if (!editingKey && !user.hostAdmin && !user.demo) mountProfileNotices().then(() => showSection('notices', true)).catch(() => {});
   loadThemeChoice();
   loadColumnPlaces();
   loadConnections();

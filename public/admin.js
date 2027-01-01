@@ -24,6 +24,7 @@ import { drawMadeMark } from '/made-mark.js';
 import { moduleConfigMarkup, drawModuleConfig, drawPlaceSwitches } from '/module-config.js';
 import { nav } from '/nav-bar.js';
 import { mountAiForm } from '/ai-form.js';
+import { mountMailForm } from '/mail-form.js';
 import { openHostMenu } from '/host-menu.js';
 import { mountServerLog } from '/server-log-view.js';
 import { mountSees } from '/ai-sees.js';
@@ -32,6 +33,8 @@ import { drawAiUse } from '/ai-use.js';
 const $ = (id) => document.getElementById(id);
 const userCards = new Map(); // key -> the user's card element
 let me = null;
+const mailForm = mountMailForm(); // Manage > Email
+
 let streamKey = '';
 let streamShown = false;
 // The environment this Manage page runs in, on a host with several (GET /api/me's `environment`): hosted says the host has
@@ -93,14 +96,15 @@ function imgUrl(key, slot) {
 // The address names the section: #basics, #signin, ..., #users, #agents, #agents/add, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
 // place, or its card under Turn on while it is off), #you, #template and #template/<id>/<part>. With no address it opens
 // Basics, as it did before You led the list.
-const OWN_SECTIONS = ['basics', 'signin', 'joining', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai'];
+const OWN_SECTIONS = ['basics', 'signin', 'joining', 'email', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai'];
 const LIST_SECTIONS = ['users', 'spaces', 'about', 'log'];
-const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', language: 'language', look: 'palette', leftnav: 'bars-staggered', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
-const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', language: 'Language', look: 'Look', leftnav: 'Left nav', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
+const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', email: 'envelope', language: 'language', look: 'palette', leftnav: 'bars-staggered', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
+const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', email: 'Email', language: 'Language', look: 'Look', leftnav: 'Left nav', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
 const sectionLede = (id) => ({
   basics: 'Its name and icon, and the note people see first.',
   signin: 'What people see when they sign in.',
   joining: 'How new people get in.',
+  email: 'The mail account notices are sent from.',
   language: 'Language, time and money for everyone here.',
   look: 'Colours, reactions, and the pictures people show as.',
   leftnav: 'The places in everyone\'s left nav.',
@@ -270,6 +274,7 @@ function onSection(id) {
   showAgent();
   if (was === 'ai' && id !== 'ai') leaveAiTab();
   if (id === 'ai') showAi();
+  if (id === 'email') mailForm.load();
   if (id === 'template') showTplPart(want.tpl ? want.tpl.part : tplPart, want.tpl ? want.tpl.id : tplId);
   if (id === 'about') showCredits();
   if (id === 'log') showLog();
@@ -3251,6 +3256,7 @@ async function init() {
     streamKey = info.streamKey;
     environment = { ...environment, ...(info.environment || {}) };
     applyHosted();
+    place.setShown('email', !me.demo); // a demo account sets up no mail
     if (info.mfaBypass) mfaBypassBanner();
     $('set-mfa-row').hidden = info.mfaOffered === false;
     const { settings } = await api('GET', '/api/settings');

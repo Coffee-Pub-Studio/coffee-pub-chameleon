@@ -1,24 +1,25 @@
 'use strict';
 
-// The mail service (documentation/plans/plan-added-notices.md, step 5): one for the whole server, sending plain-text
-// messages through the host's own mail server with the nodemailer library. It holds no state on disk.
+// The mail service (documentation/plans/plan-added-notices.md, steps 5 and 6): plain-text messages sent with the nodemailer
+// library through the environment's own mail account, which its owner enters in Manage (server/mail-settings.js). With no
+// account nothing is ever sent: every route that would send answers that email is not set up, and the bell works as before.
 //
-// Configuration, from environment variables only, never in code:
-//   SMTP_URL   the mail server, smtp://user:password@host:587 or smtps://user:password@host:465
-//   MAIL_FROM  the address messages are sent from (no-reply@example.com)
-// Both set and valid: email is on. Otherwise it is off and nothing is ever sent; every route that would send answers
-// that email is not set up, and the bell works as before. nodemailer is loaded only when email is on.
+// The mail server's name is whatever an owner typed, so it is resolved before every send and a private, loopback,
+// link-local or metadata address is refused (server/link-preview.js, the guard previews and calendars use); the connection
+// is made to the address just checked, with the certificate still checked against the name. Only mail ports, and only TLS
+// (from the start, or STARTTLS, required).
 //
-// A message goes From "<Environment name> via <product name>" <MAIL_FROM>, Reply-To an owner's confirmed address when an
-// owner has one (plan-environments.md, phase 1). Every header field is checked for line breaks before it is used: a
-// value with one is refused, never cleaned into another header.
+// A message goes From "<Environment name> via <product name>" <the account's from address>, Reply-To an owner's confirmed
+// address when an owner has one (plan-environments.md, phase 1). Every header field is checked for line breaks before it is
+// used: a value with one is refused, never cleaned into another header.
 //
 // The limits, kept in memory (a restart starts them again):
 //   one person:       20 messages a day, of any kind
 //   one environment:  500 messages a day
-//   a confirm link:   3 an hour per person; and at most 5 a day to one address across the server, past which the
-//                     message is quietly not sent (the answer never tells whether an address is known to anyone)
-//   notices:          one message per person per 10 minutes (the gathering is step 6; the gap is kept here)
+//   a confirm link:   3 an hour per person; and at most 5 a day to one address from one environment, past which
+//                     the message is quietly not sent (the answer never tells whether an address is known to anyone)
+//   a test message:   5 an hour per environment
+//   notices:          one message per person per 10 minutes (the gathering is server/notice-mail.js)
 //
 // The links in a message (confirm an address, turn email off) are signed tokens, not stored: an HMAC under a key made
 // from the environment's own session secret, naming the purpose, the environment, the account and a hash of the address
@@ -26,7 +27,9 @@
 // any other. Tests pass their own transport (createMail({ transport })), never a real mail server.
 
 const crypto = require('crypto');
+const net = require('net');
 const { productName: configuredProductName } = require('./product-name');
+const linkPreview = require('./link-preview'); // publicAddresses: the outbound guard
 
 // The shape of an email address: the booking pages' rule, the one copy (server/booking.js reads it from here).
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
@@ -41,21 +44,44 @@ const LIMITS = Object.freeze({
   environmentDay: 500,
   confirmHour: 3,
   addressDay: 5,
+  testHour: 5,
+  saveHour: 20, // saves of an environment's mail account (each looks a server name up); kept by server/index.js
   noticeGapMs: 10 * 60 * 1000,
 });
 const CONFIRM_DAYS = 1; // a confirm link lasts 24 hours
 const OFF_DAYS = 60; // a turn-off link lasts 60 days
 const TOKEN_MAX = 600;
-const KINDS = Object.freeze(['confirm', 'notices']);
+const KINDS = Object.freeze(['confirm', 'notices', 'test']);
+// The only ports a mail account may name, and how the connection is secured: TLS from the start, or STARTTLS (required).
+const PORTS = Object.freeze([25, 465, 587, 2525]);
+const SECURITY = Object.freeze(['tls', 'starttls']);
+const RESOLVE_MS = 8000;
 
 // The words a person reads, one copy.
 const SAY = Object.freeze({
   giveAddress: 'Give your email address, such as ana@example.com.',
-  mailOff: 'Email is not set up on this server.',
+  mailOff: 'Email is not set up here.',
+  server: 'Give the name of a mail server on the internet, such as smtp.example.com.',
+  port: 'The port is 25, 465, 587 or 2525.',
+  security: 'Choose TLS or STARTTLS.',
+  user: 'The user name is one line of at most 254 characters.',
+  password: 'Enter the password for this mail account.',
+  from: 'Give the address messages are sent from, such as no-reply@example.com.',
+  site: 'Give this site\'s address, such as https://play.example.com.',
+  siteHost: 'The site address must be this site\'s own.',
+  saveHour: 'You saved the mail account 20 times in the last hour. Try again later.',
+  noKey: 'This server has no key to keep a password with.',
+  accountShape: 'Send the mail account as JSON: server, port, security, user, password, from and site.',
+  saveFirst: 'Save the mail account first.',
+  testHour: 'You sent 5 test messages in the last hour. Try again later.',
+  testAuth: 'The mail server did not accept the user name and password.',
+  testFailed: 'The test message could not be sent. Check the server, port, security, user name and password.',
   confirmHour: 'You asked for 3 confirm messages in the last hour. Try again later.',
   personDay: 'You have had all the email this server sends one person in a day. Try again tomorrow.',
   environmentDay: 'This server has sent all the email it may today. Try again tomorrow.',
   sendFailed: 'The confirm message could not be sent. Try again later.',
+  confirmAsk: 'Use this address for email notices?',
+  confirmButton: 'Confirm my email',
   confirmed: 'Your email is confirmed.',
   ended: 'This link has ended. Send a new one from Profile.',
   offDone: 'Email notices are off. Turn them on again in Profile.',
@@ -69,13 +95,9 @@ const SAY = Object.freeze({
 });
 // The server log's fixed sentences (never an address, a token or a password).
 const LOG_SAY = Object.freeze({
-  on: 'Email is on.',
-  off: 'Email is off.',
-  badUrl: 'SMTP_URL is not an smtp or smtps address, so email is off.',
-  badFrom: 'MAIL_FROM is not an email address, so email is off.',
-  half: 'SMTP_URL and MAIL_FROM are both needed, so email is off.',
   failed: 'An email could not be sent.',
   capped: 'An email was not sent: a sending limit was reached.',
+  dropped: 'A notice email was given up on.',
 });
 
 // An address as typed, trimmed; null when it is not one.
@@ -87,21 +109,6 @@ function cleanAddress(v) {
 }
 // The same address however its letters were typed (for the limits and the tokens).
 const addressKey = (address) => crypto.createHash('sha256').update(String(address).trim().toLowerCase()).digest('base64url');
-
-// What SMTP_URL and MAIL_FROM say: { on, url, from, host, problem }. `problem` is one of LOG_SAY's sentences, or null.
-function readMailConfig(env = process.env) {
-  const rawUrl = String(env.SMTP_URL || '').trim();
-  const rawFrom = String(env.MAIL_FROM || '').trim();
-  const off = (problem) => ({ on: false, url: null, from: null, host: null, problem });
-  if (!rawUrl && !rawFrom) return off(null);
-  if (!rawUrl || !rawFrom) return off(LOG_SAY.half);
-  let url;
-  try { url = new URL(rawUrl); } catch { return off(LOG_SAY.badUrl); }
-  if ((url.protocol !== 'smtp:' && url.protocol !== 'smtps:') || !url.hostname || HEADER_BAD.test(rawUrl)) return off(LOG_SAY.badUrl);
-  const from = cleanAddress(rawFrom);
-  if (!from) return off(LOG_SAY.badFrom);
-  return { on: true, url: rawUrl, from, host: url.hostname, problem: null };
-}
 
 // "<Environment name> via <product name>", one line; the product's name alone when the environment has none.
 function fromNameOf(environmentName, productName) {
@@ -155,7 +162,7 @@ function confirmMessage({ environmentName, link }) {
     text: [
       `Someone asked for notices from ${where} to come to this address.`,
       '',
-      'If it was you, open this link within 24 hours to confirm it:',
+      'If it was you, open this link within 24 hours and press the button:',
       link,
       '',
       'If it was not you, ignore this message. Nothing more will be sent.',
@@ -198,19 +205,42 @@ function buildMessage({ from, fromName, to, replyTo, subject, text, unsubscribe 
   return message;
 }
 
-// The service. `config` is readMailConfig()'s answer; `transport` (tests) is anything with sendMail(message) -> Promise.
+// The message a "Send a test" sends: { subject, text }.
+function testMessage({ environmentName }) {
+  const where = String(environmentName || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() || 'this site';
+  return { subject: `Test message from ${where}`, text: `This is a test. Email from ${where} works.\n` };
+}
+
+// A nodemailer transport for one message through `account` ({ server, port, security, user, password }), to an address of
+// the server just resolved and checked. Throws what publicAddresses throws.
+async function connectTo(account) {
+  const name = account.server;
+  const addresses = await linkPreview.publicAddresses(name, { deadline: Date.now() + RESOLVE_MS });
+  const host = addresses.find((a) => net.isIP(a) === 4) || addresses[0];
+  const servername = net.isIP(name) ? undefined : name;
+  // Loaded only here, so a server with no mail account never needs the library.
+  const nodemailer = require('nodemailer');
+  return nodemailer.createTransport({
+    host,
+    port: account.port,
+    secure: account.security === 'tls',
+    requireTLS: account.security === 'starttls',
+    servername,
+    tls: servername ? { servername } : {},
+    ...(account.user ? { auth: { user: account.user, pass: account.password } } : {}),
+    connectionTimeout: 15000,
+    greetingTimeout: 15000,
+    socketTimeout: 30000,
+    disableFileAccess: true,
+    disableUrlAccess: true,
+  });
+}
+
+// The service, one for the whole server. `configFor(env)` answers that environment's mail account ({ server, port, security,
+// user, password, from }) or null; `transport` (tests) is anything with sendMail(message) -> Promise.
 // `onLine({ level, reason, detail, env, person })` is told of a failure or a limit (never an address).
-function createMail({ config = readMailConfig(), transport = null, now = Date.now, onLine = () => {} } = {}) {
-  const on = Boolean(config && config.on);
-  let sender = transport;
-  const getSender = () => {
-    if (!sender) {
-      // Loaded only here, so a server with email off never needs the library.
-      const nodemailer = require('nodemailer');
-      sender = nodemailer.createTransport({ url: config.url, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000 });
-    }
-    return sender;
-  };
+function createMail({ configFor = () => null, transport = null, now = Date.now, onLine = () => {} } = {}) {
+  const onFor = (env) => Boolean(configFor(env || ''));
   // Times (ms) by key, kept for at most a day.
   const times = new Map();
   const recent = (key, within) => {
@@ -225,14 +255,16 @@ function createMail({ config = readMailConfig(), transport = null, now = Date.no
     person: `p|${env || ''}|${person}`,
     confirm: `c|${env || ''}|${person}`,
     notices: `n|${env || ''}|${person}`,
-    address: `a|${addressKey(address || '')}`,
+    test: `t|${env || ''}`,
+    address: `a|${env || ''}|${addressKey(address || '')}`,
   });
 
   // Why a message of `kind` to `person` of `env` would not be sent now, or null. 'off', 'confirmHour', 'personDay',
   // 'environmentDay', 'noticeGap'; never the address's own cap (that one is quiet: see send).
   function refusal({ env, person, kind }) {
-    if (!on) return 'off';
+    if (!onFor(env)) return 'off';
     const k = keys(env, person);
+    if (kind === 'test' && recent(k.test, HOUR).length >= LIMITS.testHour) return 'testHour';
     if (kind === 'confirm' && recent(k.confirm, HOUR).length >= LIMITS.confirmHour) return 'confirmHour';
     if (recent(k.person, DAY).length >= LIMITS.personDay) return 'personDay';
     if (recent(k.env, DAY).length >= LIMITS.environmentDay) return 'environmentDay';
@@ -241,7 +273,8 @@ function createMail({ config = readMailConfig(), transport = null, now = Date.no
   }
 
   // Sends one message. Answers { sent: true } or { sent: false, why }, `why` one of refusal()'s words, 'address' (the
-  // address's own cap: the caller answers as if it went), 'bad' (a header refused) or 'failed' (the mail server's). Never throws.
+  // address's own cap: the caller answers as if it went), 'bad' (a header refused), 'auth' (the mail server refused the
+  // account) or 'failed'. What the mail server said is never passed on. Never throws.
   async function send({ env = '', person, kind, to, fromName, replyTo = null, subject, text, unsubscribe = null }) {
     if (!KINDS.includes(kind)) return { sent: false, why: 'bad' };
     const why = refusal({ env, person, kind });
@@ -249,9 +282,10 @@ function createMail({ config = readMailConfig(), transport = null, now = Date.no
       if (why !== 'off') onLine({ level: 'warn', reason: LOG_SAY.capped, detail: why, env, person });
       return { sent: false, why };
     }
+    const account = configFor(env || '');
     let message;
     try {
-      message = buildMessage({ from: config.from, fromName, to, replyTo, subject, text, unsubscribe });
+      message = buildMessage({ from: account.from, fromName, to, replyTo, subject, text, unsubscribe });
     } catch (err) {
       onLine({ level: 'error', reason: LOG_SAY.failed, detail: err instanceof MailError ? err.message : 'bad message', env, person });
       return { sent: false, why: 'bad' };
@@ -265,24 +299,29 @@ function createMail({ config = readMailConfig(), transport = null, now = Date.no
       }
       mark(k.address);
     }
+    if (kind === 'test') mark(k.test);
     mark(k.person);
     mark(k.env);
     if (kind === 'notices') mark(k.notices);
     try {
-      await getSender().sendMail(message);
+      const sender = transport || await connectTo(account);
+      await sender.sendMail(message);
       return { sent: true };
     } catch (err) {
+      // A message that did not go does not count against the day's caps (the ask and the 10-minute gap still do).
+      times.get(k.person)?.pop();
+      times.get(k.env)?.pop();
       // The error's code only (EAUTH, ECONNECTION, a reply code): its message may quote an address.
       const code = err && (typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code) ? err.code : Number.isInteger(err.responseCode) ? String(err.responseCode) : '');
       onLine({ level: 'error', reason: LOG_SAY.failed, detail: code || 'no code', env, person });
-      return { sent: false, why: 'failed' };
+      return { sent: false, why: err && err.code === 'EAUTH' ? 'auth' : 'failed' };
     }
   }
 
-  return { on, host: on ? config.host : null, from: on ? config.from : null, refusal, send };
+  return { onFor, refusal, send };
 }
 
 module.exports = {
-  EMAIL_RE, EMAIL_MAX, LIMITS, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
-  cleanAddress, addressKey, readMailConfig, fromNameOf, replyToOf, makeLinkToken, readLinkToken, confirmMessage, buildMessage, createMail,
+  EMAIL_RE, EMAIL_MAX, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
+  cleanAddress, addressKey, fromNameOf, replyToOf, makeLinkToken, readLinkToken, confirmMessage, testMessage, buildMessage, connectTo, createMail,
 };

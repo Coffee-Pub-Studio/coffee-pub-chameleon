@@ -113,6 +113,39 @@
         </section>
       </div>
 
+      <!-- Notices (plan-added-notices.md): your email address and which notices reach your bell and your email
+           (profile-notices.js). Your own profile only. A switch is shown only for a notice that is sent. -->
+      <div data-part="notices">
+        <section class="sdk-section" id="notice-address" aria-labelledby="notice-address-title" hidden>
+          <h4 class="sdk-section-title" id="notice-address-title">Email address</h4>
+          <label class="sdk-field" id="notice-email-field"><span class="sdk-label">Your email address</span><input id="notice-email" type="email" maxlength="254" autocomplete="email" placeholder="ana@example.com"></label>
+          <span class="sdk-hint" id="notice-email-state"></span>
+          <div class="row">
+            <button class="btn btn-small btn-primary" id="notice-email-save" type="button">Save</button>
+            <button class="btn btn-small" id="notice-email-again" type="button" hidden>Send again</button>
+            <button class="btn btn-small" id="notice-email-remove" type="button" hidden>Remove</button>
+            <span class="status" id="notice-email-status" role="status"></span>
+          </div>
+        </section>
+        <section class="sdk-section" aria-labelledby="notice-bell-title">
+          <h4 class="sdk-section-title" id="notice-bell-title">In the bell</h4>
+          <div class="sdk-choice-list">
+            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Added to or taken off {a space}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-notice="added" data-way="bell"></label>
+            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">My role changes</span></span><input type="checkbox" class="sdk-switch" role="switch" data-notice="role" data-way="bell"></label>
+          </div>
+          <span class="status" id="notice-status" role="status"></span>
+        </section>
+        <section class="sdk-section" id="notice-by-email" aria-labelledby="notice-mail-title" hidden>
+          <h4 class="sdk-section-title" id="notice-mail-title">By email</h4>
+          <span class="sdk-hint" id="notice-mail-hint"></span>
+          <div class="sdk-choice-list">
+            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label" data-fill>Added to or taken off {a space}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-notice="added" data-way="email"></label>
+            <label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">My role changes</span></span><input type="checkbox" class="sdk-switch" role="switch" data-notice="role" data-way="email"></label>
+          </div>
+        </section>
+        <p class="sdk-hint" id="notice-mail-off" hidden>Email is not set up here.</p>
+      </div>
+
       <div data-part="signin">
         <!-- Two-step sign-in: a code from an authenticator app after the password (plans/plan-mfa.md). Your own to turn on
              and off; an admin editing someone can only reset theirs; an admin under the server's lockout bypass can reset

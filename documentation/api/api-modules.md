@@ -677,21 +677,36 @@ A member can link the GitHub account that is theirs, by signing in to GitHub thr
 
 `GET /api/me` carries `github` (`{ login }` or `null`; never the account's id) and `githubApp` (`{ on, why }`: whether a link can be made on this server, and the Profile row's sentence when it can't: "This server has no GitHub app, so a GitHub account can't be linked.", or the app's or the terms' sentence). A GitHub account links to at most one person in an environment. The person's record keeps `github: { id, login, at }`; the pull matches by `id`, so a renamed account stays linked, and the stored login is refreshed when GitHub gives a new one.
 
+### Email: the environment's mail account
+
+Each environment sends through its own mail account, which its owner enters in Manage > Email. With none, that environment sends nothing. These routes are for owners and the admin only: a moderator, member, guest, agent or demo account gets 403. The password is write-only: no answer, owner's copy or log line holds it; it is sealed in `modules/secrets.json`, and the other settings are in `mail.json`.
+
+| Call | Purpose |
+|---|---|
+| `GET /api/mail` | 200 `{ mail: { configured, server, port, security, user, from, site, passwordSet, passwordUnreadable? } }`. `site` is the address every link in an email opens. |
+| `PUT /api/mail` | Body `{ server, port, security, user?, password?, from, site? }` and nothing else; 200 `{ mail }`. `site` is a scheme, a host and a port, such as `https://play.example.com`; absent, the saved one stays, or on a first save the address the owner reached the site by is kept. On a hosted environment its host name must be the environment's own. `port` is the number 25, 465, 587 or 2525; `security` is `"starttls"` (required) or `"tls"`. An empty or absent `password` keeps the saved one only while server, port, security and user name are unchanged. 400, each with one sentence: "Give the name of a mail server on the internet, such as smtp.example.com." (also for a name that is not found or that leads to a private, loopback, link-local or metadata address), "The port is 25, 465, 587 or 2525.", "Choose TLS or STARTTLS.", "Enter the password for this mail account.", "Give the address messages are sent from, such as no-reply@example.com.", "Give this site's address, such as https://play.example.com.", "The site address must be this site's own." 429 after 20 saves an hour for the environment: "You saved the mail account 20 times in the last hour. Try again later." |
+| `DELETE /api/mail` | Removes the account and its password. 200 `{ mail }`. |
+| `POST /api/mail/test` | Body `{ to }`. 200 `{ sent: true }`. 400 for no address; 409 "Save the mail account first."; 429 "You sent 5 test messages in the last hour. Try again later." (5 an hour per environment, and the daily limits); 502 "The mail server did not accept the user name and password." or "The test message could not be sent. Check the server, port, security, user name and password." What the mail server said is never passed on. |
+
+The server's name is resolved again before every send, and the connection goes to the address just checked, with the certificate checked against the name.
+
+A notice of a person's access (added to or taken off a space, a role change, an approved request to enter) whose Email switch is on, for a confirmed address, waits 10 minutes; then one plain-text message carries every such notice still unread. At most one message per person per 10 minutes, 20 a day, and 500 a day per environment; a failed send is tried again for 24 hours. The queue is `mail-queue.json` (notice ids, no text). A Bell switch that is off keeps the notice out of the bell, the count and the live stream.
+
 ### A person's own email address
 
-Sending email is off unless the server has `SMTP_URL` and `MAIL_FROM` ([architecture-overview](../architecture/architecture-overview.md), "Email and notices of access"). These routes are for the person themselves only: the body names nobody, and no owner or admin can read or set another person's address. A guest, an agent, the host admin's stand-in and a demo account get 403.
+These routes are for the person themselves only: the body names nobody, and no owner or admin can read or set another person's address. A guest, an agent, the host admin's stand-in and a demo account get 403.
 
 `GET /api/me` carries `mailOn` (whether the server can send), `email` (`{ address, confirmed }` or `null`, only in the person's own answer) and `notices`: `{ added: { bell, email }, role: { bell, email }, named: { bell, email } }`, every switch `true` unless the person turned it off.
 
 | Call | Purpose |
 |---|---|
-| `PUT /api/me/email` | Body `{ address }` and nothing else. Keeps the address as unconfirmed and sends a confirm link to it; 200 `{ email: { address, confirmed } }`. The address already confirmed sends nothing. 400 "Give your email address, such as ana@example.com."; 409 "Email is not set up on this server."; 429 after 3 confirm messages an hour, or past the person's 20 a day or the environment's 500 a day; 502 "The confirm message could not be sent. Try again later." The address's own limit of 5 a day across the server answers as a success and sends nothing. |
+| `PUT /api/me/email` | Body `{ address }` and nothing else. Keeps the address as unconfirmed and sends a confirm link to it; 200 `{ email: { address, confirmed } }`. The address already confirmed sends nothing. 400 "Give your email address, such as ana@example.com."; 409 "Email is not set up here."; 429 after 3 confirm messages an hour, or past the person's 20 a day or the environment's 500 a day; 502 "The confirm message could not be sent. Try again later." The address's own limit of 5 a day from one environment answers as a success and sends nothing. |
 | `DELETE /api/me/email` | Removes the address and its confirmation. 200 `{ email: null }`. |
-| `PATCH /api/me/notices` | Body `{ <added or role or named>: { bell?, email? } }`, booleans; 200 `{ notices }`; 400 "Send the switches as JSON, such as {\"added\":{\"email\":false}}." for any other shape; 409 for turning email on while the server has none; 400 "Confirm your email address before turning email on." without a confirmed address. These switches are kept; no notice goes by email yet. |
-| `GET /email/confirm/<token>` | The link in the confirm message: a page that says "Your email is confirmed." (200), or "This link has ended. Send a new one from Profile." (410). The token is signed, names the account and the address, and lasts 24 hours; no session is needed. |
+| `PATCH /api/me/notices` | Body `{ <added or role or named>: { bell?, email? } }`, booleans; 200 `{ notices }`; 400 "Send the switches as JSON, such as {\"added\":{\"email\":false}}." for any other shape; 409 for turning email on while the environment has no mail account; 400 "Confirm your email address before turning email on." without a confirmed address. A `named` switch is kept, but no such notice is sent yet. |
+| `GET /email/confirm/<token>` and `POST /email/confirm/<token>` | The link in the confirm message: a page with one button, "Confirm my email". Opening it changes nothing; the `POST` confirms and says "Your email is confirmed." (200), or "This link has ended. Send a new one from Profile." (410). The token is signed, names the account and the address, and lasts 24 hours; no session is needed. |
 | `GET /email/off/<token>` and `POST /email/off/<token>` | A page with one button, "Turn off email" (the `POST` is also what a mail program's one-click unsubscribe sends), which turns every email switch off: "Email notices are off. Turn them on again in Profile." 410 "This link has ended." for a bad or old token (60 days). |
 
-The pages answer `Cache-Control: no-store` and are not framed. Read as code; no check was run for this section.
+The pages answer `Cache-Control: no-store` and are not framed.
 
 ## Module uploads
 
