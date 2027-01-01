@@ -52,8 +52,15 @@ run that built the image you want, and copy the first 7 characters of its commit
 **Space on the NAS.** The image needs several GB free. If creating the container fails with "no space left on device", clear unused images and stopped containers in Container Station, then create it again. If the NAS keeps an old copy of `:latest`, it may start the old version. Pin an exact tag, such as `:sha-` followed by the first 7 characters of the commit, or remove the old image before you create the container.
 
 Camera access requires HTTPS, which the proxy provides. Players need nothing but a browser. LiveKit
-1.12 or newer is required; the compose file pulls the latest release. With no LiveKit, **Manage** > **Modules** shows
+1.14 or newer is required; the compose file names the latest release. With no LiveKit, **Manage** > **Modules** shows
 "Voice and video are not set up on this server" on the Conference card, with its switch off.
+
+**If you installed with an earlier compose file.** Do these in order:
+
+1. Pull LiveKit 1.14 or newer first. A `latest` image that the server has cached may be old, and a LiveKit older than
+   1.14 will not start with the line in the next step.
+2. In your compose file, under `LIVEKIT_CONFIG`, add `token_revocation: { enabled: true }` at the same level as `keys:`,
+   then redeploy.
 
 ## Let uploaded modules act for agents (optional)
 

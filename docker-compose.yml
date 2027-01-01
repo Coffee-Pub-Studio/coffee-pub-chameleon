@@ -5,7 +5,7 @@ version: "3.7"
 
 services:
   livekit:
-    image: livekit/livekit-server:latest # voice and video (1.12 or newer); the app starts without it
+    image: livekit/livekit-server:latest # voice and video (1.14 or newer; an older one stops at token_revocation); the app starts without it
     container_name: chameleon-livekit
     restart: unless-stopped
     network_mode: bridge
@@ -27,8 +27,8 @@ services:
           udp_port: 3478
         keys:
           CHANGE_ME_API_KEY: CHANGE_ME_API_SECRET
-        logging:
-          level: info
+        token_revocation: { enabled: true } # someone taken off a call can't go back on it with the pass they had
+        logging: { level: info }
 
   chameleon:
     # Pin the tag: the first 7 characters of the commit on the GitHub Actions run you want (sha-1a2b3c4).
