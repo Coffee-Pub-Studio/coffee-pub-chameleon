@@ -95,7 +95,7 @@ function readSession(secret, token, lookup) {
     return null;
   }
   if (typeof data.t !== 'number' || Date.now() - data.t > SESSION_DAYS * 86400000) return null;
-  const user = lookup(data.u);
+  const user = lookup(data.u, data.t); // `t`, when it was issued: for a lookup that ends sessions older than something
   if (!user || userStamp(user) !== data.s) return null;
   return user;
 }

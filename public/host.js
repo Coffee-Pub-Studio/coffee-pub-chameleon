@@ -1205,13 +1205,15 @@ function followTemplates() {
   }, 1500);
 }
 
-// The host admins: a row each with whether their two-step sign-in is on. Never the last one, and never yourself, is removed.
+// The host admins: a row each with whether their two-step sign-in is on, or that they are switched off (ADMIN_LOGIN moved
+// away from them). Never the last one who is on, and never yourself, is removed.
 function renderAdmins() {
   const admins = settings.hostAdmins || [];
   const me = hostMe && hostMe.admin ? hostMe.admin.key : '';
+  const on = admins.filter((a) => !a.off).length;
   $('admins').innerHTML = admins.map((a) => `<tr data-key="${escapeHtml(a.key)}"><th scope="row">${escapeHtml(a.login)}${a.key === me ? '<span class="sdk-table-sub">You</span>' : ''}</th>`
-    + `<td><span class="sdk-status"${a.mfaEnrolled ? ' data-tone="ok"' : ''}>${a.mfaEnrolled ? 'Two-step on' : 'Two-step off'}</span></td>`
-    + `<td class="hc-more-cell">${a.key === me || admins.length < 2 ? '' : `<button class="btn btn-small btn-danger" type="button" data-action="remove-admin" aria-label="Remove ${escapeHtml(a.login)}">Remove</button>`}</td></tr>`).join('');
+    + `<td><span class="sdk-status"${!a.off && a.mfaEnrolled ? ' data-tone="ok"' : ''}>${a.off ? 'Switched off' : a.mfaEnrolled ? 'Two-step on' : 'Two-step off'}</span></td>`
+    + `<td class="hc-more-cell">${a.key === me || (!a.off && on < 2) ? '' : `<button class="btn btn-small btn-danger" type="button" data-action="remove-admin" aria-label="Remove ${escapeHtml(a.login)}">Remove</button>`}</td></tr>`).join('');
 }
 
 // --- creating one ----------------------------------------------------------------------------------------------

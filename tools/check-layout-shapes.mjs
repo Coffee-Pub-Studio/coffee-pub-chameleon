@@ -37,8 +37,9 @@ const PLAN = [
   { id: 'two-large-right-split', areas: 4, columns: [T, T, T], stacked: [3, 4] },
   { id: 'two-large-left-split', areas: 4, columns: [T, T, T], stacked: [1, 2] },
   { id: 'quarters', areas: 4, columns: [50, 50], stacked: [1, 2, 3, 4] },
+  { id: 'large-two-splits', areas: 5, columns: [50, 25, 25], stacked: [2, 3, 4, 5] },
 ];
-const PLAN_GRID = [100, 50, 200 / 3, 100 / 3];
+const PLAN_GRID = [100, 50, 200 / 3, 100 / 3, 25];
 
 let n = 0;
 const ok = (cond, label) => { assert.ok(cond, label); n += 1; };
@@ -57,10 +58,10 @@ fs.rmSync(dir, { recursive: true, force: true });
 const plain = (v) => JSON.parse(JSON.stringify(v));
 same(plain(SHAPES), plain(PLAN), 'the server list is the plan table');
 same(plain(page.SHAPES), plain(PLAN), 'the page list is the plan table');
-same(plain(GRID), plain(PLAN_GRID), 'the grid is full, halves and thirds');
+same(plain(GRID), plain(PLAN_GRID), 'the grid is full, halves, thirds and quarters');
 ok(SHAPES.every((s, i) => s.columns.every((c, j) => c === PLAN[i].columns[j])), 'the shares match the plan to the last digit');
-same(SHAPES.map((s) => s.id), ['one', 'two-equal', 'wide-narrow', 'three-equal', 'tall-split', 'wide-split', 'two-large-right-split', 'two-large-left-split', 'quarters'], 'the nine shapes, in order');
-same(SHAPES.map((s) => s.areas), [1, 2, 2, 3, 3, 3, 4, 4, 4], 'areas per shape');
+same(SHAPES.map((s) => s.id), ['one', 'two-equal', 'wide-narrow', 'three-equal', 'tall-split', 'wide-split', 'two-large-right-split', 'two-large-left-split', 'quarters', 'large-two-splits'], 'the ten shapes, in order');
+same(SHAPES.map((s) => s.areas), [1, 2, 2, 3, 3, 3, 4, 4, 4, 5], 'areas per shape');
 for (const s of SHAPES) {
   ok(s.columns.every((c) => GRID.some((g) => near(g, c))), `${s.id}: every share is on the grid`);
   ok(near(s.columns.reduce((a, b) => a + b, 0), 100), `${s.id}: columns add up to 100`);
@@ -132,6 +133,9 @@ bad({ shape: 'two-large-left-split', areas: ['calendar', null, null, null] }, "C
 bad({ shape: 'quarters', areas: [null, null, null, 'calendar'] }, "Calendar can't share a column, and every area of this shape does; pick another shape.", 'quarters: Calendar anywhere');
 good({ shape: 'two-large-left-split', areas: ['goals', 'documents', 'calendar', 'maps'] }, 'two-large-left-split: composites in areas 3 and 4');
 good({ shape: 'quarters', areas: ['goals', 'documents', 'todo', null] }, 'quarters: ordinary modules');
+good({ shape: 'large-two-splits', areas: ['calendar', 'goals', 'documents', 'todo', null] }, 'large-two-splits: a composite in the large area');
+bad({ shape: 'large-two-splits', areas: [null, null, null, null, 'maps'] }, "Maps can't share a column; put it in area 1.", 'large-two-splits: Maps stacked');
+bad({ shape: 'large-two-splits', areas: [null, null, null, null] }, 'This shape has 5 areas.', 'large-two-splits: four areas');
 bad({ shape: 'tall-split', areas: [null, 'calendar', null] }, "Chameleon Calendar can't share a column; put it in area 1.", 'the module name as a person reads it', { names: { calendar: 'Chameleon Calendar' } });
 bad({ shape: 'tall-split', areas: [null, 'calendar', null] }, '"calendar" is not a module you can use here.', 'a module not allowed here gets that sentence, not the stack one', { modules: ['documents'] });
 good({ shape: 'tall-split', areas: [null, 'todo', null] }, 'To-do has its own window: it stacks, the Calendar on or off');

@@ -1205,7 +1205,7 @@ A space's canvas is shown as **tabs**, and each tab is a workspace ([plan-worksp
 
 Only a space has layouts: an aside's id answers 404. A guest (with the space's guest link, `?guest=<token>`) reads the layouts for everyone and keeps nothing.
 
-A layout for everyone is `{ id, name, by, at, icon?, shape, areas, shared: true }`. `shape` is one of nine ids and `areas` lists, area by area, a module id or `null` for an empty area ([architecture-canvas](../architecture/architecture-canvas.md)). Limits: 10 layouts for everyone per space; a name is at most 40 characters. `icon` is a Font Awesome name from the environment's icon list (400 "Pick an icon from the list." otherwise).
+A layout for everyone is `{ id, name, by, at, icon?, shape, areas, shared: true }`. `shape` is one of ten ids and `areas` lists, area by area, a module id or `null` for an empty area ([architecture-canvas](../architecture/architecture-canvas.md)). Limits: 10 layouts for everyone per space; a name is at most 40 characters. `icon` is a Font Awesome name from the environment's icon list (400 "Pick an icon from the list." otherwise).
 
 ### The shapes
 
@@ -1222,8 +1222,9 @@ A layout for everyone is `{ id, name, by, at, icon?, shape, areas, shared: true 
 | `two-large-right-split` | 4 | thirds | 3 and 4 |
 | `two-large-left-split` | 4 | thirds | 1 and 2 |
 | `quarters` | 4 | 50, 50 | 1 and 2, 3 and 4 |
+| `large-two-splits` | 5 | 50, 25, 25 | 2 and 3, 4 and 5 |
 
-The last three are new: two full-height areas and a stack of two (either way round), and a two-by-two grid. A stacked area cannot hold Calendar or Maps (they read as composites there), nor Chat or the conference anywhere.
+The last four are for wide screens: two full-height areas and a stack of two (either way round), a two-by-two grid, and one large area, half the width, beside two stacks of two. A stacked area cannot hold Calendar or Maps (they read as composites there), nor Chat or the conference anywhere.
 
 ### The routes
 

@@ -2333,7 +2333,7 @@ html:has(> body > .page-bar) {
   flex: none;
 }
 
-/* A tool's word under its icon (nav-bar.js, `short`: Rejoin call's "Rejoin", the "..."'s "More", Leave): the tab's label,
+/* A tool's word under its icon (nav-bar.js, `short`: Back to <space>'s "Back", the "..."'s "More", Leave): the tab's label,
    only where the space bar is the phone's tab bar (system.css, tabbar block). */
 .subnav .sdk-tabbar-label {
   display: none;
@@ -3357,7 +3357,7 @@ body.in-space .topbar {
   background: none;
 }
 
-/* An aside's parent segment: a button that reads as a link (it does what Rejoin call does). */
+/* An aside's parent segment: a button that reads as a link (it goes back to that space). */
 .topbar .crumb-link {
   border: 0;
   background: none;
@@ -3688,6 +3688,27 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   outline-offset: 2px;
 }
 
+/* A call control with words (Back to <space>): the round button as a pill, as tall as the others, a long name cut with
+   an ellipsis (the whole one is its tooltip and accessible name). */
+.fbtn.fbtn-label {
+  width: auto;
+  max-width: 220px;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  font-size: var(--text-13);
+  font-weight: var(--weight-medium);
+}
+
+.fbtn.fbtn-label[hidden] {
+  display: none;
+}
+
+.fbtn.fbtn-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* mic, audio, camera, layout and Pop out each carry a small caret in their corner
    that opens just that control's own settings, instead of the whole thing. The
    caret is its own small button (a 12px box, its own hit area) tucked into the
@@ -3911,6 +3932,26 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
 
 .no-call-hint .install-hint:not([hidden]) {
   display: block;
+}
+
+/* The way back under Join the call, in an aside: one line, a long name cut with an ellipsis. */
+.no-call .no-call-back {
+  max-width: 100%;
+}
+
+.no-call .no-call-back[hidden] {
+  display: none;
+}
+
+.no-call .no-call-back i {
+  font-size: inherit;
+  opacity: 1;
+}
+
+.no-call .no-call-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .no-call .no-call-join i {
@@ -4678,6 +4719,9 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   }
   .fbtn {
     --action-btn-h: 40px;
+  }
+  .fbtn.fbtn-label {
+    max-width: 140px;
   }
 }
 
@@ -8985,7 +9029,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   line-height: 1;
 }
 
-/* Step 1: the nine shapes, three rows of three at any width. */
+/* Step 1: the ten shapes, rows of three at any width. */
 .layout-picker-shapes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

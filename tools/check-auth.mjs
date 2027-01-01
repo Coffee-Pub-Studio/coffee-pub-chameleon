@@ -317,6 +317,28 @@ test('a single install\'s admin: made, reset only when the password differs, an 
     assert.equal(store.userByLogin('pat').role, 'member', 'a member is never made admin without a password');
     ({ store, lines } = start({ login: 'pat', password: 'pat-password-1' }));
     assert.equal(store.userByLogin('pat').role, 'admin', 'with ADMIN_PASSWORD, the account ADMIN_LOGIN names is the admin, as it always was');
+    // ADMIN_LOGIN moved (Thomas, 2026-12-31): the account it named before is an ordinary member, never an owner.
+    const roles = () => Object.fromEntries(['gm', 'olive', 'pat'].map((l) => [l, store.userByLogin(l)?.role]));
+    const patHash = store.userByLogin('pat').passwordHash;
+    ({ store, lines } = start({ login: 'gm', password: 'gm-password-1' }));
+    assert.deepEqual(roles(), { gm: 'admin', olive: 'owner', pat: 'member' }, 'moved back to gm');
+    assert.equal(store.userByLogin('pat').passwordHash, patHash, 'the old one keeps its password');
+    assert.deepEqual(lines.filter((l) => l.includes('no longer')), ['"pat" is no longer the server\'s admin: ADMIN_LOGIN names "gm". It is a member now.']);
+    ({ store, lines } = start({ login: 'GM', password: 'gm-password-1' }));
+    assert.deepEqual([roles().gm, lines.filter((l) => l.includes('no longer'))], ['admin', []], 'the same login written otherwise: nothing moves');
+    // Nothing moves unless the account it names can be the admin.
+    ({ store } = start({ login: 'olive', password: undefined }));
+    assert.deepEqual(roles(), { gm: 'admin', olive: 'owner', pat: 'member' }, 'no ADMIN_PASSWORD: the admin stays');
+    ({ store } = start({ login: 'nobody', password: undefined }));
+    assert.deepEqual([roles().gm, store.userByLogin('nobody')], ['admin', null], 'a mistyped login with no password: the admin stays');
+    const bot = store.addAgent({ displayName: 'Bot', onBehalfOf: store.userByLogin('olive').key });
+    ({ store } = start({ login: bot.login, password: 'bot-password-1' }));
+    assert.equal(roles().gm, 'admin', 'an agent\'s login: the admin stays');
+    // A mistyped or empty ADMIN_LOGIN with a password makes that account the admin: there is always exactly one.
+    ({ store } = start({ login: 'gmm', password: 'gm-password-1' }));
+    assert.deepEqual([store.serverAdmins().map((u) => u.login), roles().gm], [['gmm'], 'member'], 'mistyped');
+    ({ store } = start({ login: '', password: 'gm-password-1' }));
+    assert.deepEqual(store.serverAdmins().map((u) => u.login), ['admin'], 'empty: the login is "admin"');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

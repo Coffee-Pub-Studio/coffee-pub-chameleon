@@ -402,7 +402,7 @@ test('the phone\'s fold of the space bar\'s right zone: every tool but Leave and
   // The page marks them so; a module can set none of it.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /id: 'leave-space', order: 999, phone: 'bar',/);
-  assert.match(space, /id: 'rejoin-call', order: 52, phone: 'bar', short: 'Rejoin',/);
+  assert.match(space, /id: 'rejoin-call', order: 52, phone: 'bar', short: 'Back',/);
   assert.match(space, /id: 'fullscreen-toggle',[^\n]*activeLabel: 'Exit full screen', phone: 'popout',/);
   assert.match(space, /id: 'popout',[^\n]*activeLabel: 'Pop it back in', phone: 'popout',/);
   const [m] = cleanModuleTools('todo', [{ id: 'a', icon: 'x', label: 'x', phone: 'bar', short: 'A', activeLabel: 'B', fold: false }]);
@@ -1529,7 +1529,7 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.match(src, /register\(\{ bar, zone: 'right', group: 'leave', id: 'subnav-more', order: 998, afterTabs: true, fold: false, icon: 'ellipsis-vertical', label: 'More', element: more, visible: \(\) => fold\.showMore \}\);/, 'the space bar\'s "..." as before');
   assert.match(src, /attachFold\(bar, el\);\n\s*draw\(bar\);/, 'both bars get a "..."');
   // The space page: Layout, Full screen and Pop out show on every layout tab, not in an aside; Pull participants back
-  // in every view; Rejoin call only where the bar is the tab bar (the top bar's aside-rejoin is the other); the view and the
+  // in every view; the tab bar's way back from an aside only where the bar is the tab bar; the view and the
   // phone's width decide where they go and whether they show.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /id: 'module-chooser', order: 1, fold: false, icon: 'object-group', label: word\('module', \{ many: true, cap: true \}\), element: moduleChooser, visible: \(\) => phoneWidth\(\), workspace: 'only' \}\);/);
@@ -1537,7 +1537,7 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   assert.match(space, /id: 'popout',[^\n]*phone: 'popout', workspace: 'only', place: 'end',/);
   assert.match(space, /id: 'recall-button', order: 51,[^\n]*labelled: true, workspace: 'every', visible: \(\) => recallWanted\('recall-button'\),/);
   assert.match(space, /id: 'end-private-button', order: 53,[^\n]*labelled: true, workspace: 'every', visible: \(\) => recallWanted\('end-private-button'\),/);
-  assert.match(space, /id: 'rejoin-call', order: 52, phone: 'bar', short: 'Rejoin',[^\n]*visible: \(\) => Boolean\(currentSpace && currentSpace\.isAside && currentSpace\.origin\) && phoneWidth\(\),/);
+  assert.match(space, /id: 'rejoin-call', order: 52, phone: 'bar', short: 'Back',[^\n]*visible: \(\) => Boolean\(currentSpace && currentSpace\.isAside && currentSpace\.origin\) && phoneWidth\(\),/);
   assert.match(space, /const workspaceShown = \(\) => true;\nnav\.setWorkspace\(\{ shown: workspaceShown \}\);/, 'the Layout menu, Full screen and Pop out on every layout tab, and in an aside (plan-layout-views.md, decision 5: "the layout menu stays where it is and as it is")');
   assert.ok(!/workspaceShown = [^\n]*currentLayoutTab/.test(space), 'which tab is shown never hides the Workspace\'s tools');
   assert.ok(!/modules-toggle/.test(space), 'the Layout button is gone: Set up\'s Show tab holds the menu');
@@ -1692,7 +1692,7 @@ test('the breadcrumb: nothing on home; a space\'s name; an aside\'s parent (Rejo
   assert.deepEqual(crumbSegments({ space: null }), []);
   assert.deepEqual(crumbSegments({ space: { name: 'Disneyland' } }), [{ label: 'Disneyland', current: true }]);
   assert.deepEqual(crumbSegments({ space: { isAside: true }, parentName: 'Disneyland', asideWord: 'Aside', others: ['Michelle Obama', 'Sam'] }), [
-    { label: 'Disneyland', current: false, action: 'rejoin', title: 'Rejoin call in Disneyland' },
+    { label: 'Disneyland', current: false, action: 'rejoin', title: 'Back to Disneyland' },
     { label: 'Aside: Michelle, Sam', current: true },
   ]);
   assert.deepEqual(crumbSegments({ space: { isAside: true }, asideWord: 'Side chat' }), [{ label: 'Side chat', current: true }]);
@@ -1703,7 +1703,7 @@ test('the anchor on the space page: the space\'s breadcrumb, nothing while home 
   assert.deepEqual(anchorSegments({ space: { name: 'Paris' }, viewingHome: true }), [], 'home over the space: empty (the pill is a later step)');
   assert.deepEqual(anchorSegments({ space: null, viewingHome: true }), []);
   assert.deepEqual(anchorSegments({ space: null, guestSpaceName: 'Disneyland' }), [{ label: 'Disneyland', current: true }]);
-  assert.equal(anchorSegments({ space: { isAside: true }, parentName: 'Disneyland', asideWord: 'Aside', others: ['Max'] })[0].title, 'Rejoin call in Disneyland');
+  assert.equal(anchorSegments({ space: { isAside: true }, parentName: 'Disneyland', asideWord: 'Aside', others: ['Max'] })[0].title, 'Back to Disneyland');
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const crumb = space.slice(space.indexOf('function updateCrumb('), space.indexOf('\n}\n', space.indexOf('function updateCrumb(')));
   assert.match(crumb, /anchorSegments\(\{ space, viewingHome,/, 'updateCrumb draws anchorSegments');
@@ -2980,7 +2980,7 @@ test('Set up: the line after Save says what was saved and what to do next', () =
 // The one bar (plan-one-bar.md, decisions 1, 6, 9 and 10, step 7): in a space the top bar's left zone is the space's
 // name with the switcher's caret as one control, the layout tabs (plan-layout-views.md: Calendar and Map are layouts,
 // their composite on the canvas), then the chip; the right zone Set up, the bell and your picture. The environment's
-// Calendar and Map are in the profile menu. A guest's bar is the name alone; an aside's the switcher, Rejoin call and
+// Calendar and Map are in the profile menu. A guest's bar is the name alone; an aside's the switcher and
 // your picture.
 test('the one bar: the switcher out of the top bar wider than a phone (the left nav\'s project card says where you are), in its left zone on a phone; no view frame, the composite\'s frame keeps the links a view\'s page had', () => {
   const primary = fs.readFileSync(path.join(ROOT, 'public/primary-nav.js'), 'utf8');
@@ -3007,7 +3007,10 @@ test('the one bar: the switcher out of the top bar wider than a phone (the left 
   assert.match(canvasJs, /if \(guestToken\) q\.set\('guest', guestToken\);\n\s*else if \(typeof frameParams === 'function'\) for \(const \[k, v\] of frameParams\(\)\) if \(!q\.has\(k\)\) q\.set\(k, v\);/, 'the composite\'s page gets the handoff, its space kept');
   assert.match(space, /window\.closeProfileOverlay = \(\) => \{\n\s*if \(!\$\('page-overlay-frame'\)\.hidden\) closeOverlay\(\);\n\s*else backInComposite\(document\.activeElement\);/, 'a Back inside a composite\'s frame goes back to its page');
   assert.match(space, /function backInComposite\(frame\) \{\n\s*if \(!frame \|\| !frame\.matches\?\.\('iframe\[data-composite\]'\)\) return;[^\n]*\n\s*const own = frame\.getAttribute\('src'\);\n\s*if \(own\) frame\.src = own;/);
-  assert.match(space, /nav\.register\(\{ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside', groupOrder: 80, order: 1, [^\n]*labelled: true, visible: \(\) => oneBar\(\) && inAside\(\) && Boolean\(currentSpace\.origin\) && !phoneWidth\(\), onClick: \(\) => returnFromAside\(\) \}\)/, 'an aside\'s bar: Rejoin call before Set up (85), the bell (90) and you');
+  assert.ok(!/aside-rejoin/.test(space), 'an aside\'s top bar has no way back of its own: it is beside hang-up (GitHub #2261)');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8'), /id="back-to-call"[^\n]*\n\s*<button class="fbtn danger" id="hangup"/, 'Back to <space> sits beside hang-up in the call bar');
+  assert.match(fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8'), /id="no-call-join"[^\n]*\n\s*<button class="btn no-call-back" id="no-call-back"/, 'and under Join the call before joining');
+  assert.match(space, /\$\('back-to-call'\)\.addEventListener\('click', \(\) => returnFromAside\(\)\);\n\$\('no-call-back'\)\.addEventListener\('click', \(\) => returnFromAside\(\)\);/);
   assert.match(space, /if \(oneBar\(\)\) \{[^\n]*\n\s*spaceSwitcher\.replaceChildren\(setupNameInput\);/, 'Set up\'s name input takes the switcher\'s place, in the nav or the top bar');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   assert.ok(!/view-frame/.test(html), 'no view frame between the column and the canvas');

@@ -359,6 +359,7 @@ function followAside() {
   if (name !== spaceName) { spaceName = name; updateCrumb(); }
   paintAsideChat();
   syncWhoIsInCall();
+  paintBackToCall();
 }
 
 async function loadPresence() {
@@ -1789,8 +1790,9 @@ function registerWordTools() {
   tabRole('leave-space', 'leave'); // the readable red in the tab bar
 }
 registerWordTools();
-// Rejoin call is the tab bar's; wider than a phone the top bar has its own (aside-rejoin, the one bar section below).
-nav.register({ ...SPACE_TOOL, id: 'rejoin-call', order: 52, phone: 'bar', short: 'Rejoin', icon: 'circle-left', label: 'Rejoin call', visible: () => Boolean(currentSpace && currentSpace.isAside && currentSpace.origin) && phoneWidth(), onClick: () => returnFromAside() });
+// The way back from an aside, in the tab bar on a phone; the call's own button is in the call bar and under Join the call
+// (paintBackToCall, which also names it for the space it goes back to).
+nav.register({ ...SPACE_TOOL, id: 'rejoin-call', order: 52, phone: 'bar', short: 'Back', icon: 'circle-left', label: 'Back', visible: () => Boolean(currentSpace && currentSpace.isAside && currentSpace.origin) && phoneWidth(), onClick: () => returnFromAside() });
 tabRole('rejoin-call', 'join'); // the call's ok colour in the tab bar
 // On a phone the header's links are a menu (see brand.js), and the call's settings would otherwise
 // only be reachable from the Conference view's toolbar. This tool, in the menu only (its class, see style.css) and
@@ -1962,6 +1964,7 @@ function syncCallControl() {
   paintJoinCall();
   paintCallTab(); // and Online is the call item on a phone while on the call
   syncColumn(); // and in the always-on column, where the two are wider than a phone
+  paintBackToCall();
 }
 // The conference's "Not in a call" note lists who is in the call now: the live stream's people on the call (what
 // /api/presence reports as inCall), with their picture in this space, else their first letter. Kept live by the
@@ -2006,6 +2009,32 @@ function initialOf(name) {
   el.className = 'sdk-avatar-ini';
   el.textContent = String(name || '?').trim().charAt(0).toUpperCase() || '?';
   return el;
+}
+
+// --- Back to the space (GitHub #2261) ---------------------------------------------------------------
+// In an aside pulled out of a space: "Back to <space name>", beside the hang-up button on the call, under Join the call
+// before joining, on the aside's card and in the phone's tab bar (whose word is the short "Back").
+function backLabel(aside = currentSpace) {
+  const from = presenceSpaces.find((r) => r.id === aside?.origin);
+  return `Back to ${from && !from.isAside ? spaceDisplayName(from) : `the ${word('space')}`}`;
+}
+function paintBackToCall() {
+  const there = entered && inAside() && Boolean(currentSpace.origin);
+  const label = there ? backLabel() : '';
+  const tab = nav.get('rejoin-call');
+  if (there && tab.label !== label) nav.register({ ...tab, label });
+  let refit = false;
+  // The call bar's is on the call only: before joining, the note's button is the one.
+  for (const [button, shown] of [[$('back-to-call'), there && inCall], [$('no-call-back'), there]]) {
+    const text = button.querySelector('span');
+    if (button.id === 'back-to-call') refit ||= button.hidden === shown || (shown && text.textContent !== label);
+    button.hidden = !shown;
+    if (!shown) continue;
+    text.textContent = label;
+    button.dataset.tip = label;
+    button.setAttribute('aria-label', label);
+  }
+  if (refit) fitFloatbar();
 }
 
 // --- Join the call (GitHub #165) ---------------------------------------------------------------------
@@ -3833,8 +3862,6 @@ function paintSpaceSwitcher(seg, icon) {
   spaceSwitcherButton.title = text;
   spaceSwitcherButton.setAttribute('aria-label', text);
 }
-// In an aside pulled out of a space (decision 10): Rejoin call beside your picture. The phone keeps it in the tab bar.
-nav.register({ id: 'aside-rejoin', bar: 'primary', zone: 'right', group: 'aside', groupOrder: 80, order: 1, icon: 'circle-left', label: 'Rejoin call', labelled: true, visible: () => oneBar() && inAside() && Boolean(currentSpace.origin) && !phoneWidth(), onClick: () => returnFromAside() });
 // --- end the one bar ---
 
 // --- Set up (space-setup.js) ----------------------------------------------------------------------------
@@ -4958,6 +4985,12 @@ function showFavoritesNote(text) {
   favoritesNote.style.left = `${Math.round(Math.max(8, Math.min(at.left, view.innerWidth - favoritesNote.offsetWidth - 8)))}px`;
   favoritesNoteTimer = setTimeout(() => showFavoritesNote(''), 6000);
 }
+// A workspace a person lands on or picks is what a phone shows (it starts on the chat): the Conference its call (plan-workspaces.md,
+// step 7), any other its module. Wider, everything shows already.
+function showPicked(id) {
+  if (id !== 'conference') canvas.showWork();
+  else if (phoneWidth()) canvas.showBuiltin('conference');
+}
 // The layout shown now: the canvas's tab.
 const shownLayoutTab = () => currentLayoutTab;
 // The workspace a visit opens on (plan-shared-workspaces.md, decisions 5, 13, 14 and 20; opens-with.js firstVisitLayout): this
@@ -5184,7 +5217,7 @@ function openFromDashboard(target, event) {
   if (target.retry) { spaceDash.retry(); return; }
   if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone's call is the canvas's view
   if (target.continue) {
-    if (target.continue === currentLayoutTab) { hideDashboard(); canvas.showWork(); rememberLayout(currentLayoutTab); return; }
+    if (target.continue === currentLayoutTab) { hideDashboard(); showPicked(currentLayoutTab); rememberLayout(currentLayoutTab); return; }
     pressLayoutTab(target.continue);
     return;
   }
@@ -5246,7 +5279,7 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false, leave
     if (id === 'conference') syncConferenceView(); // whatever the load did: the tab shown and the page agree
   }
   if (id === 'conference') layoutNote('Conference layout.');
-  else if (leaveDashboard) canvas.showWork(); // a phone enters on the chat: a person's pick shows the workspace's module
+  if (leaveDashboard) showPicked(id);
   paintNoWorkspace();
   canvas.refreshMenu();
   if (remember) rememberLayout(id);
@@ -5379,13 +5412,13 @@ leftColumn = wireLeftColumn(spaceNav, {
   // The open project's menu, after Pin or Unpin (plan-left-nav-cards.md, "In a project"): Leave <space>, what the switcher's last entry
   // did, wide and in the phone drawer (its question on a call is leaveSpace's).
   openMenu: () => [{ icon: 'right-from-bracket', label: `Leave ${word('space')}`, onPick: () => leaveSpace() }],
-  // A conversation's card: the one open here, the one whose call I am Away on, and its menu (Rejoin call for one pulled out of a space).
+  // A conversation's card: the one open here, the one whose call I am Away on, and its menu (Back to the space for one pulled out of it).
   talking: () => (columnHolds() && entered && inAside() ? currentSpace.id : ''),
   awayOn: () => (isAway && callSpace?.aside ? callSpace.id : ''),
   talkMenu: (aside) => {
     const here = entered && currentSpace?.id === aside.id;
     return [
-      ...(here && !viewingHome && aside.origin ? [{ icon: 'circle-left', label: 'Rejoin call', onPick: () => returnFromAside() }] : []),
+      ...(here && !viewingHome && aside.origin ? [{ icon: 'circle-left', label: backLabel(aside), onPick: () => returnFromAside() }] : []),
       { icon: 'right-from-bracket', label: 'Leave', onPick: () => (here ? leaveSpace() : leaveTalk(aside)) },
     ];
   },
@@ -8294,7 +8327,7 @@ async function pullAside(identities, priv = false) {
   }
 }
 
-// "Rejoin call": return to the space a pull-aside space came from
+// "Back to <space>": return to the space a pull-aside space came from
 // (Home when that space is gone), and bring whoever else is still in
 // there with me. An owner who only looked in goes back alone.
 async function returnFromAside() {
@@ -8304,7 +8337,7 @@ async function returnFromAside() {
     const { space: homeSpace } = await api('POST', '/api/asides/return');
     await reconnectTo(homeSpace && homeSpace.id, 'back to the call...', { keepCall: inCall });
   } catch (err) {
-    setStatus(`rejoin call: ${err.message}`, true);
+    setStatus(`${backLabel().toLowerCase()}: ${err.message}`, true);
   }
 }
 
@@ -8319,8 +8352,8 @@ async function leaveTalk(aside) {
   loadPresence();
 }
 
-// Leaving entirely (not "Rejoin call": I'm not going anywhere myself). A private conversation goes on without me until the others leave
-// too (GitHub #2244). An ordinary aside is a moment out of a space: whoever is still in it goes back there, as Rejoin call sends them.
+// Leaving entirely (not "Back to <space>": I'm not going anywhere myself). A private conversation goes on without me until the others leave
+// too (GitHub #2244). An ordinary aside is a moment out of a space: whoever is still in it goes back there, as Back to <space> sends them.
 async function leaveSpace() {
   // On a call, Leave drops it, and sits beside the Online tab: ask first (Thomas, 2026-11-01). Off a call it is one tap.
   // A kick or the space ending does not come through here (leaveKicked, leaveSpaceNow), so they never ask.
@@ -8333,12 +8366,12 @@ async function leaveSpace() {
 }
 
 // The breadcrumb in the top bar's anchor (plan-primary-nav.md, decision 14): nothing on home; in a space, its name,
-// current; in an aside, the parent's name (a button that does what Rejoin call does, decision 25, through the crumb's
+// current; in an aside, the parent's name (a button that goes back to it, decision 25, through the crumb's
 // listener below), then "<Aside word>: <the others' first names>", current. The space bar no longer names the space.
 // The top bar is told where this page is present, for the switcher's mark.
 function crumbSegmentHtml(seg, icon) {
   const inner = `<i class="${icon.includes(' ') ? icon : `fa-solid fa-${icon}`} fa-fw" aria-hidden="true"></i><span class="crumb-label">${escapeHtml(seg.label)}</span>`;
-  // An aside's parent segment says what it does: "Rejoin call in <space>" (its title and its accessible name).
+  // An aside's parent segment says what it does: "Back to <space>" (its title and its accessible name).
   // Each segment is a top-bar link to look at (`core-link`, as Calendar, Map and Spaces are), so it can't drift from them.
   if (seg.action) return `<button type="button" class="crumb-here core-link crumb-link" data-crumb-action="${seg.action}" title="${escapeHtml(seg.title || seg.label)}" aria-label="${escapeHtml(seg.title || seg.label)}">${inner}</button>`;
   // A div, not a span: the top bar's left zone is .brand, whose `span` rule sizes the environment's name.
@@ -8372,6 +8405,7 @@ function updateCrumb() {
   syncSpaceNav(); // the left nav: in a space wider than a phone, its name the space's
   if (settingUp && !canSetUp()) spaceSetup.cancel(); // home over the space, an aside, a space left: Set up ends
   placeSetupName(); // while setting up, the current segment is the name's input
+  paintBackToCall();
   nav.draw('secondary');
   updatePhaseChip(); // the strip follows the breadcrumb: shown in a space, gone on home, in an aside and for a guest
 }
@@ -8540,8 +8574,7 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
   const landed = place === DASHBOARD && showDashboard({ focus: true }); // the workspace (and its floating modules) wait behind it
   if (currentLayoutTab === 'conference' && !landed) { syncConferenceView(); layoutNote('Conference layout.'); }
-  // A phone starts on the chat: a workspace the entry lands on shows its module there, the Conference the call.
-  if (onWorkspace) { if (place !== 'conference') canvas.showWork(); else if (phoneWidth()) canvas.showBuiltin('conference'); }
+  if (onWorkspace) showPicked(place); // a workspace the entry lands on
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
   refreshLayouts(); // drawn again: the tab shown marked, the faces
@@ -9109,7 +9142,9 @@ async function restartCamera() {
 }
 $('hangup').addEventListener('click', phoneButton);
 // The breadcrumb is drawn again with every updateCrumb() call, so one delegated listener on the stable container: an
-// aside's parent segment does what Rejoin call does (decision 25). Rejoin call and Leave also live in the space's bar.
+// aside's parent segment goes back to it (decision 25), as the call's Back to <space> does.
+$('back-to-call').addEventListener('click', () => returnFromAside());
+$('no-call-back').addEventListener('click', () => returnFromAside());
 $('topbar-crumb').addEventListener('click', (event) => {
   const action = event.target.closest('[data-crumb-action]')?.dataset.crumbAction;
   if (action === 'rejoin') returnFromAside();
@@ -10148,7 +10183,7 @@ document.addEventListener('app:enter-space', (event) => {
     if (connected) leaveSpace();
     return;
   }
-  // In an aside, the parent is marked "You are here": picking it does what Rejoin call does (and the breadcrumb's parent
+  // In an aside, the parent is marked "You are here": picking it goes back, as Back to <space> does (and the breadcrumb's parent
   // segment), bringing everyone back, never leaving the others behind in the aside.
   if (connected && currentSpace.isAside && currentSpace.origin === id) returnFromAside();
   else if (action === 'back' && connected && currentSpace.id === id) { returnToCanvas(); showDashboard(); rememberDashboard(); } // the project's card: its Dashboard
