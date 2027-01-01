@@ -3,7 +3,7 @@
  * check-entry-switches.mjs -- Set up's four Who can enter switches and a space closed for set up (issue #762), in a real
  * browser against a throwaway seeded server (tools/shots.mjs; no LiveKit). Covers:
  *   - the first switch reads "<Members> of <the space's name>", set as text: a name with markup or quotes injects nothing,
- *     a long name is cut with an ellipsis and held whole in the title; the second names the environment
+ *     a long name is cut with an ellipsis and held whole in the tooltip (data-tip); the second names the environment
  *   - the nesting by real clicks (All members off turns Visiting guests off; Visiting guests on turns All members on)
  *   - Visiting guests is dimmed with one line while the host's guest sign-in is off, and works while it is on
  *   - closing dims the other three without changing them, and Save closes the space; a member then sees it listed as
@@ -68,16 +68,16 @@ async function round(door) {
     };
     const state = (tab) => tab.eval(`(() => { const v = (id) => { const e = document.querySelector(id); return e ? { on: e.checked, off: e.disabled } : null; }; return { open: v('#setup-open'), accounts: v('#setup-entry-accounts'), invited: v('#setup-allow-guests'), visiting: v('#setup-entry-guests'), closedNote: !document.getElementById('setup-closed-note').hidden, doorNote: !document.getElementById('setup-door-note').hidden }; })()`);
 
-    await test(`${door ? 'door on' : 'door off'}: labels are text; the name is cut and held whole in the title; the environment is named`, async () => {
+    await test(`${door ? 'door on' : 'door off'}: labels are text; the name is cut and held whole in the tooltip; the environment is named`, async () => {
       assert.equal((await api('PATCH', `/api/spaces/${ctx.trip}`, { name: HOSTILE.slice(0, 40) })).status, 200);
       const tab = await openMembers();
-      const l = await tab.eval(`(() => { const e = document.getElementById('setup-open-label'); return { text: e.textContent, title: e.title, kids: e.children.length, hit: window.__hit === 1, imgs: document.querySelectorAll('#space-setup img[src="x"]').length, env: document.getElementById('setup-environment-name').textContent, accounts: document.querySelector('#setup-entry-accounts').closest('label').textContent.trim() }; })()`);
+      const l = await tab.eval(`(() => { const e = document.getElementById('setup-open-label'); return { text: e.textContent, tip: e.dataset.tip || '', kids: e.children.length, hit: window.__hit === 1, imgs: document.querySelectorAll('#space-setup img[src="x"]').length, env: document.getElementById('setup-environment-name').textContent, accounts: document.querySelector('#setup-entry-accounts').closest('label').textContent.trim() }; })()`);
       const name = HOSTILE.slice(0, 40);
       assert.equal(l.kids, 0, 'no element inside the label');
       assert.equal(l.hit, false, 'no handler ran');
       assert.equal(l.imgs, 0);
       assert.ok(l.text.endsWith('…') && l.text.includes(name.slice(0, 20)), `cut with an ellipsis: ${l.text}`);
-      assert.ok(l.title.endsWith(name), 'the whole name is in the title');
+      assert.ok(l.tip.endsWith(name), 'the whole name is in the tooltip');
       assert.ok(l.env && !/</.test(l.env), `the environment's name: ${l.env}`);
       assert.match(l.accounts, /^All .+ \S+$/);
       await shot(tab, '1-hostile-name');

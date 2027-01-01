@@ -630,13 +630,22 @@ try {
       const icons = Object.fromEntries(list.filter((p) => p.icon).map((p) => [p.id, p.icon]));
       const track = P.phaseTrack(bands, r.json.day, measured, icons, { owner: 'owner', moderator: 'moderator' });
       assert.equal(s.phases.measure, measured.measure);
-      assert.equal(s.phases.words, P.chipWords(bands, r.json.day));
+      // The words as the server gives them (server/today-walk.js phasesOf, #2257): the measure's current phase, not the dates'.
+      assert.equal(s.phases.words, P.chipWords(bands.filter((b) => !b.skipped), r.json.day, measured));
       assert.deepEqual([s.phases.label, s.phases.tally, s.phases.next], [track.label, track.close.tally, track.close.next]);
       if (measured.measure !== 'progress') assert.equal(s.phases.said, track.said, 'the same line for a screen reader (the rule line names no role but under progress)');
       assert.deepEqual(s.phases.segments, track.segments);
       assert.deepEqual(s.phases.countdown, P.countdown(bands, r.json.day));
       assert.deepEqual(s.phases.nextPhase, track.next ? { name: track.next.label, days: track.next.days } : null, 'the next phase as data: its name and the days until it starts');
       if (s.phases.nextPhase) assert.ok(Number.isInteger(s.phases.nextPhase.days) && s.phases.nextPhase.days >= 1 && s.phases.next.startsWith(s.phases.nextPhase.name));
+      // The dates and the measure disagree whatever the hour: the first phase starts a month from now, so by the dates it is
+      // "N days to go", and under a measure the strip names the phase the measure is on (#2280: at midnight UTC this came
+      // about by itself, the space's created day being ahead of the person's today).
+      assert.notEqual(measured.measure, 'dates');
+      const moved = await srv.call('PATCH', `/api/spaces/${G}`, { token: admin, body: { phases: { [list[0].id]: { start: nyDay(30) } } } });
+      assert.equal(moved.status, 200, moved.text);
+      const later = rowOf(await today(mia), G).phases;
+      assert.equal(later.words, list[0].label, 'a phase that has not started by its date, current by the measure, is named alone');
     }
   });
 
