@@ -1487,7 +1487,7 @@ export function createFrameLift(frame, { mount, tell, onLift = null, takeOpener 
     const was = lifted;
     lifted = null;
     liftRecords.delete(was);
-    frame.classList.remove('module-editor-lifted', 'module-editor-lifted-large', 'module-editor-cover');
+    frame.classList.remove('module-editor-lifted', 'module-editor-lifted-small', 'module-editor-lifted-large', 'module-editor-cover');
     frame.style.removeProperty('--lift-h');
     frame.style.removeProperty('--cover-left');
     frame.style.removeProperty('--cover-right');
@@ -1550,6 +1550,8 @@ export function createFrameLift(frame, { mount, tell, onLift = null, takeOpener 
     frame.classList.add('module-editor-lifted');
     frame.classList.toggle('module-editor-cover', Boolean(box));
     if (box) { frame.style.setProperty('--cover-left', `${box.left}px`); frame.style.setProperty('--cover-right', `${box.right}px`); }
+    // Any other size is medium, the frame's own width.
+    frame.classList.toggle('module-editor-lifted-small', size === 'small');
     frame.classList.toggle('module-editor-lifted-large', size === 'large');
     if (Number.isFinite(height) && height > 0) frame.style.setProperty('--lift-h', `${Math.ceil(height)}px`); else frame.style.removeProperty('--lift-h');
     inertAround(lifted);
@@ -3128,9 +3130,9 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     // documentation/plans/plan-editor-window.md, "A module in a sandboxed frame".
     async 'editor.lift'({ open, size, height }) {
       // A part in a composite's page (destination.js, `liftUp`): the page is in a frame on the Workspace, so the canvas lifts that frame.
-      if (pageMode) return liftUp ? liftUp(Boolean(open), size === 'large' ? 'large' : 'medium', Number(height)) : false;
+      if (pageMode) return liftUp ? liftUp(Boolean(open), size, Number(height)) : false;
       if (!lift) return false;
-      return liftFrame(Boolean(open), size === 'large' ? 'large' : 'medium', Number(height));
+      return liftFrame(Boolean(open), size, Number(height));
     },
     async 'sheet.open'({ id }) {
       if (!Number.isInteger(id) || id < 1 || sheets.has(id) || sheets.size >= 20) return false;
@@ -3472,7 +3474,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     bandEvent: (e) => { if (bands) bands.event(e); },
     // The frame's lift for an editor window (editor.lift), for the page to put back itself: canvas.js does before it
     // moves a module between docked and floating. lift(false) when nothing is lifted does nothing.
-    lift: (open, size) => (!pageMode ? liftFrame(Boolean(open), size === 'large' ? 'large' : 'medium') : false),
+    lift: (open, size) => (!pageMode ? liftFrame(Boolean(open), size) : false),
     destroy() {
       if (!pageMode) releaseLift();
       dropSheets();

@@ -797,8 +797,10 @@ test('editor.lift: lifts a frame over the page, makes the rest inert and puts it
   assert.deepEqual([header, floater, other, bar].map((x) => x.inert), [true, true, true, true], 'the header, the other modules, the floating layer and the module\'s own bar are inert');
   assert.deepEqual([main, section, frame, backdrop].map((x) => x.inert), [false, false, false, false], 'the frame and its ancestors are not');
   assert.deepEqual(lifts, [[true, 'large']], 'onLift hears the lift');
+  liftFrame(true, 'small');
+  assert.ok(frame.classes.has('module-editor-lifted-small') && !frame.classes.has('module-editor-lifted-large'), 'lifting again sets the size asked, small too');
   liftFrame(true, 'medium');
-  assert.ok(!frame.classes.has('module-editor-lifted-large'), 'lifting again sets the size asked');
+  assert.ok(!frame.classes.has('module-editor-lifted-large') && !frame.classes.has('module-editor-lifted-small'), 'medium has no size class');
   assert.equal(section.children.filter((x) => x.classes.has('module-editor-backdrop')).length, 1, 'one backdrop, not two');
   liftFrame(false);
   assert.ok(!frame.classes.has('module-editor-lifted') && !backdrop.parentNode, 'put back: the classes and the backdrop go');

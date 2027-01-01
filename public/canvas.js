@@ -1828,7 +1828,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       const d = event.data;
       if (d && d.type === 'app:openref') return answerOpenRef(event, d); // a part's link to another module's object
       if (d && d.type === 'app:compositelift') { // a part's editor window: this frame is lifted over the Workspace (module-host.js, createFrameLift)
-        const result = d.open ? lift.lift(true, d.size === 'large' ? 'large' : 'medium', Number(d.height)) : lift.lift(false);
+        const result = d.open ? lift.lift(true, d.size, Number(d.height)) : lift.lift(false);
         return post({ type: 'app:compositelifted', seq: d.seq, result });
       }
       if (!d || d.type !== 'app:compositechrome') return;
