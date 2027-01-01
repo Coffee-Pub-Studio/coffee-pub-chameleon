@@ -272,8 +272,9 @@ a:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  /* Installed to the home screen, a page runs under the status bar (black-translucent), so the
-     header starts below it; the inset is 0 in a browser tab. */
+  /* Where a page runs under the phone's status bar the header starts below it. The inset is 0 in a browser tab, and in
+     the home-screen app too, whose status bar has its own strip (status bar style "default": under a see-through one
+     iOS 26 blurs the top of the page, header and all, #2363). */
   --bar-pad-x: var(--space-4); /* the bar's side padding, the page's edge: the logo sits in it, the zones and full-bleed rows cancel it */
   padding: env(safe-area-inset-top) var(--bar-pad-x) 0;
   min-height: calc(var(--topbar-h) + env(safe-area-inset-top)); /* border-box: the row (system.css --topbar-h) includes the 1px rule below */

@@ -40,9 +40,12 @@ for (const p of INSTALL) {
   must(/<link rel="apple-touch-icon" href="[^"]+">/.test(html), `public/${p}.html has no apple-touch-icon`);
   must(/<meta name="theme-color" content="#[0-9a-fA-F]{6}">/.test(html), `public/${p}.html has no theme-color`);
 }
+// iOS 26 blurs whatever runs under a see-through status bar, so the home-screen app's top bar was soft (#2363): no page asks for one.
+for (const p of pages.filter((x) => x !== 'diag')) must(!/black-translucent/.test(fs.readFileSync(path.join(pagesDir, `${p}.html`), 'utf8')), `public/${p}.html asks for a see-through status bar (black-translucent): iOS blurs the top bar under it; use "default"`);
 for (const p of ['guest', 'host']) must(!/rel="manifest"/.test(fs.readFileSync(path.join(pagesDir, `${p}.html`), 'utf8')), `public/${p}.html links a manifest`);
 const brand = fs.readFileSync(path.join(pagesDir, 'brand.js'), 'utf8');
 must(/meta\[name="theme-color"\]/.test(brand) && /--surface-bar-top/.test(brand), 'brand.js does not set the theme-color from the bar token');
+must(/addEventListener\('app:theme', paintThemeColour\)/.test(brand), 'brand.js does not repaint the theme-color when light or dark changes: the status bar strip would keep the other mode\'s colour');
 
 // --- live -------------------------------------------------------------------------------------------------------------
 function png(w, h) {

@@ -10012,10 +10012,15 @@ function onKey(event) {
 // iOS also pans the visual viewport down (offsetTop) to bring a focused field above the keyboard, and the fixed shell does not
 // move with it, so a Chat input made to fit the shrunk height could still sit above the visible part. The shell follows the
 // visual viewport's top (--app-top) as well as its height, and so on its scroll, not only its resize.
+// Opened from the home screen there are no browser bars, so only a keyboard makes the visible part shorter. iOS can still report
+// it short there by the status bar's height (879 of 926px on an iPhone 13 Pro Max), which left an empty band under the tab bar
+// (#2363): a shortfall smaller than any on-screen keyboard is not one, and the shell is plain 100dvh.
+const KEYBOARD_MIN = 120; // px
 function syncViewportHeight() {
   const root = document.documentElement;
-  if (window.innerWidth > 640) { root.style.removeProperty('--app-vh'); root.style.removeProperty('--app-top'); return; }
   const vv = window.visualViewport;
+  const noKeyboard = isInstalled() && window.innerHeight - (vv?.height || window.innerHeight) < KEYBOARD_MIN;
+  if (window.innerWidth > 640 || noKeyboard) { root.style.removeProperty('--app-vh'); root.style.removeProperty('--app-top'); return; }
   root.style.setProperty('--app-vh', `${vv?.height || window.innerHeight}px`);
   root.style.setProperty('--app-top', `${vv?.offsetTop || 0}px`);
 }
