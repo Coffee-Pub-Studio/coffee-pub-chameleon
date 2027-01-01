@@ -3895,7 +3895,7 @@ function paintSpaceSwitcher(seg, icon) {
 // in order, and leaves the mode; Cancel and Escape leave it and drop the edits, asking "Discard your changes?" first
 // when something was edited; a click outside does nothing. A member has no Set up. /?setup=<id>#<tab> opens it from an
 // address (openSetupFor, step 6), as do the space card's Set up link on Home and Manage's Edit link.
-const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, verb, icons: getIcons, iconClasses, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
+const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, envWord, verb, icons: getIcons, iconClasses, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
 let settingUp = false;
 let setupEntry = null; // Set up's history entry while it is open (sheet-history.js)
 const setupNameInput = document.createElement('input');

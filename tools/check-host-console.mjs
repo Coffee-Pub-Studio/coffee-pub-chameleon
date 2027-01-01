@@ -555,7 +555,7 @@ try {
       // The editor's parts hold the template's data (the new shape: words, Home page, modules, workspace, call, phases).
       const got = await tab.evaluate(`({ name: document.querySelector('#te-basics [data-tf=name]').value, words: document.querySelectorAll('#te-labels [data-tf-word]').length, locked: [...document.querySelectorAll('#te-labels .tf-locked-list dt')].map((d) => d.textContent), modules: document.querySelectorAll('#te-modules [data-module]:checked').length, call: document.getElementById('te-call-position').options.length, measure: document.querySelector('#te-phases [data-measure]').value, phases: document.getElementById('te-phases').children.length, parts: [...document.querySelectorAll('#te-jump [data-part]')].map((b) => b.textContent) })`);
       assert.equal(got.name, 'Travel');
-      assert.deepEqual([got.words, got.locked], [3, ['Environment', 'Aside', 'Canvas', 'Module', 'Object', 'Owner', 'Moderator', 'Visitor', 'Guest']], 'Space, Member and the Home page, and nine locked words');
+      assert.deepEqual([got.words, got.locked], [5, ['Environment', 'Aside', 'Canvas', 'Module', 'Object', 'Owner', 'Guest']], 'Space, Moderator, Member, Visitor and the Home page, and seven locked words');
       assert.ok(got.modules >= 3 && got.call === 7 && got.measure === 'dates' && got.phases > 0, JSON.stringify(got));
       assert.ok(!got.parts.some((p) => /verb|theme/i.test(p)), 'no verbs or theme part');
       // The Default Workspace's shared workspaces (plan-shared-workspaces.md, step 6): a card per shared workspace with the layout

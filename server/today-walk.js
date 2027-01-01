@@ -391,7 +391,7 @@ function makeWalk(deps) {
     }
     const icons = Object.fromEntries(list.filter((p) => p.icon).map((p) => [p.id, p.icon]));
     const bands = phaseRule.timelineOf(list, space.phases || {}, { today, created: space.createdAt });
-    const track = phaseRule.phaseTrack(bands, today, measured, icons, roleWords());
+    const track = phaseRule.phaseTrack(bands, today, measured, icons, roleWords(space.id));
     if (!track) return null;
     return {
       measure, words: phaseRule.chipWords(bands.filter((b) => !b.skipped), today, measured), label: track.label, tally: track.close.tally, pace: track.close.pace,

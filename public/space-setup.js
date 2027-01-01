@@ -536,7 +536,7 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // a part of it did and a later request was refused, `onDeleted(space)` after Delete, `onLinks(space)` after an invite
 // or guest link action, `onTab(id)` as the tab changes, `onLeave()` when the mode ends either way.
 export function createSpaceSetup(deps) {
-  const { api, word, switchListHtml, wireSwitchList, escapeHtml, iconClasses, openMenu: openHostMenu } = deps; // openMenu (host-menu.js) comes from the page
+  const { api, word, envWord = word, switchListHtml, wireSwitchList, escapeHtml, iconClasses, openMenu: openHostMenu } = deps; // openMenu (host-menu.js) comes from the page
   const doc = deps.doc || document;
   const el = doc.createElement('aside');
   el.id = 'space-setup';
@@ -549,6 +549,8 @@ export function createSpaceSetup(deps) {
   const esc = (s) => escapeHtml(String(s ?? ''));
   const spaceWord = () => word('space');
   const membersWord = (cap = false) => word('member', { many: true, cap });
+  // Every account, which a template may call something else than a member of this space (Travel: "members", and "planners" in a trip).
+  const accountsWord = (cap = false) => envWord('member', { many: true, cap });
   const modulesWord = (cap = false) => word('module', { many: true, cap });
   // A switch row (the form standard's .sdk-choice-row): the switch on the left (drawn first by system.css), its words, an optional helper under them.
   const switchRow = (id, label, hint = '') => `<label class="sdk-choice-row"><span class="sdk-choice-text"><span class="sdk-choice-label">${label}</span>${hint ? `<span class="sdk-choice-desc">${hint}</span>` : ''}</span><input type="checkbox" class="sdk-switch" role="switch" id="${id}"></label>`;
@@ -695,13 +697,13 @@ export function createSpaceSetup(deps) {
     if (state.owner) {
       parts.push(groupHtml('entry', 'Who can enter', `<div class="setup-switches" id="setup-entry" role="group" aria-labelledby="setup-entry-heading">
           ${switchRow('setup-open', '<span id="setup-open-label"></span>')}
-          ${switchRow('setup-entry-accounts', `All <span id="setup-environment-name"></span> ${esc(membersWord())}`)}
+          ${switchRow('setup-entry-accounts', `All <span id="setup-environment-name"></span> ${esc(accountsWord())}`)}
           ${switchRow('setup-allow-guests', esc(`Invited ${guestsMany}`))}
           ${switchRow('setup-entry-guests', esc(`${word('guest', { many: true, cap: true })} from the sign-in page`))}
         </div>
         ${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}
         ${hintHtml(`The host has ${esc(word('guest'))} sign-in off, so this does nothing yet.`, 'setup-door-note', { hidden: true })}
-        ${moreHtml(`<p>${esc(membersWord(true))} of the ${esc(spaceWord())} come in. All ${esc(membersWord())} see it on Home and can join it.</p><p>Invited ${esc(guestsMany)} come in with a ${esc(word('guest'))} link. ${esc(word('guest', { many: true, cap: true }))} from the sign-in page come in with just a name.</p><p>Closing it for set up keeps what the other switches say.</p>`, { id: 'setup-entry-more' })}
+        ${moreHtml(`<p>${esc(membersWord(true))} of the ${esc(spaceWord())} come in. All ${esc(accountsWord())} see it on Home and can join it.</p><p>Invited ${esc(guestsMany)} come in with a ${esc(word('guest'))} link. ${esc(word('guest', { many: true, cap: true }))} from the sign-in page come in with just a name.</p><p>Closing it for set up keeps what the other switches say.</p>`, { id: 'setup-entry-more' })}
         ${switchRow('setup-request-access', 'People can ask to come in', 'They see the name, picture and description, and can ask.')}`, { titleId: 'setup-entry-heading' }));
       parts.push(groupHtml('waiting', 'Waiting to come in', '<div id="setup-waiting"></div><p class="setup-links-status" id="setup-waiting-status" role="status" aria-live="polite"></p>'));
     }

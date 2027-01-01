@@ -9,6 +9,8 @@
  *   4. the Visitor column's locked rows can't be ticked, and a stored tick of one gives nothing;
  *   5. only owners and the admin set a level; an unknown one is 400; an agent has none; a visitor's agent can't write;
  *   6. a stored moderator tick from before levels still moderates after a start;
+ *   8. the levels' words are the space's template's (step 4): in a trip, on a refusal and on a notice; outside one an account is a
+ *      "member" even where Travel is the environment's template; an invite link puts a person in at each space's "New people join as";
  *   7. flags (step 5): what a template may declare; everyone who joins has an `on: "joining"` flag until unticked and an agent never;
  *      owners and that space's moderators tick them, nobody else; they change no right; a template switch hides and restores them.
  * No network beyond localhost, no LiveKit: whether a visitor is heard on a call is not checked here.
@@ -57,6 +59,11 @@ await test('the store: levels, the old tick, and what ends with a membership', (
   store.removeMember(space.id, ann.key);
   store.updateSpace(space.id, { members: [ann.key], levels: { [ann.key]: 'moderator' } });
   assert.equal(store.spaceLevel(ann.key, space.id), 'moderator', 'a level named wins');
+  store.setSpacePrefs(ann.key, space.id, { level: 'visitor' });
+  store.removeMember(space.id, ann.key);
+  store.joinSpace(ann.key, space.id, 'invite');
+  assert.deepEqual([store.spaceLevel(ann.key, space.id), store.joinedOf(ann.key, space.id)], ['visitor', null], 'by an invite link: still a visitor');
+  store.setSpacePrefs(ann.key, space.id, { level: 'moderator' });
   store.removeMember(space.id, ann.key);
   store.updateSpace(space.id, { members: [ann.key] });
   assert.equal(store.spaceLevel(ann.key, space.id), 'member', 'a moderator\'s ends with the membership');
@@ -377,6 +384,38 @@ try {
     const now = ok(await as(admin)('GET', `/api/spaces/${C}`), 'space').space.members;
     ok(await as(admin)('PATCH', `/api/spaces/${C}`, { members: [...now, key.vera] }), 'and added again');
     assert.deepEqual((await flagsOf(C)).vera, T1, 'she travels like anyone who joins');
+  });
+
+  await test('8. an invite link puts a new person in at each space\'s "New people join as", and not as having joined on their own', async () => {
+    ok(await as(admin)('PATCH', `/api/spaces/${B}`, { joinAs: 'visitor' }), 'B takes new people as visitors');
+    const { token } = ok(await as(T.olive)('POST', '/api/invites', { spaces: [A, B] }), 'an invite').invite;
+    ok(await call('POST', `/api/invites/${token}/accept`, { body: { login: 'ivy', displayName: 'ivy', password: 'memberpass1234' } }), 'ivy comes in');
+    const ivy = ok(await as(admin)('GET', '/api/users'), 'the accounts').users.find((u) => u.login === 'ivy');
+    assert.deepEqual([ivy.spaces[A].level, ivy.spaces[B].level], ['member', 'visitor']);
+    assert.deepEqual([ivy.spaces[A].joined, ivy.spaces[B].joined], [undefined, undefined], 'an owner brought them in');
+    assert.equal((await as(await signIn('ivy'))('PUT', data('todo', 'task:i1', B), { value: { title: 'x' } })).status, 403);
+    ok(await as(admin)('PATCH', `/api/spaces/${B}`, { joinAs: 'member' }), 'and back');
+  });
+
+  await test('8. a level reads in the space\'s template\'s word; an account outside one stays a member', async () => {
+    const three = (w) => [w.moderator.one, w.member.one, w.visitor.one];
+    const wordsIn = async (id) => three(ok(await vera('GET', `/api/spaces/${id}/look`), 'the look').look.words);
+    const refused = async () => (await vera('PUT', data('todo', 'task:w1', B), { value: { title: 'x' } })).json.error;
+    const before = ok(await as(admin)('GET', `/api/spaces/${B}`), 'B').space.template;
+    ok(await as(admin)('PATCH', `/api/spaces/${B}`, { template: 'travel' }), 'B is a trip');
+    assert.deepEqual([await wordsIn(B), await wordsIn(A)], [['trip leader', 'planner', 'viewer'], ['moderator', 'member', 'visitor']]);
+    assert.equal(await refused(), "Viewers can't change this trip.", 'a route outside /api/spaces/:id, on another environment template');
+    // The newest notice of a level stands for the ones before it, so each is read after its change.
+    for (const [value, said] of [['visitor', 'You are now a viewer in Beta'], ['moderator', 'You are now a trip leader in Beta']]) {
+      ok(await level('mia', B, value), value);
+      const titles = ok(await as(T.mia)('GET', '/api/notifications'), 'mia\'s notices').notifications.map((x) => x.title);
+      assert.ok(titles.includes(said), `${said}: ${JSON.stringify(titles)}`);
+    }
+    ok(await level('mia', B, 'member'), 'and back');
+    ok(await as(admin)('PATCH', '/api/settings', { template: 'travel' }), 'Travel is the environment\'s');
+    assert.deepEqual(three(ok(await as(admin)('GET', '/api/branding'), 'branding').words), ['trip leader', 'member', 'viewer'], 'an account is a member');
+    assert.equal((await wordsIn(B))[1], 'planner', 'and a planner in the trip');
+    if (before) ok(await as(admin)('PATCH', `/api/spaces/${B}`, { template: before }), 'B as it was');
   });
 
   await test('6. a moderator tick stored before levels still moderates, and a stored tick of a locked row gives nothing', async () => {

@@ -103,14 +103,15 @@ try {
       await inSpace(tab);
       const s = await state(tab);
       assert.equal(s.space, 'trip');
-      assert.equal(s.member, 'member');
+      assert.equal(s.member, 'planner', 'a level in the trip');
       assert.equal(s.chip, true, 'five phases, so the chip');
       assert.equal(s.overflow, false);
       const modules = await tab.eval(`[...document.querySelectorAll('section[data-module]')].map((e) => e.dataset.module + ': ' + e.textContent.replace(/\\s+/g, ' ')).join(' | ')`);
       assert.match(modules, /travel: Itinerary/, modules);
       assert.doesNotMatch(modules, /game|Game/, modules);
-      const same = await tab.eval(`(async () => { const w = await import('/words.js'); const b = await (await fetch('/api/branding')).json(); const mine = w.words(); return Object.keys(b.words).filter((k) => !['host', 'admin'].includes(k)).every((k) => mine[k].one === b.words[k].one && mine[k].many === b.words[k].many); })()`);
-      assert.equal(same, true);
+      const same = await tab.eval(`(async () => { const w = await import('/words.js'); const b = await (await fetch('/api/branding')).json(); const mine = w.words(); return Object.keys(b.words).filter((k) => !['host', 'admin', 'member'].includes(k)).every((k) => mine[k].one === b.words[k].one && mine[k].many === b.words[k].many); })()`);
+      assert.equal(same, true, 'every word but member, which outside the trip is an account\'s');
+      assert.equal(await tab.eval(`(async () => (await import('/words.js')).envWord('member'))()`), 'member', 'an account is a member, whatever a trip calls its people');
       await tab.close();
     });
 
@@ -174,7 +175,7 @@ try {
     await sleep(1000);
     s = await state(tab);
     assert.equal(s.space, 'trip');
-    assert.equal(s.member, 'member');
+    assert.equal(s.member, 'planner');
     assert.equal(s.chip, true);
     assert.doesNotMatch(s.kept, /game|player|whisper/);
     await tab.close();

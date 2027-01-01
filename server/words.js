@@ -1,13 +1,18 @@
 // The words a person reads for each level and role (documentation/plans/plan-environment-templates.md, "The
 // vocabulary"; documentation/plans/plan-templates-redesign.md, decisions 5, 6 and 32). The code names never change;
-// only what a person reads does, and only for three of them. Each key has a singular (`one`), a plural (`many`) and,
+// only what a person reads does, and only for five of them. Each key has a singular (`one`), a plural (`many`) and,
 // when the usual "a"/"an" is wrong for it, its singular with its article (`a`, such as "an hour").
 //
 // Most words are locked: they read the same everywhere, and neither an owner nor a template can change them (decision
-// 5: environment, canvas, module, object, owner, moderator and guest; decision 32: aside; and the host's own words,
-// host and admin). Only `space`, `member` and `home` may be changed (decision 6). Where one of those comes from, in
-// order: the owner's own (settings.words.<key>), else the template's, else the default below. Resolved per request, so
-// a change is live on the next one.
+// 5: environment, canvas, module, object, owner and guest; decision 32: aside; and the host's own words, host and
+// admin). `space`, `member` and `home` may be changed by the owner or a template (decision 6); `moderator` and `visitor`,
+// the levels in a space, by a template alone (plan-space-roles.md, "How a template relabels"). Where one of those comes
+// from, in order: the owner's own (settings.words.<key>), else the template's, else the default below. Resolved per
+// request, so a change is live on the next one.
+//
+// `member` is two things: a level in a space, and every account. Where a template's word is right only for the level
+// (Travel's "planner"), the template says what an account reads as in its `account` field, and that is the environment's
+// `member` word (templates.useLive); inside a space on that template `member` is still the level's.
 //
 // `home` (plan-primary-nav.md, decision 13) is what the home page, the list of spaces, is called: it is not always the
 // plural of space ("Campaigns" against "Game"). With no word of its own (the owner's, else the template's), it follows
@@ -21,11 +26,14 @@
 const KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest'];
 // The host's own words: always their defaults.
 const FIXED = ['host', 'admin'];
-// The words that may be changed, by the owner or by a template (decision 6). Every other key is locked.
+// The words the owner may change (decision 6).
 const CHANGEABLE = ['space', 'home', 'member'];
-const LOCKED = KEYS.filter((k) => !CHANGEABLE.includes(k));
-// The words a space's own template changes inside that space: home is the environment's, so it stays the environment's.
-const SPACE_KEYS = ['space', 'member'];
+// The words a template changes in its `words`, which are also the ones a space's own template changes inside that space:
+// `home` is a template field of its own, and the environment's.
+const SPACE_KEYS = ['space', 'moderator', 'member', 'visitor'];
+const TEMPLATE_KEYS = KEYS.filter((k) => k === 'home' || SPACE_KEYS.includes(k));
+// Nobody changes these.
+const LOCKED = KEYS.filter((k) => !TEMPLATE_KEYS.includes(k));
 
 const capital = (text) => (text ? text.charAt(0).toLocaleUpperCase('en') + text.slice(1) : text);
 
@@ -102,6 +110,7 @@ function applyPatch(current, patch) {
   for (const [key, raw] of Object.entries(patch)) {
     if (FIXED.includes(key)) return { error: `The ${key} word is the host's own and can't be changed.` };
     if (LOCKED.includes(key)) return { error: lockedWord(key) };
+    if (TEMPLATE_KEYS.includes(key) && !CHANGEABLE.includes(key)) return { error: `Only a template changes the ${key} word.` };
     if (!CHANGEABLE.includes(key)) return { error: `There is no word called ${String(key).slice(0, 40)}; the words you can change are ${CHANGEABLE.join(', ')}.` };
     if (raw === null) { delete next[key]; continue; }
     const { word, error } = cleanWord(key, raw);
@@ -111,11 +120,12 @@ function applyPatch(current, patch) {
   return { words: Object.fromEntries(CHANGEABLE.filter((k) => next[k]).map((k) => [k, next[k]])) };
 }
 
-// A stored set, keeping only the changeable keys whose words are still good (a hand-edited file reads as far as it can).
-function ownOnly(set) {
+// A stored set, keeping only the changeable keys (the owner's, or TEMPLATE_KEYS for a template's) whose words are still
+// good (a hand-edited file reads as far as it can).
+function ownOnly(set, keys = CHANGEABLE) {
   if (!set || typeof set !== 'object' || Array.isArray(set)) return {};
   const out = {};
-  for (const key of CHANGEABLE) {
+  for (const key of keys) {
     if (set[key] === undefined || set[key] === null) continue;
     const { word } = cleanWord(key, set[key]);
     if (word) out[key] = word;
@@ -127,11 +137,11 @@ function ownOnly(set) {
 // locked key always its default. Each is { one, many, a }, `a` filled in with the usual article when the word did not give its own.
 function resolve(ownerWords, templateWords) {
   const owner = ownOnly(ownerWords);
-  const template = ownOnly(templateWords);
+  const template = ownOnly(templateWords, TEMPLATE_KEYS);
   const out = {};
   for (const key of KEYS) {
     const fallback = key === 'home' ? homeDefault(out.space) : DEFAULTS[key]; // `space` comes before `home` in KEYS
-    const w = (CHANGEABLE.includes(key) && (owner[key] || template[key])) || fallback;
+    const w = owner[key] || template[key] || fallback;
     out[key] = { one: w.one, many: w.many, a: w.a || usualArticle(w.one) };
   }
   return out;
@@ -193,6 +203,6 @@ function resolveVerbs() {
 }
 
 module.exports = {
-  KEYS, FIXED, LOCKED, SPACE_KEYS, CHANGEABLE, DEFAULTS, MAX_LENGTH, homeDefault, cleanWord, applyPatch, ownOnly, resolve, format, word, fill, useCurrent, lockedWord,
+  KEYS, FIXED, LOCKED, SPACE_KEYS, TEMPLATE_KEYS, CHANGEABLE, DEFAULTS, MAX_LENGTH, homeDefault, cleanWord, applyPatch, ownOnly, resolve, format, word, fill, useCurrent, lockedWord,
   VERBS, DEFAULT_VERBS, LOCKED_VERBS, resolveVerbs,
 };

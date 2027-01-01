@@ -44,7 +44,7 @@ const { PHASE_MEASURES, phaseProblems, cleanPhases } = require('./phase-set');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn', 'scene', 'flags'];
+const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'account', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn', 'scene', 'flags'];
 // The picture Get started draws in an environment on this template (GitHub #2298; public/get-started-scenes.js draws each). Live, like the
 // words. A template that names none gets the first.
 const SCENES = Object.freeze(['shopfront', 'castle', 'library', 'mountain', 'building-site', 'schoolhouse', 'lounge', 'camper-van']);
@@ -282,7 +282,7 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       for (const [key, value] of Object.entries(raw.words)) {
         if (key === 'home') say('words: the Home word goes in "home", not in "words".');
         else if (words.LOCKED.includes(key)) say(`words: "${key}" reads the same everywhere, so a template can't change it.`);
-        else if (!words.SPACE_KEYS.includes(key)) say(`words: there is no word called "${shown(key)}"; a template may change ${words.SPACE_KEYS.join(' and ')}.`);
+        else if (!words.SPACE_KEYS.includes(key)) say(`words: there is no word called "${shown(key)}"; a template may change ${words.SPACE_KEYS.slice(0, -1).join(', ')} and ${words.SPACE_KEYS.at(-1)}.`);
         else {
           const { error } = words.cleanWord(key, value);
           if (error) say(`words: ${error}`);
@@ -293,6 +293,11 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
   if (raw.home !== undefined) {
     const { error } = words.cleanWord('home', raw.home);
     if (error) say(`home: ${error}`);
+  }
+  // What an account reads as outside a space, where the template's word for member names only the level in one.
+  if (raw.account !== undefined) {
+    const { error } = words.cleanWord('account', raw.account);
+    if (error) say(`account: ${error}`);
   }
   if (raw.icons !== undefined) {
     if (!isObject(raw.icons) || Object.keys(raw.icons).some((k) => k !== 'home')) say('"icons" takes only "home".');
@@ -580,6 +585,7 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     version: Number.isInteger(raw.version) ? raw.version : 1,
     words: own,
     home: raw.home !== undefined ? words.cleanWord('home', raw.home).word : null,
+    ...(raw.account !== undefined ? { account: words.cleanWord('account', raw.account).word } : {}),
     icons: { ...(raw.icons?.home ? { home: raw.icons.home } : {}) },
     modules: Object.fromEntries(Object.entries(raw.modules).map(([id, entry]) => [id, cleanModuleEntry(entry, catalog.get(id))])),
     call,
@@ -638,12 +644,12 @@ const all = () => (loaded ||= loadTemplates());
 const get = (id) => all().get(id) || null;
 const list = () => [...all().values()].map((t) => ({ id: t.id, name: t.name, description: t.description }));
 
-// The live part of a template (the template itself, its words, the Home word, phases, home icon and module names and icons) onto an
+// The live part of a template (the template itself, its words, the Home word and the account word (the environment's member word), phases, home icon and module names and icons) onto an
 // environment's store. Answers the template; null clears it (the store then reads the defaults).
 function useLive(store, template) {
   // The whole template too: which modules it offers, its phase measure, call, workspace and additions (store.lookOf).
   store.envTemplate = template || null;
-  store.templateWords = template ? { ...template.words, ...(template.home ? { home: template.home } : {}) } : null;
+  store.templateWords = template ? { ...template.words, ...(template.account ? { member: template.account } : {}), ...(template.home ? { home: template.home } : {}) } : null;
   store.templatePhases = template ? template.phases || [] : null;
   store.templateModuleNames = template ? moduleField(template, 'name') : null;
   store.templateModuleIcons = template ? moduleField(template, 'icon') : null;

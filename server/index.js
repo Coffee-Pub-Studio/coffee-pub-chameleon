@@ -591,6 +591,8 @@ const addedNotices = require('./added-notices');
 // space, and read only by the environment it was set in, so a callback that outlives its request never answers for another's.
 const spaceContext = new AsyncLocalStorage();
 require('./words').useCurrent(() => envContext.getStore()?.store.wordsNow() || null);
+// word() in one space's own words, for a sentence about that space said outside its routes (a level's word is the space's template's).
+const wordIn = (spaceId) => (key, options) => require('./words').format(store.wordsOf(spaceId), key, options);
 const modules = proxyFor('modules');
 const moduleData = proxyFor('moduleData');
 const moduleHolds = proxyFor('moduleHolds');
@@ -5810,8 +5812,7 @@ app.post('/api/invites/:token/accept', (req, res) => {
   if (!password) throw new StoreError('a password is required');
   const user = store.addUser({ login, displayName, role: 'member', passwordHash: auth.hashPassword(password) });
   for (const spaceId of invite.spaces) {
-    const space = store.spaceById(spaceId);
-    if (space) store.updateSpace(spaceId, { members: [...space.members, user.key] });
+    if (store.spaceById(spaceId)) store.joinSpace(user.key, spaceId, 'invite'); // at the space's "New people join as"
   }
   store.removeInvite(invite.token);
   const token = issueUserSession(user);
@@ -8299,7 +8300,7 @@ app.post('/api/users/:key/asks/:id', requireManagerOf, (req, res) => {
       // Told after the answer is kept; the approving owner made the change, the agent is named as who asked.
       const now = store.spaceById(space.id);
       if (a.ask === 'remove') endCallsOfRemoved(now, membersBefore);
-      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: levelBefore, to: store.spaceLevel(a.person, space.id), by: owner.key, byName: asker, userByKey: addedUsers }));
+      if (a.ask === 'moderator') told.push(...addedNotices.roleChanged({ person: a.person, space: now, from: levelBefore, to: store.spaceLevel(a.person, space.id), by: owner.key, byName: asker, userByKey: addedUsers, word: wordIn(space.id) }));
       else told.push(...addedNotices.membersChanged({ space: now, before: membersBefore, after: now.members, by: owner.key, byName: asker, userByKey: addedUsers }));
     });
   } catch (err) {
@@ -9128,8 +9129,8 @@ function setupAskProblem({ ask, person, on }, space) {
   if (ask !== 'add' && !inIt) return `They are not in this ${word('space')}.`;
   if (ask === 'moderator') {
     const is = store.spaceLevel(who.key, space.id) === 'moderator';
-    if (on && is) return `They are its ${word('moderator')} already.`;
-    if (!on && !is) return `They are not its ${word('moderator')}.`;
+    if (on && is) return `They are its ${wordIn(space.id)('moderator')} already.`;
+    if (!on && !is) return `They are not its ${wordIn(space.id)('moderator')}.`;
   }
   return null;
 }
@@ -9141,7 +9142,8 @@ function setupAskText(a) {
   const space = store.spaceById(a.space)?.name || `${word('space', { a: true })} that is gone`;
   if (a.ask === 'add') return `${asker} asks to add ${name} to ${space}.`;
   if (a.ask === 'remove') return `${asker} asks to take ${name} off ${space}.`;
-  return a.on ? `${asker} asks to make ${name} ${word('moderator', { a: true })} of ${space}.` : `${asker} asks to stop ${name} being ${word('moderator', { a: true })} of ${space}.`;
+  const moderator = wordIn(a.space)('moderator', { a: true });
+  return a.on ? `${asker} asks to make ${name} ${moderator} of ${space}.` : `${asker} asks to stop ${name} being ${moderator} of ${space}.`;
 }
 const isoOf = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 // What the agent reads of its own ask: keys and ids only.
@@ -9639,7 +9641,7 @@ app.patch('/api/users/:key/spaces/:spaceId', requireManagerOrFlags, (req, res) =
   const levelBefore = store.spaceLevel(req.params.key, req.params.spaceId);
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
   const levelNow = store.spaceLevel(req.params.key, req.params.spaceId);
-  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: levelBefore, to: levelNow, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: levelBefore, to: levelNow, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers, word: wordIn(req.params.spaceId) }));
   liveAccessChanged(); // their level: what they may read there is asked again now
   if (levelNow !== levelBefore || flags !== undefined) tellLivePresence([req.params.spaceId]); // presence tells everyone there their level and flags
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
@@ -10154,8 +10156,9 @@ function moduleCan(manifest, perms, need) {
 }
 
 // What a refused permission says: a visitor asking to write is told so by name, anyone else `otherwise`.
-const visitorRefusal = () => `${word('visitor', { many: true, cap: true })} can't change this ${word('space')}.`;
-const roleRefusal = (perms, need, otherwise) => (perms[VISITOR] && need !== 'read' ? visitorRefusal() : otherwise);
+// `spaceId`: the space, for a route that is not under /api/spaces/:id, so it reads in that space's words.
+const visitorRefusal = (say) => `${say('visitor', { many: true, cap: true })} can't change this ${say('space')}.`;
+const roleRefusal = (perms, need, otherwise, spaceId = null) => (perms[VISITOR] && need !== 'read' ? visitorRefusal(spaceId ? wordIn(spaceId) : word) : otherwise);
 
 // Resolve the module, scope and permission for a data call. Sends the error
 // itself and returns null when the caller may not.
@@ -10207,7 +10210,7 @@ function moduleAccessAt({ manifest, entry }, who, scope, space, need) {
   // access.personWrite where it names one, else access.write. Everything else that needs `write` (the AI, link previews,
   // notify, schedule) takes access.write in every scope.
   const guard = need === 'own' ? (scope === 'person' && manifest.access?.personWrite ? 'personWrite' : 'write') : need;
-  if (!moduleCan(manifest, perms, guard)) return { status: 403, error: roleRefusal(perms, need, `your role can't do that in this ${word('module')}`) };
+  if (!moduleCan(manifest, perms, guard)) return { status: 403, error: roleRefusal(perms, need, `your role can't do that in this ${word('module')}`, spaceId) };
   if (shutFromGuests(who, manifest, spaceId)) return { status: 403, error: guestsShutRefusal(manifest) };
   return { ctx: { manifest, entry, scope, spaceId, scopeKey: scopeKeyOf(scope, { spaceId, userKey: who.user?.key }), who, perms, by: who.system ? issuesLib.SYSTEM_BY : who.user?.key || 'guest', hide: hiddenFor(who, manifest, spaceId) } };
 }
@@ -12598,8 +12601,7 @@ const aiPolicy = createAiPolicy({
 // A person's role word in a space, as the AI is told it: owner, moderator (ticked for the space), else their role's.
 function aiRoleWord(user, space) {
   if (hasOwnerRights(user)) return word('owner');
-  if (space && moderates(user, space)) return word('moderator');
-  if (space && store.spaceLevel(user.key, space.id) === 'visitor') return word('visitor');
+  if (space) return wordIn(space.id)(store.spaceLevel(user.key, space.id));
   return ['moderator', 'member', 'guest'].includes(user.role) ? word(user.role) : word('member');
 }
 // The summaries (no text) of every object `who` may read in one place ({ scope: 'space', space } or { scope: 'environment' }),
@@ -15177,7 +15179,7 @@ const todayParts = {
     const phases = Array.isArray(look.phases) ? look.phases : [];
     return { phases, measure: look.phaseMeasure || 'dates', states: phases.length ? phaseAnswerOf(space.id, look) : null };
   },
-  roleWords: () => ({ owner: word('owner'), moderator: word('moderator') }),
+  roleWords: (spaceId) => ({ owner: word('owner'), moderator: wordIn(spaceId)('moderator') }),
   factsOf: (user, space) => {
     const ctx = { who: { user, guestSpace: null }, space };
     const perms = modulePerms(ctx.who, space.id);
@@ -15303,7 +15305,7 @@ app.post('/api/objects/links', (req, res) => {
     if (!who.user) return res.status(403).json({ error: `${word('guest', { many: true })} can only use ${word('module', { a: true })} in ${word('space', { a: true })}` });
     perms = modulePerms(who, null);
   }
-  if (!moduleCan(found.manifest, perms, 'write')) return res.status(403).json({ error: roleRefusal(perms, 'write', `your role can't do that in this ${word('module')}`) });
+  if (!moduleCan(found.manifest, perms, 'write')) return res.status(403).json({ error: roleRefusal(perms, 'write', `your role can't do that in this ${word('module')}`, String(from.space || '')) });
   // A copy of another module's object (GitHub #857): its links change only for whoever may change its original; one they
   // may not see is answered as an object that is not there (below, nothing is kept).
   const copies = from.scope === 'space' && takesCopies(found.manifest) ? copySight(who) : null;
@@ -15494,7 +15496,7 @@ function busPlace(who, moduleId, scope, space, need) {
     perms = modulePerms(who, null);
     scopeKey = 'environment';
   }
-  if (!moduleCan(manifest, perms, need)) throw refError(403, roleRefusal(perms, need, `your role can't do that in this ${word('module')}`));
+  if (!moduleCan(manifest, perms, need)) throw refError(403, roleRefusal(perms, need, `your role can't do that in this ${word('module')}`, spaceId));
   return { found, scopeKey, spaceId, perms };
 }
 
