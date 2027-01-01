@@ -104,7 +104,7 @@ async function view(browser, S, size, mode, screen, expr, wait = 1500) {
 // In the Calendar's frame on the Workspace: where the first event is (screen pixels), the frame and the page's box, and what
 // of the Calendar is still drawn (its lists' visible nodes) and whether its editor is open.
 const CAL = (pick) => `(() => { const f = document.querySelector('iframe.composite-frame'); if (!f || !f.contentDocument) return null;
-  const fr = f.getBoundingClientRect(); const d = f.contentDocument; const mf = d.querySelector('body > .mf'); if (!mf) return null;
+  const fr = f.getBoundingClientRect(); const d = f.contentDocument; const mf = d.getElementById('dest-frame'); if (!mf) return null;
   const roots = [...d.querySelectorAll('*')].filter((x) => x.shadowRoot).map((x) => x.shadowRoot).filter((r) => r.querySelector('#body'));
   let pos = null;
   if (${pick}) for (const r of roots) { const e = r.querySelector('#body [data-open]'); if (e && e.getClientRects().length) { const b = e.getBoundingClientRect(); pos = { x: fr.left + b.left + Math.min(b.width / 2, 40), y: fr.top + b.top + b.height / 2 }; break; } }

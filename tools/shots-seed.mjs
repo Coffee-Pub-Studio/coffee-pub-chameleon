@@ -43,6 +43,9 @@ export async function seedServer(call) {
     const made = await ok('POST', '/api/users', { login, displayName, role: 'member', password: PASSWORD });
     users[login] = made.user.key;
   }
+  // Lee, in no space, has put Get started away: his Home (`home-empty` in tools/shots-screens.json) is the empty one, which
+  // says its own line only once the card is gone (tools/check-get-started-page.mjs holds the card).
+  await ok('PATCH', '/api/me/get-started', { hidden: true }, 'lee');
   // Research and the Assistant need the AI service on; a key and a model are enough, nothing is ever asked of it here.
   await ok('PUT', '/api/ai', { source: 'custom', provider: 'openai', key: 'sk-shots-not-a-real-key', model: 'gpt-4o-mini', enabled: true });
   for (const id of MODULES) {
