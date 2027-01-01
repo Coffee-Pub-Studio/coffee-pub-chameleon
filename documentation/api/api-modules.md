@@ -516,6 +516,8 @@ A service's terms are a binding agreement, so they are accepted by a person in a
 | `PUT /api/weather/terms/:service` | The `admin` of a single install, with `{ "accept": true }` | Accepts the service's terms; answers the same as the `GET`. |
 | `DELETE /api/weather/terms/:service` | The same | Withdraws the acceptance. Weather then answers `configured: false` at once, and a pull from that service stops asking. |
 | `GET`, `PUT`, `DELETE /api/host/weather/terms[/:service]` | The host's administrator, on the host console of a hosted server | The same, for the host. |
+| `GET /api/host/connections` | The host's administrator, on the host console of a hosted server | What the server connects to and what its settings turn on, status only: `{ connections: [{ id, state, settings, missing, problem, address }] }`. `state` is `on`, `half` (`missing` names the settings still to set, or `problem` is a code for what stops it), `broken` or `off`; `settings` are the names of its environment variables; `address` is the one to enter at the other service, else `''`. Never a setting's value. |
+| `GET /api/connections` | Owners and the admin of a single install; 404 on a hosted server | The same, for a server with no host console. |
 
 | Status | Error | When |
 |---|---|---|

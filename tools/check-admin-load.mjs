@@ -169,7 +169,7 @@ async function main() {
         // Every section of the settings place (plan-settings-cleanup.md, step 3) by its own row: the old row of tabs is gone,
         // each row opens its section, the module places among them.
         const tabs = await tab.eval(`[...document.querySelectorAll('#manage-tabs .sdk-place-item')].filter((b) => !b.hidden).map((b) => b.dataset.tab)`);
-        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'module-assistant', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
+        for (const want of ['basics', 'signin', 'joining', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai', 'connections', 'users', 'spaces', 'about', 'log', 'modules', 'module-conference', 'module-stream', 'module-assistant', 'you']) expect(tabs.includes(want), `${size}: no ${want} section`);
         // Account leads the list (Thomas, 2026-12-20); no Others: every module that is on has its own place, Conference first and
         // the rest by the name each is shown as.
         expect(tabs[0] === 'you' && !tabs.includes('others') && !(await tab.eval(`!!document.getElementById('manage-tab-others') || !!document.getElementById('others-list')`)), `${size}: the list does not start with Account, or Others is still there (${tabs.join(', ')})`);
