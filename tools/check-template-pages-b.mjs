@@ -614,9 +614,11 @@ async function live() {
           await open('template/project/modules', `${count('#tpl-modules-box .tp-module')} >= 4 && ${count('#tpl-modules-box input')} === 0`, 'the Modules of a shipped template');
         });
         await test(at('Experience Labels: the module words are here, under each module\'s name; the locked words stay read only; an edit saves'), async () => {
-          await open('template/mine/labels', `${count('#tpl-labels-box [data-tml="marks"] [data-tm-label="event"]')} === 1 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels page');
+          await open('template/mine/labels', `${count('#tpl-labels-box [data-tml="marks"] [data-tm-label="event"]')} === 1 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 9`, 'the Experience Labels page');
           const g = await tab.eval(`(() => { const g = document.querySelector('#tpl-labels-box [data-tml="marks"]'); return { head: g.querySelector('h4').textContent.trim(), one: g.querySelector('[data-tm-part="one"]').value, chat: !!document.querySelector('#tpl-labels-box [data-tml="chat"]'), lockedInputs: document.querySelectorAll('#tpl-labels-box .tf-locked input').length, after: !!(g.compareDocumentPosition(document.querySelector('#tpl-labels-box .tf-locked')) & Node.DOCUMENT_POSITION_FOLLOWING) }; })()`);
           assert.deepEqual(g, { head: 'Timesheet', one: 'meeting', chat: false, lockedInputs: 0, after: true }, JSON.stringify(g));
+          const locked = await tab.eval(`[...document.querySelectorAll('#tpl-labels-box .tf-locked-list dt')].map((d) => d.textContent)`);
+          assert.deepEqual(locked, ['Environment', 'Aside', 'Canvas', 'Module', 'Object', 'Owner', 'Moderator', 'Visitor', 'Guest'], at('the locked words'));
           if (phone) {
             const small = await tab.eval(`(() => [...document.querySelectorAll('#tpl-labels-box input[type="text"], #words-panel .btn')].map((el) => { const b = el.getBoundingClientRect(); return b.height > 0 && b.height < 43.5 ? el.name + ' ' + Math.round(b.height) : ''; }).filter(Boolean))()`);
             assert.deepEqual(small, [], at('label fields are under 44 px: ' + small.join('; ')));
@@ -630,7 +632,7 @@ async function live() {
           assert.equal(t.modules.marks.settings.mode, true, 'its settings stay');
           assert.ok(t.modules.marks.starter && t.modules.marks.starter['k:one'], 'its starter content stays');
           assert.deepEqual(t.modules.marks.settings.palette.map((r) => r.label), ['Red', 'Blue']);
-          await open('template/project/labels', `${count('#tpl-labels-box [data-tml]')} >= 1 && ${count('#tpl-labels-box input')} === 0 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 8`, 'the Experience Labels of a shipped template');
+          await open('template/project/labels', `${count('#tpl-labels-box [data-tml]')} >= 1 && ${count('#tpl-labels-box input')} === 0 && ${count('#tpl-labels-box .tf-locked-list .tf-line')} === 9`, 'the Experience Labels of a shipped template');
           await shot(tab, `${size}-labels-shipped`);
         });
         await test(at('every page opens from the strip and the strip scrolls to it'), async () => {
