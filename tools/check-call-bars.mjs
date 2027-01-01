@@ -670,7 +670,11 @@ async function runPositions(browser, S) {
     // Kept for the space across a reload, the Conference's choice apart from the one beside the work.
     await tab.eval(`location.reload()`); await sleep(1500);
     await tab.waitFor('[data-layout-tab][aria-label^="Working view,"]'); await sleep(3500);
-    const a1 = await tab.eval(P);
+    // Entering lands on the Dashboard (plan-project-dashboard.md, decision 2), and the Dashboard shows instead of the call
+    // (#2267): the call is not in the canvas's area until the Workspace is picked again, and there the choice is kept.
+    const d1 = await tab.eval(P);
+    if (!/view-dashboard/.test(d1.work) || has(d1, 'call-work') || /call-in-work/.test(d1.work) || d1.start?.shown) bad(`after a reload: the Dashboard should show, with no call area over it (${d1.cls} | ${d1.work})`);
+    const a1 = await press('workspace');
     if (!has(a1, 'call-work') || !a1.start?.shown) bad(`after a reload: In the workspace is not kept (${a1.cls})`);
     const a2 = await press('conference');
     if (!has(a2, 'conf-above') || !a2.start?.shown) bad(`after a reload: Above the chat is not kept on the Conference layout (${a2.cls})`);

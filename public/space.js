@@ -6882,7 +6882,7 @@ function reactMenuItem(entry, anchor) {
       const rows = chatEmojiList.slice(0, REACTION_MENU_SHOWN).map((r) => ({ glyph: r.glyph, label: r.label, checked: reactionGiven(entry, r.glyph), onPick: () => toggle(r.glyph) }));
       if (chatEmojiList.length > REACTION_MENU_SHOWN) {
         rows.push({
-          icon: 'ellipsis',
+          icon: 'ellipsis-vertical',
           label: 'More reactions...',
           onPick: () => setTimeout(() => openEmojiPicker({ anchor, list: chatEmojiList, label: 'React', onPick: (r) => toggle(r.glyph) }), 0), // after the menu's close gives its button the keyboard
         });
