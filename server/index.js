@@ -799,7 +799,7 @@ function migrateIfNeeded() {
   ownersFromServerAdmin(dest);
 }
 // A single-environment install encrypts its secrets (the AI key in modules/secrets.json, every two-step secret in app.json, live
-// and pending, and each person's other calendars' addresses) with DATA_DIR/secrets.key; a hosted environment's are read with host.json's secretsKey. So the move
+// and pending, each person's other calendars' addresses, and the public links' tokens kept for Copy link) with DATA_DIR/secrets.key; a hosted environment's are read with host.json's secretsKey. So the move
 // decrypts each one with the install's key and encrypts it again with the host's, and says what it did. A value the
 // install's key can't decrypt is left exactly as it is, and said so; a plain key in an old ai.json is dropped
 // (Ai never reads a key from that file). The install's secrets.key stays in the environment's folder, unused from now on,
@@ -820,6 +820,7 @@ function secretsToHostKey(dir) {
   const to = Buffer.from(hostRegistry.secretsKey, 'hex');
   const done = { moved: 0, unreadable: 0 };
   const calendars = { moved: 0, unreadable: 0 }; // other calendars' addresses, told apart in the log
+  const links = { moved: 0, unreadable: 0 }; // public links' tokens, told apart too
   const swap = (value, tally = done) => {
     if (typeof value !== 'string' || !value.startsWith('aesgcm$')) return value;
     const plain = auth.decryptSecret(value, from);
@@ -839,6 +840,17 @@ function secretsToHostKey(dir) {
   rewrite(path.join(dir, 'modules', 'secrets.json'), (secrets) => {
     for (const held of Object.values(secrets)) if (held && typeof held === 'object') for (const k of Object.keys(held)) held[k] = swap(held[k]);
   });
+  // The sealed tokens of every kind of public link that keeps one (server/share-links.js): the Vault's share links, shared
+  // pages and booking pages, each file { <link id>: link }.
+  const namesIn = (folder) => { try { return fs.readdirSync(folder); } catch { return []; } };
+  for (const moduleId of namesIn(path.join(dir, 'modules'))) {
+    for (const [folder, ending] of [['library', '.shares.json'], ['shared-pages', '.json'], ['booking-pages', '.json']]) {
+      const at = path.join(dir, 'modules', moduleId, folder);
+      for (const name of namesIn(at).filter((n) => n.endsWith(ending))) {
+        rewrite(path.join(at, name), (held) => { for (const l of Object.values(held)) if (l && l.tokenSealed) l.tokenSealed = swap(l.tokenSealed, links); });
+      }
+    }
+  }
   const appFile = ['app.json', LEGACY_ENVIRONMENT_RECORD].map((f) => path.join(dir, f)).find((f) => fs.existsSync(f));
   if (appFile) {
     rewrite(appFile, (app) => {
@@ -857,7 +869,10 @@ function secretsToHostKey(dir) {
   if (done.moved) console.log(`Moved ${done.moved} encrypted secret${done.moved === 1 ? '' : 's'} of ${where} (the AI key, two-step sign-in) to the host's key.`);
   if (done.unreadable) console.error(`${done.unreadable} encrypted secret${done.unreadable === 1 ? '' : 's'} of ${where} could not be read with the install's key and ${done.unreadable === 1 ? 'was' : 'were'} left as ${done.unreadable === 1 ? 'it was' : 'they were'}: the AI key has to be entered again, and anyone affected has to set up two-step sign-in again.`);
   if (calendars.moved) console.log(`Moved ${calendars.moved} calendar address${calendars.moved === 1 ? '' : 'es'} of ${where} to the host's key.`);
-  if (done.unreadable || calendars.unreadable) startLine('warn', START_SAY.secretsUnreadable, `{Environment} ${path.basename(dir)}: ${done.unreadable + calendars.unreadable}.`);
+  if (links.moved) console.log(`Moved ${links.moved} link address${links.moved === 1 ? '' : 'es'} of ${where} to the host's key.`);
+  const unreadable = done.unreadable + calendars.unreadable + links.unreadable;
+  if (unreadable) startLine('warn', START_SAY.secretsUnreadable, `{Environment} ${path.basename(dir)}: ${unreadable}.`);
+  if (links.unreadable) console.error(`${links.unreadable} link address${links.unreadable === 1 ? '' : 'es'} of ${where} could not be read with the install's key and ${links.unreadable === 1 ? 'was left as it was: the link still opens, but it' : 'were left as they were: the links still open, but they'} can't be copied again.`);
   if (calendars.unreadable) console.error(`${calendars.unreadable} calendar address${calendars.unreadable === 1 ? '' : 'es'} of ${where} could not be read with the install's key and ${calendars.unreadable === 1 ? 'was' : 'were'} left as ${calendars.unreadable === 1 ? 'it was' : 'they were'}: ${calendars.unreadable === 1 ? 'it has' : 'they have'} to be added again.`);
 }
 // A single-environment install's admin (role admin, made by ADMIN_LOGIN and ADMIN_PASSWORD) runs that install; once it

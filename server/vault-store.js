@@ -6,7 +6,7 @@
 //   <bytes folder>/space-<space id>/<file id>.thumb   its small picture, made by the page
 //   <bytes folder>/space-<space id>/.part-<random>    an upload still arriving (or cut off by a restart)
 //   DATA_DIR/modules/<module id>/library/space-<space id>.json   the records: { <file id>: record }, so a backup carries them
-//   DATA_DIR/modules/<module id>/library/space-<space id>.shares.json   its share links (hashes only), beside them
+//   DATA_DIR/modules/<module id>/library/space-<space id>.shares.json   its share links (each token as its hash and sealed), beside them
 // The bytes folder is VAULT_DIR/<environment slug> (index.js decides it; DATA_DIR/vault by default, outside the in-app
 // backups). Nothing a person sends names a path: a space id and a file id are checked against their patterns, and a
 // file's own name lives only in its record. Every write of a record or a thumbnail goes to a temp file first and is
@@ -80,7 +80,8 @@ class VaultStore extends EventEmitter {
   // `bytesDir`: this environment's folder under VAULT_DIR. `modulesDir`: DATA_DIR/modules, where the records go.
   // `spaceExists` lets the start-up sweep find what belongs to deleted spaces; `budgetMs` bounds that sweep.
   // `onBytes(delta)` is told every change in the bytes kept, for a total across environments.
-  constructor({ bytesDir, modulesDir, now = () => Date.now(), onBytes = () => {}, spaceExists = null, budgetMs = 10000 }) {
+  // `sealing`: { seal, open }, how a share link's token is kept so its maker can copy it again (server/share-links.js).
+  constructor({ bytesDir, modulesDir, now = () => Date.now(), onBytes = () => {}, spaceExists = null, budgetMs = 10000, sealing = {} }) {
     super();
     this.setMaxListeners(0);
     this.spaceExists = spaceExists; // (space id) -> whether the space is still there; without it the sweep removes nothing for a space
@@ -91,7 +92,7 @@ class VaultStore extends EventEmitter {
     this.onBytes = onBytes;
     this.cache = new Map(); // "<module>|<space>" -> Map(file id -> record)
     // Its share links (server/share-links.js): never without an end.
-    this.links = new LinkRecords({ modulesDir, folder: 'library', suffix: '.shares.json', never: false, now });
+    this.links = new LinkRecords({ modulesDir, folder: 'library', suffix: '.shares.json', never: false, now, ...sealing });
     this.totals = null; // { all, spaces: Map(space -> bytes), people: Map(key -> bytes), files } once counted
     this.swept = this.sweep();
   }
@@ -278,7 +279,7 @@ class VaultStore extends EventEmitter {
   // --- share links (plan section 7; the public routes are step 5) ---------------------------------------------------
   // Kept beside the records, in DATA_DIR/modules/<id>/library/space-<space id>.shares.json, never in the module's data, so
   // no data route (which reads only DATA_DIR/modules/<id>/data/) and no `access.read` reader can see them. A share:
-  // { id, name, files, by, at, ends, download, passwordHash?, tokenHash, opened }. The token, its hash, the end, the
+  // { id, name, files, by, at, ends, download, passwordHash?, tokenHash, tokenSealed?, opened }. The token, its hash, the end, the
   // password, Turn off and the opened count are the shared link piece's (server/share-links.js, LinkRecords); what is
   // the Vault's own is here: the files, download, the 1, 7 or 30 days and the cap.
   sharesFile(moduleId, spaceId) {
@@ -290,7 +291,7 @@ class VaultStore extends EventEmitter {
     return { id: s.id, name: s.name, files: [...s.files], by: s.by, at: s.at, ends: s.ends, download: Boolean(s.download), hasPassword: Boolean(s.passwordHash), opened: Number(s.opened) || 0 };
   }
 
-  // A new share link for files of the space: { share (its view), token } -- the token only here, never again.
+  // A new share link for files of the space: { share (its view), token }; after this only its maker's Copy link answers the token.
   // `days` is 1, 7 or 30 (plan decision 15); `password` optional; every file must be one of the space's that `visible`
   // (the maker's sight, plan-vault-privacy.md) passes: one they can't see answers as one that is not there.
   createShare(moduleId, spaceId, { name, files, by, days = 7, download = false, password = '', visible = () => true }) {

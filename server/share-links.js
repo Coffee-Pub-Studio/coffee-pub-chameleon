@@ -3,12 +3,14 @@
 // second kind of link (a module's shared page, server/page-share.js) is not a second copy of security code.
 //
 // Here:
-//   - the token (32 random bytes, base64url, given to its maker once) and its SHA-256, the only thing kept;
+//   - the token (32 random bytes, base64url), kept as its SHA-256, and sealed beside it where its maker may copy it again;
 //   - LinkRecords: a kind's links on disk, one file per module and holder (a space, or a person for the booking kinds,
 //     server/booking.js), each { id, name, by, at, ends, passwordHash?, tokenHash, tokenSealed?, opened, ...the kind's own
 //     fields }; the end (an ISO time, or null for a link that never ends where the kind allows it), Turn off, the opened
 //     count, finding a link by its token with every hash compared in constant time; for a kind whose maker copies the
-//     address again (a booking page), the token also kept sealed with the secrets key beside its hash, and New address;
+//     address again (every kind but a visitor's booking), the token also kept sealed with the secrets key beside its hash,
+//     and New address;
+//   - Copy link (answerAddress): a live link's address again, for its maker only (the Vault's files links and shared pages);
 //   - the password: its length rule, kept only as scrypt (server/auth.js), checked off the main thread in a queue;
 //   - the limits (Window), counted across every kind of link, so a stranger gets no more tries for there being two;
 //   - the public door (mountSharedDoor): GET /shared/<token> (the same page for every token), GET /api/shared/<token>,
@@ -241,6 +243,12 @@ class LinkRecords {
     return typeof token === 'string' && TOKEN_RE.test(token) && tokenHash(token) === s.tokenHash ? token : null;
   }
 
+  // Whether `by` may be offered Copy link for a stored link: its maker, and its token was kept sealed (a link made before
+  // tokens were sealed has none).
+  canCopy(link, by) {
+    return Boolean(link) && link.by === by && typeof link.tokenSealed === 'string';
+  }
+
   // New address: a new token for a live link, the old one ending at once. Answers { link, token }; put back as it was
   // if the save fails.
   rotate(moduleId, holderId, id, missing = 'There is no such share link.') {
@@ -406,6 +414,20 @@ class LinkRecords {
     for (const moduleId of this.modulesWith()) for (const holderId of this.holdersOf(moduleId)) gone += this.dropEnded(moduleId, holderId);
     return gone;
   }
+}
+
+// Copy link: a link's address again, for the person who made it and nobody else (not an owner or a moderator, who may turn
+// it off), and only while it opens. `records` the kind's LinkRecords; `opens(token)` the kind's own open (its maker's rule,
+// its module on, its space there). The one signed-in answer, after the making one, that holds a token.
+function answerAddress(res, { records, moduleId, holderId, id, by, opens, missing = 'There is no such share link.' }) {
+  res.set('Cache-Control', 'private, no-store');
+  const s = records.get(moduleId, holderId, id);
+  if (!s || !records.live(s)) return res.status(404).json({ error: missing });
+  if (s.by !== by) return res.status(403).json({ error: 'Only the person who made this link can copy it.' });
+  const token = records.tokenOf(moduleId, holderId, s.id);
+  if (!token) return res.status(409).json({ error: 'This link can\'t be copied again. Make a new link to get one you can copy.' });
+  if (!opens(token)) return res.status(409).json({ error: 'This link doesn\'t open right now, so it can\'t be copied.' });
+  return res.json({ url: `/shared/${token}` });
 }
 
 // Counts in a window, bounded however many keys come: past `max` the oldest go. A window whose keys can't be made up by
@@ -612,7 +634,7 @@ function mountSharedDoor(app, deps) {
 }
 
 module.exports = {
-  LinkRecords, LinkError, Window, mountSharedDoor, checkPasswordText, newToken, tokenHash,
+  LinkRecords, answerAddress, LinkError, Window, mountSharedDoor, checkPasswordText, newToken, tokenHash,
   ENDED, COOKIE, TOKEN_RE, PAGE_CSP, PAGE_HEADERS, API_HEADERS, TRIES, UNLOCKS_PER_MINUTE, PASSWORD_MIN,
   embedOrigin, embedAllowed, frameAncestors, embedHeaders, EMBED_ORIGINS_MAX, EMBED_SCRIPT_HEADERS,
 };

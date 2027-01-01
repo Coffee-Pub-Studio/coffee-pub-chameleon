@@ -370,7 +370,14 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
 
   const moduleUploads = new ModuleUploads(modules.dir);
   // A space's library files: their bytes in the vault folder, their records beside the module's data.
-  const vault = new VaultStore({ bytesDir: vaultDir || path.join(dataDir, 'vault'), modulesDir: modules.dir, onBytes: onVaultBytes, spaceExists: (id) => Boolean(store.spaceById(id)), budgetMs: vaultSweepMs });
+  // How a public link's token is kept sealed beside its hash, so its maker can copy the address again (server/share-links.js):
+  // one way for the Vault's share links, shared pages and booking pages. Without a key (a test that gives none) nothing is
+  // sealed: a link is made and opens as ever, and its address can't be copied again.
+  const sealing = secretsKey ? {
+    seal: (token) => auth.encryptSecret(token, secretsKey()),
+    open: (sealed) => auth.decryptSecret(sealed, secretsKey()),
+  } : {};
+  const vault = new VaultStore({ bytesDir: vaultDir || path.join(dataDir, 'vault'), modulesDir: modules.dir, onBytes: onVaultBytes, spaceExists: (id) => Boolean(store.spaceById(id)), budgetMs: vaultSweepMs, sealing });
   // Once, with counts, only when something was found.
   {
     const w = vault.swept;
@@ -382,7 +389,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   }
   // A module's shared pages (server/page-share.js, plan-share-link.md): its links and their stored copies, one file per
   // module and space in DATA_DIR/modules/<id>/shared-pages/, never in the module's data. A page link may never end.
-  const pageLinks = new LinkRecords({ modulesDir: modules.dir, folder: 'shared-pages', never: true });
+  const pageLinks = new LinkRecords({ modulesDir: modules.dir, folder: 'shared-pages', never: true, ...sealing });
   {
     const gone = pageLinks.sweep((id) => Boolean(store.spaceById(id)));
     if (gone) log(`Removed the shared pages of ${gone} deleted ${gone === 1 ? store.word('space') : store.word('space', { many: true })}.`);
@@ -393,9 +400,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   // link ends when its visitor's details are to be removed (30 days after the meeting or its cancelling). Both go with
   // their person.
   const bookingPages = new LinkRecords({
-    modulesDir: modules.dir, folder: 'booking-pages', holder: 'person', never: true,
-    seal: (token) => (secretsKey ? auth.encryptSecret(token, secretsKey()) : null),
-    open: (sealed) => (secretsKey ? auth.decryptSecret(sealed, secretsKey()) : null),
+    modulesDir: modules.dir, folder: 'booking-pages', holder: 'person', never: true, ...sealing,
   });
   const bookings = new LinkRecords({ modulesDir: modules.dir, folder: 'bookings', holder: 'person', never: false });
   {

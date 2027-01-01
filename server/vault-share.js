@@ -9,9 +9,11 @@
 // permission (owners and moderators by default; never a guest pass or the access key). JSON bodies.
 //   GET    /api/modules/:id/library/shares?space=          200 { shares: [share] }  (ended ones are gone from the list)
 //   POST   /api/modules/:id/library/shares?space=          { name, files: [fid], days: 1|7|30, download?: bool, password?: string }
-//                                                           201 { share, token, url: "/shared/<token>" }  (the token only here, once)
+//                                                           201 { share, token, url: "/shared/<token>" }
 //   PATCH  /api/modules/:id/library/shares/:sid?space=     { name?, files? }  its maker or an owner; 200 { share }
 //   DELETE /api/modules/:id/library/shares/:sid?space=     Turn off (its maker, an owner or a moderator of the space); 200 { ok: true }
+//   GET    /api/modules/:id/library/shares/:sid/address?space=   Copy link: its maker only, while it opens; 200 { url: "/shared/<token>" }
+//   In the list each share also has `canTurnOff`, and `canCopy` (this person made it and its address can be copied again).
 //   share: { id, name, files: [fid], by: <person key>, at, ends, download, hasPassword, opened }  (`opened`: how many times
 //   its list was read; no address or person is kept). `files` holds only the files the person asking may see
 //   (plan-vault-privacy.md); a file they can't see, named in POST or PATCH, is refused as one that is not there. A share
@@ -45,7 +47,7 @@
 'use strict';
 
 const fs = require('fs');
-const { API_HEADERS } = require('./share-links');
+const { API_HEADERS, answerAddress } = require('./share-links');
 const { downloadOnly } = require('./vault-store');
 
 const NO_SUCH_FILE = 'There is no such file.';
@@ -91,8 +93,18 @@ function mountVaultShares(app, deps) {
   app.get('/api/modules/:id/library/shares', (req, res) => {
     const ctx = libraryAccess(req, res, 'share');
     if (!ctx) return;
-    // `canTurnOff`: this person may turn that link off (its maker, an owner or this space's moderator).
-    res.json({ shares: vault.listShares(ctx.manifest.id, ctx.spaceId).filter((s) => ownShare(ctx, s) || !shareHidden(ctx, s)).map((s) => ({ ...seenShare(ctx, s), canTurnOff: mayTurnOff(ctx, s) })) });
+    // `canTurnOff`: this person may turn that link off (its maker, an owner or this space's moderator). `canCopy`: they made it
+    // and its address can be copied again; the address itself is never in the list.
+    res.json({ shares: vault.listShares(ctx.manifest.id, ctx.spaceId).filter((s) => ownShare(ctx, s) || !shareHidden(ctx, s)).map((s) => ({ ...seenShare(ctx, s), canTurnOff: mayTurnOff(ctx, s), canCopy: vault.links.canCopy(vault.getShare(ctx.manifest.id, ctx.spaceId, s.id), ctx.by) })) });
+  });
+
+  // Copy link. A link whose files are all hidden from someone else answers them as one that is not there, as everywhere here.
+  app.get('/api/modules/:id/library/shares/:sid/address', (req, res) => {
+    const ctx = libraryAccess(req, res, 'share');
+    if (!ctx) return;
+    const s = vault.getShare(ctx.manifest.id, ctx.spaceId, req.params.sid);
+    if (!s || (!ownShare(ctx, s) && shareHidden(ctx, s))) return res.status(404).json({ error: NO_SUCH_SHARE });
+    answerAddress(res, { records: vault.links, moduleId: ctx.manifest.id, holderId: ctx.spaceId, id: s.id, by: ctx.by, opens: (token) => Boolean(openShare(token)), missing: NO_SUCH_SHARE });
   });
 
   app.post('/api/modules/:id/library/shares', shareAccess, smallJson, (req, res) => {

@@ -277,7 +277,7 @@ Someone who has the **Share a read-only copy of the trip by a link anyone can op
 2. Under **What is included**, switch on what the readers may see. **The plan** (days, times, titles, places and phases) is on. **Street addresses**, **Booking references**, **Who is on it**, **Notes**, **Costs** and **From other tools** all start off, so nothing goes out that you did not choose. Seats and classes count as booking references.
 3. In the preview, choose **Leave out** on any object you do not want to share. A stay is left out on every night. The line above the preview says in plain words what the link shows and leaves out.
 4. Give the link a name and choose when it ends: **Never**, **7 days**, **30 days** or **90 days**. 30 days is chosen at first. A password is optional.
-5. Choose **Make link**, then **Copy address**. The address is shown only once.
+5. Choose **Make link**, then **Copy address**. To copy it again later, choose **Copy link** on your link under **Links already made**; only the person who made a link can.
 
 The shared page shows the trip's own title, never the space's name; give the trip a title if it has none, or it is shown as "Itinerary". From the same sheet you can **Update the shared copy** (the address stays the same) or **Turn off** a link. Print and Share use the same rule for what is left out, but start with different choices.
 

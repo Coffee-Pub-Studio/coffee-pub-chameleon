@@ -12,13 +12,14 @@
 //   GET    /api/modules/:id/shared-pages?space=&about= 200 { links: [link] }  (ended ones are gone from the list; with
 //                                                      `about`, only the links about that)
 //   POST   /api/modules/:id/shared-pages?space=        { name, days?, password?, about?, included, leftOut, document }
-//                                                      201 { link, token, url: "/shared/<token>" }  (the token only here, once)
+//                                                      201 { link, token, url: "/shared/<token>" }
 //          `days` 7, 30 or 90, or null for Never; 30 when left out. 400 a bad body; 413 over 1 MB; 429 past 20 live links.
 //   PUT    /api/modules/:id/shared-pages/:lid?space=   { included, leftOut, document, name?, about? }  its maker only: the stored
 //                                                      copy updated, the address the same. 200 { link }
 //   DELETE /api/modules/:id/shared-pages/:lid?space=   Turn off: its maker, an owner or a moderator of the space. 200 { ok: true }
+//   GET    /api/modules/:id/shared-pages/:lid/address?space=   Copy link: its maker only, while it opens. 200 { url: "/shared/<token>" }
 //   link: { id, name, about: <id> | null, by: <person key>, at, updated, ends: <ISO> | null, hasPassword, opened,
-//           included: [kind], leftOutCount, canTurnOff }
+//           included: [kind], leftOutCount, canTurnOff, canCopy }  (`canCopy`: this person made it and its address can be copied again)
 // The document, as accepted (documentation/plans/plan-shared-pages-rich.md, "The contract": a small block model, checked
 // field by field; never HTML; anything else refused rather than ignored):
 //   { title, when?, sections: [{ heading, note?, required?, rows: [{ id, time?, icon?, title?, required?, blocks: [block] }] }] }
@@ -38,11 +39,11 @@
 // Public (the door): GET /api/shared/<token> answers { kind: "page", name, by: <first name>, made: <ISO, the copy's time>,
 // ends: <ISO> | null, document }.
 // Kept: DATA_DIR/modules/<id>/shared-pages/space-<space id>.json, { <link id>: { id, name, about?, by, at, updated, ends,
-// passwordHash?, tokenHash, opened, included, leftOut, document } }. Never in the module's data, never in an owner's copy,
+// passwordHash?, tokenHash, tokenSealed?, opened, included, leftOut, document } }. Never in the module's data, never in an owner's copy,
 // erased with the space, gone when the module is turned off or uninstalled.
 'use strict';
 
-const { LinkError } = require('./share-links');
+const { LinkError, answerAddress } = require('./share-links');
 
 const PAGE_DAYS = [7, 30, 90, null];
 const DEFAULT_DAYS = 30;
@@ -403,6 +404,7 @@ function mountPageShares(app, deps) {
   const view = (ctx, s) => ({
     id: s.id, name: s.name, about: s.about || null, by: s.by, at: s.at, updated: s.updated, ends: s.ends, hasPassword: Boolean(s.passwordHash),
     opened: Number(s.opened) || 0, included: [...(s.included || [])], leftOutCount: (s.leftOut || []).length, canTurnOff: Boolean(mayTurnOff(ctx, s)),
+    canCopy: pageLinks.canCopy(s, ctx.by),
   });
 
   app.get('/api/modules/:id/shared-pages', (req, res) => {
@@ -412,6 +414,12 @@ function mountPageShares(app, deps) {
     try { about = cleanAbout(req.query.about === undefined ? undefined : req.query.about); } catch (err) { return res.status(err.status).json({ error: err.message }); }
     const links = pageLinks.list(ctx.manifest.id, ctx.spaceId).filter((s) => keptShape(s.document) && (about === null || s.about === about));
     res.json({ links: links.map((s) => view(ctx, s)) });
+  });
+
+  app.get('/api/modules/:id/shared-pages/:lid/address', (req, res) => {
+    const ctx = pageAccess(req, res);
+    if (!ctx) return;
+    answerAddress(res, { records: pageLinks, moduleId: ctx.manifest.id, holderId: ctx.spaceId, id: req.params.lid, by: ctx.by, opens: (token) => Boolean(open(token)), missing: NO_SUCH_LINK });
   });
 
   app.post('/api/modules/:id/shared-pages', access, body, (req, res) => {

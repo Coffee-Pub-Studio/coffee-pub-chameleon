@@ -189,7 +189,7 @@ A share link opens one or more files for anyone who has the address, with no acc
 3. Choose when it **Ends**: **1 day**, **7 days** (the start) or **30 days**. A link always ends. You can turn it off sooner.
 4. Optionally type a **Password** of at least 8 characters. People need it to open the link; tell them another way.
 5. Optionally turn on **Allow download**. Without it people can look at the files but not download them; they can still save what they see on screen, and a PDF that opens in the page can still be saved, because the viewer is given its bytes (the sheet says so). If your role cannot download, the sheet says so and the link cannot allow it.
-6. Choose **Make link**. **Link made** shows the address once, with **Copy address**. It is the only time the address is shown; copy it before you close the sheet. If you lose it, turn the link off and make another.
+6. Choose **Make link**. **Link made** shows the address, with **Copy address**. To copy it again later, choose **Copy link** on your link in **Share links**. Only the person who made a link can copy it. A link made before **Copy link** existed can't be copied again: turn it off and make another.
 
 A space can hold at most 200 links and a link at most 500 files. Links that have ended do not count.
 

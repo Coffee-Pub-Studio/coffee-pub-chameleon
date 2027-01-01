@@ -1692,11 +1692,13 @@ try {
     server = null;
   });
 
-  await liveTest('live: a single install moved into an environment: its AI key and two-step secrets move to the host\'s key, and every secret file is private', async () => {
+  await liveTest('live: a single install moved into an environment: its AI key, two-step secrets and link addresses move to the host\'s key, and every secret file is private', async () => {
     const auth = require('../server/auth.js');
     const crypto = require('node:crypto');
     const single = path.join(liveDir, 'single-secrets-then-hosted');
     server = await startServer(single, { ADMIN_LOGIN: 'gm', ADMIN_PASSWORD: 'admin-password-1' });
+    const gmIn = await signInSingle('gm', 'admin-password-1');
+    const hall = (await call(server, '', 'POST', '/api/spaces', { cookie: gmIn.cookie, body: { name: 'Hall' } })).json.space.id;
     await server.stop();
     // The install's own secrets: its key, an AI key and a live two-step secret encrypted with it, and a pending one
     // encrypted with some other key (which the move can't read, so leaves as it is). All left readable by others,
@@ -1713,12 +1715,37 @@ try {
     app.users[0].mfa = { secret: auth.encryptSecret('TOTPSECRETLIVE', installKey), enrolledAt: '2026-09-01T00:00:00.000Z', recovery: [], version: 1, lastStep: null, pending: { secret: unreadable, startedAt: '2026-09-02T00:00:00.000Z' } };
     fs.writeFileSync(appFile, JSON.stringify(app));
     fs.chmodSync(appFile, 0o644);
+    // A link of each kind that keeps its token sealed, and one sealed with the other key.
+    const linkFiles = { vault: `modules/vault/library/space-${hall}.shares.json`, page: `modules/travel/shared-pages/space-${hall}.json`, booking: `modules/calendar/booking-pages/person-${app.users[0].key}.json` };
+    const tokens = {};
+    const linkOf = (kind, key, extra = {}) => {
+      const token = crypto.randomBytes(32).toString('base64url');
+      const id = crypto.randomBytes(9).toString('hex');
+      tokens[id] = { kind, token };
+      return [id, { id, name: kind, by: app.users[0].key, at: new Date().toISOString(), ends: new Date(Date.now() + 7 * 86400000).toISOString(), tokenHash: crypto.createHash('sha256').update(token).digest('hex'), tokenSealed: auth.encryptSecret(token, key), opened: 0, ...extra }];
+    };
+    const foreign = linkOf('page', otherKey);
+    const heldLinks = { vault: [linkOf('vault', installKey, { files: ['a'.repeat(24)], download: false })], page: [linkOf('page', installKey), foreign], booking: [linkOf('booking', installKey, { ends: null })] };
+    for (const [kind, file] of Object.entries(linkFiles)) {
+      fs.mkdirSync(path.dirname(path.join(single, file)), { recursive: true });
+      fs.writeFileSync(path.join(single, file), JSON.stringify(Object.fromEntries(heldLinks[kind])));
+    }
     server = await startServer(single, { ...hostedEnv, MIGRATE_ENVIRONMENT_SLUG: 'keep' });
+    assert.ok(server.output().includes('Moved 3 link addresses of "keep" to the host\'s key.'), server.output());
+    assert.ok(server.output().includes('1 link address of "keep" could not be read with the install\'s key and was left as it was: the link still opens, but it can\'t be copied again.'), server.output());
     assert.ok(server.output().includes('Moved 2 encrypted secrets of "keep" (the AI key, two-step sign-in) to the host\'s key.'), server.output());
     assert.ok(server.output().includes('1 encrypted secret of "keep" could not be read with the install\'s key and was left as it was: the AI key has to be entered again, and anyone affected has to set up two-step sign-in again.'), server.output());
     const envDir = path.join(single, 'environments', 'keep');
     const hostKey = Buffer.from(readJson(path.join(single, 'host.json')).secrets.key, 'hex');
     assert.equal(auth.decryptSecret(readJson(path.join(envDir, 'modules', 'secrets.json')).assistant.key, hostKey), 'sk-moved', 'the AI key reads with the host\'s key');
+    for (const [kind, file] of Object.entries(linkFiles)) {
+      const held = readJson(path.join(envDir, file));
+      for (const [id, before] of heldLinks[kind]) {
+        if (id === foreign[0]) assert.equal(held[id].tokenSealed, before.tokenSealed, 'a link token the install\'s key could not read is left as it was');
+        else assert.equal(auth.decryptSecret(held[id].tokenSealed, hostKey), tokens[id].token, `a ${kind} link's token reads with the host's key`);
+        assert.equal(held[id].tokenHash, before.tokenHash, 'and its hash, which opens it, is the same');
+      }
+    }
     const gm = readJson(path.join(envDir, 'app.json')).users.find((u) => u.login === 'gm');
     assert.equal(auth.decryptSecret(gm.mfa.secret, hostKey), 'TOTPSECRETLIVE', 'the two-step secret reads with the host\'s key');
     assert.equal(gm.mfa.pending.secret, unreadable, 'one the install\'s key could not read is left exactly as it was');

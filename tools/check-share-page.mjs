@@ -46,7 +46,7 @@ const TOO_MANY = { error: 'Too many tries. Wait a few minutes.' };
 
 // --- the pieces on their own ------------------------------------------------------------------------------------------
 const { cleanDocument, cleanAbout, keptShape, LIMIT } = require('../server/page-share.js');
-const { LinkRecords } = require('../server/share-links.js');
+const { LinkRecords, answerAddress } = require('../server/share-links.js');
 const { fileAllowed } = require('../server/environment-export.js');
 
 const field = (kind, text, label) => ({ type: 'field', kind, ...(label ? { label } : {}), text });
@@ -415,12 +415,13 @@ try {
   const T = made.json.token;
   same(Object.keys(made.json).sort(), ['link', 'token', 'url'], 'it answers the link, the token and the address');
   same(made.json.url, `/shared/${T}`, 'the address is /shared/<token>');
-  same(Object.keys(made.json.link).sort(), ['about', 'at', 'by', 'canTurnOff', 'ends', 'hasPassword', 'id', 'included', 'leftOutCount', 'name', 'opened', 'updated'], 'the link as its maker sees it');
+  same(Object.keys(made.json.link).sort(), ['about', 'at', 'by', 'canCopy', 'canTurnOff', 'ends', 'hasPassword', 'id', 'included', 'leftOutCount', 'name', 'opened', 'updated'], 'the link as its maker sees it');
   const L = made.json.link;
   same([L.about, L.by, L.hasPassword, L.opened, L.included, L.leftOutCount, L.canTurnOff], [null, people.mo.key, false, 0, ['plan', 'places'], 1, true], 'its fields');
   ok(Math.abs(Date.parse(L.ends) - Date.now() - 30 * 86400000) < 60000, '30 days when no end is given');
   const stored = JSON.parse(fs.readFileSync(path.join(S.dataDir, 'modules', 'travel', 'shared-pages', `space-${trip.id}.json`), 'utf8'))[L.id];
-  same(Object.keys(stored).sort(), ['at', 'by', 'document', 'ends', 'id', 'included', 'leftOut', 'name', 'opened', 'tokenHash', 'updated'], 'kept: the link and its copy, the token only as its hash');
+  same(Object.keys(stored).sort(), ['at', 'by', 'document', 'ends', 'id', 'included', 'leftOut', 'name', 'opened', 'tokenHash', 'tokenSealed', 'updated'], 'kept: the link and its copy, the token only as its hash and sealed');
+  ok(/^aesgcm\$/.test(stored.tokenSealed), 'sealed with the secrets key');
   same(stored.tokenHash, sha256(T), 'the SHA-256 of the token');
   same(stored.document.sections[0].rows.map((r) => r.id), ['plan:1'], 'the row left out is not in the kept copy');
   same(stored.document.sections[0].rows[0].blocks, [{ type: 'field', kind: 'plan', label: 'From', text: 'Oslo <b>Gardermoen</b>' }], 'the kept copy holds the blocks as checked, a "<b>" as written');
@@ -429,7 +430,29 @@ try {
 
   const listed = await send(S, 'GET', pages(trip.id), { cookie: people.max.token });
   same([listed.status, listed.json.links.map((l) => [l.id, l.canTurnOff])], [200, [[L.id, true]]], 'another moderator sees it in the list, and may turn it off');
-  ok(!JSON.stringify(listed.json).includes(T) && !/hash/i.test(JSON.stringify(listed.json)), 'the list holds neither the token nor a hash');
+  ok(!JSON.stringify(listed.json).includes(T) && !/hash|sealed/i.test(JSON.stringify(listed.json)), 'the list holds neither the token, sealed or not, nor a hash');
+
+  // --- Copy link: the address again, for its maker only, while it opens ----------------------------------------------
+  const addressUrl = (space, lid) => pages(space, `${lid}/address`);
+  const addressOf = (cookie, lid = L.id, space = trip.id, q = '') => send(S, 'GET', `${addressUrl(space, lid)}${q}`, { cookie });
+  {
+    const mine = await addressOf(people.mo.token);
+    same([mine.status, mine.json, mine.headers['cache-control']], [200, { url: `/shared/${T}` }, 'private, no-store'], 'its maker copies the address again, and nothing keeps the answer');
+    const ownList = (await send(S, 'GET', pages(trip.id), { cookie: people.mo.token })).json.links;
+    same([ownList[0].canCopy, listed.json.links[0].canCopy], [true, false], 'the list offers it to its maker only');
+    ok(!JSON.stringify(ownList).includes(T), 'and holds no token for its maker either');
+    for (const [who, cookie] of [['another moderator', people.max.token], ['an owner', people.ola.token], ['the admin', admin]]) {
+      const r = await addressOf(cookie);
+      same([r.status, r.json], [403, { error: 'Only the person who made this link can copy it.' }], `${who} can't copy it`);
+    }
+    for (const [label, cookie, q, status] of [['signed out', undefined, '', 401], ['a guest pass', undefined, `&guest=${guestToken}`, 403], ['the access key', undefined, `&s=${streamKey}`, 403], ['outside the space', people.lou.token, '', 404], ['a member without share', people.pat.token, '', 403]]) {
+      const r = await addressOf(cookie, L.id, trip.id, q);
+      ok(r.status === status && !r.text.includes(T), `${label}: ${status}, no address (${r.status})`);
+    }
+    const asAgent = await send(S, 'GET', addressUrl(trip.id, L.id), { headers: { authorization: `Bearer ${agentToken}` } });
+    ok(asAgent.status === 403 && !asAgent.text.includes(T), `an agent: 403, no address (${asAgent.status})`);
+    same([(await addressOf(people.mo.token, 'a'.repeat(18))).status, (await addressOf(people.ola.token, L.id, other.id)).status], [404, 404], 'an unknown link, and one asked for in another space: 404');
+  }
 
   const pub = (token, rest = '', o = {}) => send(S, o.method || 'GET', `/api/shared/${token}${rest}`, o);
   const open = await pub(T, '', { ip: '10.0.0.1' });
@@ -536,6 +559,24 @@ try {
   same((await json('PATCH', `/api/spaces/${trip.id}`, admin, { members })).status, 200, 'and put back');
   same((await json('PATCH', `/api/users/${people.mo.key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200, 'a moderator again');
   same((await pub(T, '', { ip: '10.0.3.3' })).status, 200, 'it opens again');
+
+  // A link made before tokens were sealed, one sealed for another token, and one that no longer opens: no address.
+  {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'share-copy-'));
+    const seal = (x) => `aesgcm$${x}`;
+    const opts = { modulesDir: dir, folder: 'shared-pages', never: true };
+    const old = new LinkRecords(opts).add('travel', 'abcd1234', { name: 'Old', by: 'mo', days: 7 });
+    const records = new LinkRecords({ ...opts, seal, open: (x) => x.slice(7) });
+    const fresh = records.add('travel', 'abcd1234', { name: 'New', by: 'mo', days: 7 });
+    const ask = (id, o = {}) => { const res = { code: 200, set() { return res; }, status(c) { res.code = c; return res; }, json(b) { res.body = b; return res; } }; answerAddress(res, { records, moduleId: 'travel', holderId: 'abcd1234', id, by: 'mo', opens: () => true, ...o }); return [res.code, res.body]; };
+    same([records.canCopy(records.get('travel', 'abcd1234', old.link.id), 'mo'), records.canCopy(fresh.link, 'mo'), records.canCopy(fresh.link, 'max')], [false, true, false], 'canCopy: its maker, and only a sealed one');
+    same(ask(fresh.link.id), [200, { url: `/shared/${fresh.token}` }], 'a sealed one is answered');
+    same(ask(old.link.id), [409, { error: 'This link can\'t be copied again. Make a new link to get one you can copy.' }], 'one made before has no address to copy: 409');
+    same(ask(fresh.link.id, { opens: () => false }), [409, { error: 'This link doesn\'t open right now, so it can\'t be copied.' }], 'one that does not open: 409');
+    fresh.link.ends = new Date(Date.now() - 1000).toISOString();
+    same(ask(fresh.link.id), [404, { error: 'There is no such share link.' }], 'one past its end: 404');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 
   // --- the space deleted, the module turned off ---------------------------------------------------------------------
   const gone = (await json('POST', '/api/spaces', admin, { name: 'Short trip', members: [people.ola.key] })).json.space;
