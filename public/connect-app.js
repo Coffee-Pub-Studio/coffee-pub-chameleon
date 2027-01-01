@@ -48,7 +48,8 @@ function paintShows() {
   const kind = isSetup() ? 'setup' : 'agent';
   const twin = (view.agents || []).find((a) => a.kind === kind && sameName(a.name, typedName()));
   const off = !twin && kind === 'agent' && (me.agents || []).find((a) => sameName(a.name, typedName()));
-  $('connect-twin').textContent = twin ? `You already have ${twin.label}. Choose it under Connect as to reconnect it, so you do not get two.` : off ? `You already have ${off.name}, and it is off. Turn it on to reconnect it.` : '';
+  // On a new address a second agent is what was asked for, so no nudge to reconnect one of the same name.
+  $('connect-twin').textContent = view.offHere ? `This is the address of ${view.offHere}, which is off. Turn it on to reconnect it.` : twin && !view.ownAddress ? `You already have ${twin.label}. Choose it under Connect as to reconnect it, so you do not get two.` : off ? `You already have ${off.name}, and it is off. Turn it on to reconnect it.` : '';
   $('connect-twin').hidden = !$('connect-twin').textContent;
 }
 // The spaces of the one it becomes are ticked already: an agent that is there stays where it is unless the person unticks one.
@@ -63,7 +64,7 @@ function tickSpaces() {
 // An app that registers itself again is a new app to the server (no `again`): when exactly one of the person's own agents has the name it
 // gives itself, that one is where the form starts, and the note says why. Never a set-up agent: a name is not enough for that.
 function namesakeOf(v) {
-  if (v.again) return null;
+  if (v.again || v.ownAddress) return null; // an agent's own address says which it is, or that it is a new one
   const same = (v.agents || []).filter((a) => a.kind === 'agent' && sameName(a.name, v.app.name.slice(0, NAME_MAX)));
   return same.length === 1 ? same[0].key : null;
 }
@@ -83,7 +84,7 @@ function paintChoice() {
   const note = $('connect-agent-note');
   const again = existing && existing.key === view.again;
   const named = existing && existing.key === namesakeOf(view);
-  const why = again ? 'This app was connected as this agent.' : named ? 'Chosen because it has the same name as this app.' : '';
+  const why = existing && existing.key === view.here ? 'This is the address of this agent.' : again ? 'This app was connected as this agent.' : named ? 'Chosen because it has the same name as this app.' : '';
   const ends = [why, existing && existing.connected ? 'Its old connection stops.' : existing && existing.hasToken ? 'Its token stops working.' : '', named && !view.full ? 'If this is another app, choose A new agent.' : ''].filter(Boolean).join(' ');
   note.textContent = ends;
   note.hidden = !ends;
@@ -107,7 +108,7 @@ function drawForm(v) {
   agent.replaceChildren();
   const kinds = v.kinds || [];
   // The agent this same app was, or the one with its name, is chosen already. At the limit a new one can't be made, so the person chooses.
-  const start = v.again || namesakeOf(v);
+  const start = v.here || v.again || namesakeOf(v);
   const first = start ? [] : v.full ? [['', 'Choose one']] : [];
   if (kinds.length) first.push([NEW_AGENT, v.full ? 'A new set-up agent' : 'A new agent']);
   for (const [value, text] of first) { const o = el('option', text); o.value = value; agent.append(o); }

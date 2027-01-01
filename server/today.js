@@ -25,6 +25,7 @@
 //   { day, since, next, needs, on, week, changed, notices, spaces, start }
 //     day      the person's today, 'YYYY-MM-DD', in `tz` (else the server's zone)
 //     since    when they last saw Home (ISO time), or null before the first POST /api/today/seen
+//     getStarted  what this person still has to set up, { hidden, left, rows } or null (server/get-started.js)
 //     next     { why, text, row } or null (server/today-rules.js); `row` is a row (an object's, or an ask's), or { space } to
 //              enter a space
 //     needs    rows that need me: overdue, due today, answers, then asks; at most 50. An ask row (an owner's or the admin's
@@ -115,7 +116,7 @@ const BRIEF_EVERY_MS = 30 * 1000; // one Brief me a person in this time
 function mountToday(app, deps) {
   const {
     word, currentUser, serverZone, visits, homeSpacesOf, bellList, spaceEntry, spaceIcon, spaceTone,
-    brief = null, agentOf = () => null,
+    brief = null, agentOf = () => null, getStarted = () => null,
   } = deps;
   // The walk over the person's objects (server/today-walk.js), shared with the Dashboard (server/space-dashboard.js).
   const { gather, changesSince, newCount, askRows, phasesOf, factsChips, hereOf } = makeWalk(deps);
@@ -239,7 +240,7 @@ function mountToday(app, deps) {
     if (zone.error) return res.status(400).json({ error: zone.error });
     const answer = todayOf(user, zone.tz, Date.now());
     res.set('Cache-Control', 'no-store');
-    res.json({ ...answer, brief: briefOffered(user) });
+    res.json({ ...answer, brief: briefOffered(user), getStarted: getStarted(user) });
   });
 
   // --- Brief me (phase 5) ----------------------------------------------------------------------------------------------

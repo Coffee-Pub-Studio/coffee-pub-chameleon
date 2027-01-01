@@ -6631,6 +6631,7 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
   }
   .sdk-toasts > .sdk-toast { width: 100%; }
   .sdk-banner-lead { flex-wrap: wrap; gap: var(--space-3); }
+  .sdk-banner-lead:not(:has(> .sdk-banner-action)) { flex-wrap: nowrap; } /* nothing but a close: it stays beside the words */
   .sdk-banner-lead > .sdk-banner-text { flex: 1 1 calc(100% - 32px - var(--space-3)); }
   .sdk-banner-lead > .sdk-banner-action { flex: 1 1 100%; }
 }

@@ -26,7 +26,9 @@ import { createWhoHere, createFaceStack, profilePortraitUrl, TAB_FACES } from '/
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard, openRef } from '/dashboard.js';
-import { initToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
+import { installHint, isInstalled } from '/install-hint.js';
+import { openGetStarted } from '/get-started.js';
+import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { keepArranged } from '/chat-list.js';
@@ -9907,13 +9909,7 @@ function offerInstall() {
 
 function describeInstall() {
   if (isGuestViewer()) return '';
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone) return '';
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad/.test(ua)) return 'Add to your home screen for a full-screen call: Share, then Add to Home Screen.';
-  if (/Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua)) return 'For a window without browser bars: File, then Add to Dock.';
-  if (/Firefox/.test(ua)) return 'Firefox has no install; Chrome, Edge or Safari can open the call in its own window.';
-  return 'For a window without browser bars, use Install as an app in your profile menu once your browser offers it.';
+  return isInstalled() ? '' : installHint();
 }
 
 // A plain popup window: the whole canvas moves into it and comes back when
@@ -10126,6 +10122,7 @@ function closeOverlay({ moving = false } = {}) { // `moving`: into another space
   paintAway();
   refreshNotices(); // the page over the call may have read them (its bell): the counts here follow
   if (me && hasOwnerRights(me)) templateNotice();
+  refreshToday({ onlyHome: true }); // what was set up on that page is ticked in Get started
 }
 // Called directly by the (same-origin) iframe's Back: a page over the call closes; a page a link led on to inside a
 // composite's frame (the Calendar or Map tab's page, or the composite on the Workspace) goes back to the composite's
@@ -10315,7 +10312,7 @@ function returnToCanvas() {
 }
 // Spaces, the logo or the phone menu's home: home over the space while present in one, never a real navigation (that
 // would drop the call), also when home already shows; present nowhere, a real navigation is fine.
-function goHome(event) {
+function goHome(event, then = null) { // `then`: what to do once Home shows
   if (guestMode || !currentSpace) return false;
   if (!document.body.classList.contains('in-space') && !viewingHome) return false;
   event.preventDefault();
@@ -10323,9 +10320,19 @@ function goHome(event) {
     if (document.body.classList.contains('in-space')) showSpaceList(); // first, so closing a page over it keeps Away
     if (!$('page-overlay-frame').hidden) closeOverlay();
     hidePlace();
+    then?.();
   });
   return true;
 }
+// The account menu's Get started (brand.js): Home, as its own link goes there, with the list open.
+document.addEventListener('app:get-started', (event) => {
+  if (guestMode) return;
+  event.preventDefault();
+  closePopout();
+  if (goHome(event, openGetStarted)) return;
+  if (!$('page-overlay-frame').hidden) closeOverlay();
+  openGetStarted();
+});
 // --- landing on Home, and the chat of the space in sight ---------------------------------------------------------------
 // Where a person goes when there is no space to go to (an aside whose space is gone).
 function landOnHome() {

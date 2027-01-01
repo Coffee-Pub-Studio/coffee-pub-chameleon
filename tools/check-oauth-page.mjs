@@ -398,6 +398,45 @@ async function main() {
       await call('admin', 'DELETE', `/api/users/${su.key}`);
     }
 
+    // ---- an agent's own connector address (issue #2269): Add agent shows one, a sign-in on it starts on its agent ----
+    {
+      const tab = await open(1280, 'light', 'admin');
+      await nav(tab, `${server.base}/admin#agents/add`);
+      await tab.waitFor('#agent-add [data-agent-route]', '', 40000);
+      await sleep(400);
+      await setValue(tab, '#agent-add [data-agent-route]', 'signin');
+      const address = await text(tab, '#agent-add .agent-copy-text');
+      expect(new RegExp(`^${server.base}/mcp/[a-z2-9]{6}$`).test(address), `Add agent shows "${address}"`);
+      await shot(tab, 'address-add-1280-light');
+      await tab.switchMode('dark'); await shot(tab, 'address-add-1280-dark'); await tab.switchMode('light');
+      const app = await register('Old helper', '10.9.0.2');
+      const signInAt = () => { const u = new URL(authorizeUrl(app, pkce(), 'address')); u.searchParams.set('resource', address); return u.toString(); };
+      const read = async (t) => { await nav(t, signInAt()); await pageReady(t, '#connect-form:not([hidden])'); return t.eval(`({ agent: document.getElementById('connect-agent').value, note: document.getElementById('connect-agent-note').textContent, twin: document.getElementById('connect-twin').hidden })`); };
+      const first = await read(tab);
+      expect(first.agent === 'new' && first.twin, `a new address, with an agent of the app's name there, reads ${JSON.stringify(first)}`);
+      const before = arrived.length;
+      await tab.click('#connect-allow');
+      expect(!!(await waitArrival(before + 1)), 'Allow on an address did not go back to the app');
+      const second = await read(tab);
+      expect(second.agent !== 'new' && second.note === 'This is the address of this agent. Its old connection stops.', `signing in on it again reads ${JSON.stringify(second)}`);
+      await shot(tab, 'address-again-1280-light');
+      await tab.switchMode('dark'); await shot(tab, 'address-again-1280-dark'); await tab.switchMode('light');
+      const made = second.agent;
+      for (const [size, t] of [[1280, tab], [390, await open(390, 'light', 'admin')]]) {
+        if (size === 390) { await read(t); await shot(t, 'address-again-390-light'); await t.switchMode('dark'); await shot(t, 'address-again-390-dark'); await t.switchMode('light'); }
+        await nav(t, `${server.base}/admin#agent/${made}`);
+        await t.waitFor('[data-agent-address] .agent-copy-text', '', 40000);
+        expect(await text(t, '[data-agent-address] .agent-copy-text') === address, `the agent's page shows "${await text(t, '[data-agent-address] .agent-copy-text')}"`);
+        expect(await wide(t) <= 1, `the agent page with its address scrolls sideways at ${size}`);
+        await t.eval(`document.querySelector('[data-agent-address]').scrollIntoView({ block: 'center' })`);
+        await shot(t, `address-agent-${size}-light`);
+        await t.switchMode('dark'); await shot(t, `address-agent-${size}-dark`); await t.switchMode('light');
+        expect(t.problems.length === 0, `the page threw: ${t.problems.join('; ')}`);
+        await t.close();
+      }
+      await call('admin', 'DELETE', `/api/users/${made}`);
+    }
+
     // ---- at the limit (5 a person here): said before the form ----
     {
       const own = [];

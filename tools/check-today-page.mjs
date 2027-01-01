@@ -96,6 +96,8 @@ async function main() {
     };
     const mia = await person('mia', 'Mia');
     await person('lee', 'Lee');
+    // Both have put Get started away: Today itself is what is measured here (tools/check-get-started-page.mjs holds the list).
+    for (const who of ['mia', 'lee']) expect((await call(who, 'PATCH', '/api/me/get-started', { hidden: true })).status === 200, `${who} could not hide Get started`);
     const space = async (name, members) => {
       const r = await call('admin', 'POST', '/api/spaces', { name, members });
       if (r.status !== 200) throw new Error(`could not make ${name}: ${r.status}`);

@@ -31,7 +31,8 @@ For a signed-in person's session. One request answers the whole page: Today, the
   "notices": [ { "...": "see Notices" } ],
   "spaces": [ { "...": "see The space rows" } ],
   "start": null,
-  "brief": true
+  "brief": true,
+  "getStarted": { "...": "see Get started" }
 }
 ```
 
@@ -47,7 +48,8 @@ For a signed-in person's session. One request answers the whole page: Today, the
 | `notices` | The person's unread bell notices. At most 50. See Notices. |
 | `spaces` | One row for each space the person is in and may enter, in the order Home draws them. At most 100. See The space rows. |
 | `brief` | `true` when the person may use **Brief me** (see below); the page draws the button only then. |
-| `start` | `null` when there is a next step. Otherwise `{ "reason": "nothing" }` (the person is in at least one space and nothing needs them) or `{ "reason": "no-spaces" }` (they are in none). This is the one place a first-run guide will be drawn. |
+| `start` | `null` when there is a next step. Otherwise `{ "reason": "nothing" }` (the person is in at least one space and nothing needs them) or `{ "reason": "no-spaces" }` (they are in none). The page draws it only while Get started is not shown. |
+| `getStarted` | What this person still has to set up, or `null` for an account with no list. See Get started. |
 
 ### A row
 
@@ -192,6 +194,37 @@ The rows are shaped as above, with these differences from a person's answer:
 | 401 | `sign in first` | No token or session. |
 | 403 | `This is for an agent's token only.` | A person's session. |
 | 403 | `An agent can't do that.` | A set-up agent. |
+
+## Get started
+
+`getStarted` in the answer (`server/get-started.js`, GitHub #2270) is the list the page draws first while something on it is open. `null` for an agent, the host admin's stand-in and a demo account. A guest is refused by the read itself.
+
+```json
+{ "hidden": false, "left": 2, "rows": [
+  { "id": "look", "group": "everyone", "state": "done" },
+  { "id": "welcome", "group": "everyone", "state": "skipped", "optional": true },
+  { "id": "profile", "group": "you", "state": "open" },
+  { "id": "app", "group": "you", "state": "open", "optional": true }
+] }
+```
+
+- `hidden`: the person put the card away. `left`: how many rows are `open`; `GET /api/me` carries the same number as `getStartedLeft` (`null` with no list), for the account menu.
+- `rows`, in the order they are drawn. `group` is `everyone` (sent to owners and the admin only) or `you`. `state` is `open`, `done` or `skipped`. The page has the words.
+
+| Row | Group | Done when | Left out when |
+|---|---|---|---|
+| `look` | `everyone` | The environment has an icon, or an owner has saved its name, home icon, theme or default mode once (`settings.lookSaved`). | |
+| `welcome` (optional) | `everyone` | There is a welcome note. | |
+| `space` | `everyone` | There is a space. | |
+| `people` | `everyone` | There is another person: not an agent, a demo account, the admin or the host admin's stand-in. | |
+| `terms` | `you` | They agreed to the current texts. The agreement step comes before Today, so a person who sees the row has. | The server has no text to agree to. |
+| `profile` | `you` | They have a profile picture. | Their role may not change it. |
+| `ai` (optional) | `you` | One of their agents has a way in, or has made a call. | Agents is off here or on the server, or an owner turned theirs off. |
+| `app` (optional) | `you` | The page said it is installed. | |
+
+### `PATCH /api/me/get-started`
+
+For the signed-in person's own list. The body is exactly one of `{ "hidden": true }` (or `false`), `{ "skip": "<id>" }` for an optional row, and `{ "app": true }`, which the page sends when it runs as the installed app. Answers `{ "getStarted": { ... } }`. 400 for any other body; 401 signed out or with the access key; 403 for a guest, an agent or an account with no list. It is kept on the account as `getStarted` (`hidden`, `skipped`, `app`; only what is set) and left out of an owner's copy.
 
 ## `POST /api/today/seen`
 
