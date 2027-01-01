@@ -24,7 +24,7 @@ export const APPS = [
       { text: 'In Claude, check the form and add it. Then press Connect.' },
     ],
     more: ({ address }) => ({ summary: 'Paste the address instead', copies: [['Address', address]] }),
-    hint: 'A free Claude account can have one connector. On a Team or Enterprise plan, an owner there adds it first.',
+    hint: 'A free Claude account can have one connector. On a Team or Enterprise plan, your Claude admin adds it first.',
   },
   {
     id: 'codex', name: 'Codex', sub: 'In Codex, with your ChatGPT account',
