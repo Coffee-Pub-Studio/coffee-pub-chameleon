@@ -15,6 +15,7 @@ import path from 'node:path';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
 import { PASSWORD } from './shots-seed.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-chat-reply-page:', ...a);
 const failures = [];
@@ -87,7 +88,7 @@ async function live(bin) {
         for (const mode of ['light', 'dark']) { await tab.switchMode(mode); await sleep(150); fs.writeFileSync(path.join(SHOTS, `reply-${name}-${size}-${mode}.png`), await tab.shoot(false)); }
         await tab.switchMode('light');
       };
-      const until = async (code, what) => { for (let i = 0; i < 40; i += 1) { if (await js(code)) return true; await sleep(100); } expect(false, `${size}: ${what}`); return false; };
+      const until = (code, what) => waitForPage(js, code, { what, timeoutMs: 4000, soft: true }).then((v) => { if (!v) expect(false, `${size}: ${what}`); return Boolean(v); });
       const type = (words) => tab.typeInto('#chat-input', words);
 
       // ---- reply ----

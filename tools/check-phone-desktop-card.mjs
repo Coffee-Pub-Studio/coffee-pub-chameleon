@@ -18,20 +18,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-phone-desktop-card:', ...a);
 const failures = [];
 let passed = 0;
 const expect = (ok, what) => { if (ok) passed += 1; else failures.push(what); };
 
-async function until(tab, expr, ms = 6000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await tab.eval(expr).catch(() => false)) return true;
-    await sleep(80);
-  }
-  return false;
-}
+const until = (tab, expr, ms = 6000) => waitForPage(tab, expr, { timeoutMs: ms, intervalMs: 80, soft: true }).then(Boolean);
 
 const adminCall = async (S, method, url, body, as = 'admin') => {
   const r = await fetch(S.base + url, { method, headers: { 'content-type': 'application/json', accept: 'application/json', cookie: S.cookies[as].map((c) => `${c.name}=${c.value}`).join('; ') }, body: body === undefined ? undefined : JSON.stringify(body) });

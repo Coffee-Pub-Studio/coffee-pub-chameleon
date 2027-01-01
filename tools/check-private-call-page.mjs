@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep, driveScreen } from './shots.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const say = (...a) => console.log('check-private-call-page:', ...a);
 const failures = [];
@@ -54,7 +55,7 @@ async function main() {
       const page = `const all = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length); const words = (s) => all(s).map((e) => e.innerText.trim()); const box = (s) => { const r = all(s)[0]?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height } : null; };`;
       const read = (expr) => tab.eval(`(() => { ${page} return (${expr}); })()`);
       const press = (sel, text = '') => read(`(() => { const e = all(${JSON.stringify(sel)}).find((x) => (x.textContent + (x.getAttribute('aria-label') || '')).includes(${JSON.stringify(text)})); if (!e) return false; e.click(); return true; })()`);
-      const until = async (expr, what) => { const end = Date.now() + 8000; while (Date.now() < end) { if (await read(expr)) return true; await sleep(100); } failures.push(at(what)); return false; };
+      const until = (expr, what) => waitForPage(read, expr, { what, timeoutMs: 8000, soft: true }).then((v) => { if (!v) failures.push(at(what)); return Boolean(v); });
       const shot = async (name) => {
         if (!SHOTS) return;
         for (const mode of ['light', 'dark']) {
