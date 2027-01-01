@@ -158,6 +158,11 @@ try {
     assert.equal(r.status, 200, r.text);
     return { id: r.json.aside.id, invite: r.json.invite.id };
   };
+  // Some here share no space, so they are friends first (plan-members.md; check-members.mjs has that rule).
+  for (const [from, to, fromKey, toKey] of [[T.mod, T.other, keys.mod, keys.other], [T.owner, T.member, keys.owner, keys.member]]) {
+    await call('POST', `/api/members/${toKey}/request`, { who: from, body: {} });
+    same((await call('POST', `/api/members/${fromKey}/friend`, { who: to, body: {} })).status, 200);
+  }
   const secret = 'saffronwindmill';
   const { id } = await invite(T.member, T.member2, keys.member2);
   const at = `/api/spaces/${id}/chat`;

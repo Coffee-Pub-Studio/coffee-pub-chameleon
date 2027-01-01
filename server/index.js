@@ -74,7 +74,7 @@ const { mountWorkspaces } = require('./workspaces');
 const { watchArrival, slowSenders } = require('./arrival');
 const { Ai, AiError, listModelsFor, managedOffer, MANAGED_PROVIDERS } = require('./ai');
 const objectFormat = require('./object-format');
-const { endablePrivate, presenceView, belongsToSpace } = require('./presence-view');
+const { endablePrivate, presenceView, placeFor, belongsToSpace } = require('./presence-view');
 const spaceAccess = require('./space-access');
 const { isTint, spaceTone: toneIn } = require('./tints');
 const { mergeCall, cleanAwayMessage, AWAY_ALONE_MS } = require('./live');
@@ -2311,7 +2311,8 @@ function maySeeGuestLink(user, space) {
 // someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
 // So is the space's own set of phases with its switch and the ones it took out (plan-space-phases.md): anyone else reads the phases in
 // force (/look, GET /api/spaces/:id/phases, a module's context), and hidden ones are nobody's to be told but Set up's.
-const EDITORS_READ = ['budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
+// Who made the space and its guest link (ownerMade, guestLinkByOwner) is the server's own to go by.
+const EDITORS_READ = ['ownerMade', 'guestLinkByOwner', 'budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
 function withoutBudget(space) {
   if (!space || !EDITORS_READ.some((k) => k in space)) return space;
   return Object.fromEntries(Object.entries(space).filter(([k]) => !EDITORS_READ.includes(k)));
@@ -2373,7 +2374,8 @@ function moderates(user, space) {
 // of that space), without the budget for anyone else (a member's guest link).
 const answeredSpace = (req, space) => {
   const user = currentUser(req);
-  return withTone(hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space));
+  const own = space.guestToken && !maySeeGuestLink(user, space) ? { ...space, guestToken: null, guestLinkByOwner: undefined } : space;
+  return withTone(hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(own) : withoutBudget(own));
 };
 // A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
 function withWelcomeChoice(space) {
@@ -5007,7 +5009,7 @@ const NOT_FRAMED = { 'Content-Security-Policy': pageReport.NOT_FRAMED_CSP, 'X-Fr
 const FRAMED_HERE = { 'Content-Security-Policy': pageReport.FRAMED_HERE_CSP, 'X-Frame-Options': 'SAMEORIGIN' };
 const FRAMED_HERE_PATHS = new Set([
   '/profile', '/admin', '/login', '/login/verify', '/login/enrol', '/register', '/agree',
-  '/profile.html', '/admin.html', '/module-config.html', '/login.html', '/login-step.html', '/register.html', '/module.html', '/destination.html',
+  '/profile.html', '/admin.html', '/module-config.html', '/login.html', '/login-step.html', '/register.html', '/module.html', '/destination.html', '/members', '/members.html',
   ...(BASE_DOMAIN ? ['/login/first-password'] : []), // a hosted install's only, and never by its file name (ROUTE_ONLY_FILES; plan-first-password.md)
   ...destinations.DESTINATIONS.map((d) => d.path),
 ].map((p) => framingPath(p)));
@@ -6535,11 +6537,29 @@ function inviteRefusal(me, to) {
   if (inviteLimiter.blocked(inviteLimitKey(me.key))) return [429, `You can ask ${INVITES_PER_HOUR} times an hour. Try again later.`];
   return null;
 }
+// Who may ask whom into a private call, the one rule for every way of starting one (Thomas, 2026-12-31): a friend, or someone in
+// a space they share (tiesOf). [status, sentence] when `me` may not ask `to`, else null. A block by `to` is not told here: the
+// route answers it as someone who can't be reached.
+function callRefusal(me, to) {
+  if (store.friends.blocked(me.key, to.key)) return [409, `Unblock ${to.displayName} to call them.`];
+  if (!tiesOf(me).tied(to.key)) return [403, `You can call friends and people in ${word('space', { a: true })} you share.`];
+  return null;
+}
+// Of the invitations `over` picks, one the person asked never answered, by coming or by saying no, is a missed call: told once.
+function tellMissedInvites(over) {
+  for (const invite of invites.values()) {
+    if (invite.missed || !over(invite) || asideLife.view(invite.spaceId).came.includes(invite.to)) continue;
+    invite.missed = true;
+    tellMissedCall(invite.from, invite.to);
+  }
+}
+const inviteIsOld = (invite) => Date.now() - invite.at > INVITE_MS;
 // Asides that are over go (server/aside-life.js): the record, the chat and its pictures (memory only, so then they are
 // nowhere), an invitation still open to it, and its call at the call service. Asked when anyone reads who is where, when
 // someone leaves, and once a minute while there is an aside, so one nobody looks at goes too. `byKey`: whereEveryone's, when the caller has it.
 const ASIDE_SWEEP_MS = 60 * 1000;
 function sweepAsides(byKey = null) {
+  tellMissedInvites(inviteIsOld);
   const over = store.asides.filter((aside) => asideLife.over(aside, (key, came) => {
     const p = byKey?.get(key);
     if (p && (p.space === aside.id || p.callSpace === aside.id)) return true;
@@ -6556,6 +6576,7 @@ function sweepAsides(byKey = null) {
   return over.map((a) => a.id);
 }
 function endAside(id, call) {
+  tellMissedInvites((i) => i.spaceId === id); // before asideLife forgets who came
   asideChat.forgetSpace(id);
   forgetChatPictures(id, () => true);
   asideLife.forget(id);
@@ -6586,7 +6607,18 @@ app.post('/api/asides/invite', requireUser, async (req, res) => {
   if (store.settings.allowPrivate === false) return res.status(403).json({ error: 'private conversations are turned off' });
   if (!store.spacePermissions(me.key, null).privateCall) return res.status(403).json({ error: "you can't start a private conversation" });
   if (to.agent) return res.status(400).json({ error: "an agent can't join a private conversation" });
-  if (!isPresent(to.key)) return res.status(409).json({ error: `${to.displayName} is not online right now` });
+  const may = callRefusal(me, to);
+  if (may) return res.status(may[0]).json({ error: may[1] });
+  // Someone who can't be reached: no aside, and they see in the bell that they were called. Someone who blocked me gives the
+  // very same answer, and is told nothing.
+  const away = !isPresent(to.key);
+  if (away || store.friends.blocked(to.key, me.key)) {
+    const no = inviteRefusal(me, to);
+    if (no) return res.status(no[0]).json({ error: no[1] });
+    inviteLimiter.fail(inviteLimitKey(me.key));
+    if (away) tellMissedCall(me.key, to.key);
+    return res.status(409).json({ error: `${to.displayName} is offline. They will see that you called.`, offline: true });
+  }
   // A new call: the inviter's own is not counted (they leave it for this one), the invited person's is, until they accept.
   const refusal = await callsCapRefusal(null, me.key, { hold: false });
   if (refusal) return res.status(403).json({ error: refusal });
@@ -6597,6 +6629,7 @@ app.post('/api/asides/invite', requireUser, async (req, res) => {
   if (planCap('calls') !== null) holdCallStart(aside.id, me.key);
   const invite = { id: randomToken(), from: me.key, to: to.key, spaceId: aside.id, at: Date.now() };
   invites.set(invite.id, invite);
+  tellMissedInvites(inviteIsOld);
   for (const [id, i] of invites) if (Date.now() - i.at > INVITE_MS) invites.delete(id);
   inviteEvents.emit('invite', { ...invite, fromName: me.displayName });
   res.json({ aside, invite: { id: invite.id } });
@@ -6688,6 +6721,7 @@ app.get('/api/presence', async (req, res) => {
     spaces: store.spaces,
     asides: store.asides,
     asideView: (id) => asideLife.view(id),
+    tied: tiesForPresence(currentUser(req)),
     online: byKey,
     present: isPresent,
     describeUser: presenceUser,
@@ -6702,6 +6736,194 @@ app.get('/api/presence', async (req, res) => {
   const asked = typeof req.query.space === 'string' ? store.spaceById(req.query.space) : null;
   const own = asked && (viewer.all || spaceAccess.mayEnter(viewer, asked)) ? { reactions: store.lookOf(asked.id).reactions } : {};
   res.json({ ...branding(), ...own, ...view, ownerOnline: hasOnlineOwner(byKey) });
+});
+
+// Members and friends (documentation/plans/plan-members.md; documentation/api/api-members.md; the records: server/friends.js).
+// Who a person has a tie with: friends, and those on the member list of a space they are on too (owners by the same rule: running
+// every space is not sharing it). A space closed for set up counts only when both may enter it. `spaces(key)`: those they share.
+function tiesOf(user) {
+  const shared = new Map(); // key -> [space]
+  const viewer = personViewer(user);
+  for (const space of store.spaces) {
+    if (!spaceAccess.isMember(user, space) || !spaceAccess.mayEnter(viewer, space)) continue;
+    for (const key of space.members) {
+      if (key === user.key) continue;
+      if (spaceAccess.isClosed(space) && !spaceAccess.mayEnter(personViewer(store.userByKey(key)), space)) continue;
+      if (!shared.has(key)) shared.set(key, []);
+      shared.get(key).push(space);
+    }
+  }
+  return { spaces: (key) => shared.get(key) || [], tied: (key) => shared.has(key) || store.friends.are(user.key, key) };
+}
+// Whether `user` may put the person of a key in a space they make, without asking them: answers (key) => boolean. An owner or the
+// admin, anyone. A member (Thomas, 2027-01-01: "Friends and shared"), only a tie, and never someone who blocked them, since being
+// in one space opens chat and private calls between the two.
+function mayAddPerson(user) {
+  if (hasOwnerRights(user)) return (key) => Boolean(store.userByKey(key));
+  const ties = tiesOf(user);
+  return (key) => key === user.key || (ties.tied(key) && !store.friends.blocked(key, user.key));
+}
+// Who presence tells a person is online: their ties, and the others in a conversation with them (not one either has left or said no to). Null for anyone without an account.
+function tiesForPresence(user) {
+  if (!user) return null;
+  const ties = tiesOf(user);
+  const talking = new Set(store.asides.filter((a) => isInAside(user.key, a)).flatMap((a) => a.members.filter((key) => isInAside(key, a))));
+  return (key) => ties.tied(key) || talking.has(key);
+}
+// Whether `user` finds `other` on the Members page: never themselves or an agent; everyone while the owner shows everyone, else
+// only their ties, whoever asked them, and whoever they asked or blocked (so they can take it back).
+function findsMember(user, other, ties = tiesOf(user)) {
+  if (!other || other.agent || other.key === user.key) return false;
+  return store.settings.showEveryone !== false || ties.tied(other.key) || store.friends.stateOf(user.key, other.key) !== 'none';
+}
+// A person, not a guest or an agent: 403 for those (an agent's token is stopped by the gate before this).
+function requireMember(req, res, next) {
+  const user = currentUser(req);
+  if (user && !user.agent) return next();
+  if (user) return res.status(403).json({ error: "An agent can't do that." });
+  if (guestOf(req)) return res.status(403).json({ error: framedNotForGuests() });
+  return res.status(401).json({ error: 'sign in first' });
+}
+// The one other person a route names, as this person may know them; anyone they can't find is answered as nobody.
+function memberAsked(req, res) {
+  const other = store.userByKey(req.params.key);
+  if (findsMember(currentUser(req), other)) return other;
+  res.status(404).json({ error: `No such ${word('member')}.` });
+  return null;
+}
+// The Members page of the person asking. `state` ('online', 'away', 'call', 'offline') and where they are only for a tie; `spaces`
+// only those both are in; `mayCall`: whether Call is offered. Someone who blocked them reads like anyone else.
+app.get('/api/members', requireMember, async (req, res) => {
+  const me = currentUser(req);
+  const byKey = await whereEveryone();
+  const ties = tiesOf(me);
+  const viewer = { ...personViewer(me), owner: false }; // an owner's sight of every space is not a tie
+  const find = { spaceById: (id) => store.spaceById(id), asideById: (id) => store.asideById(id) };
+  const calls = !callOffRefusal() && store.settings.allowPrivate !== false && Boolean(store.spacePermissions(me.key, null).privateCall);
+  const members = store.users.filter((u) => findsMember(me, u, ties)).map((u) => {
+    const friend = store.friends.stateOf(me.key, u.key);
+    const tied = ties.tied(u.key);
+    const out = { key: u.key, name: u.displayName, friend, mayCall: calls && tied && friend !== 'blocked', spaces: ties.spaces(u.key).map((s) => ({ id: s.id, name: s.name })) };
+    if (!tied) return out;
+    const p = byKey.get(u.key);
+    const place = placeFor(viewer, u.key, p, find);
+    for (const s of out.spaces) if (place.space === s.id && !place.aside) s.here = true;
+    out.state = place.inCall ? 'call' : place.callSpace ? 'away' : isPresent(u.key) || (p && p.space) ? 'online' : 'offline';
+    return out;
+  });
+  members.sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+  res.json({ showEveryone: store.settings.showEveryone !== false, members });
+});
+// The people the Add <space> form offers the person asking (mayAddPerson): { people: [{ key, displayName }] }, by name; never
+// themselves or an agent. Nothing says who was left out, or why.
+app.get('/api/members/addable', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const may = mayAddPerson(me);
+  const people = store.users.filter((u) => !u.agent && u.key !== me.key && may(u.key)).map((u) => ({ key: u.key, displayName: u.displayName }));
+  people.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.key.localeCompare(b.key));
+  res.json({ people });
+});
+
+// A friend request: at most one open between two people, FRIEND_ASKS_PER_HOUR from one person and FRIEND_ASKS_PER_PAIR a day to
+// the same one, so asking, taking it back and asking again floods nobody.
+const FRIEND_ASKS_PER_HOUR = 20;
+const FRIEND_ASKS_PER_PAIR = 3;
+const friendLimiter = new auth.LoginLimiter(FRIEND_ASKS_PER_HOUR, 3600000);
+const friendPairLimiter = new auth.LoginLimiter(FRIEND_ASKS_PER_PAIR, 24 * 3600000);
+// Their Members page, open anywhere, reads itself again (a bare event, as presence is).
+const tellMember = (key) => inviteEvents.emit('friends', key);
+const membersWord = () => word('member', { many: true, cap: true });
+// The bell's notices of the Members page: `about.kind` 'friend' (`step`: 'asked' or 'accepted') or 'missed', `by` who did it. A
+// newer one from the same person takes the older one's place.
+function tellFromMember(to, about, note) {
+  try {
+    moduleHooks.withdraw(to, (a) => a.kind === about.kind && a.by === about.by);
+    moduleHooks.announce([to], { ...note, href: '/members', about });
+  } catch (err) { console.warn('could not tell a person of a friend or a call:', err.message); }
+}
+function tellMissedCall(from, to) {
+  const who = store.userByKey(from);
+  if (!who || !store.userByKey(to) || store.friends.blocked(to, from)) return;
+  tellFromMember(to, { kind: 'missed', by: from }, { title: `Missed call from ${who.displayName}`, body: `Open ${membersWord()} to call back.` });
+}
+function acceptFriend(me, other) {
+  store.friends.accept(me.key, other.key);
+  tellFromMember(other.key, { kind: 'friend', step: 'accepted', by: me.key }, { title: `${me.displayName} is now your friend`, body: 'You can call each other from anywhere.' });
+  tellMember(other.key);
+}
+const friendAnswer = (me, other) => ({ friend: store.friends.stateOf(me.key, other.key) });
+// Ask someone to be friends. When they have asked already, this is a yes. To someone who blocked me it reads as sent, and they
+// are neither told nor shown it.
+app.post('/api/members/:key/request', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const other = memberAsked(req, res);
+  if (!other) return;
+  const now = store.friends.stateOf(me.key, other.key);
+  if (now === 'blocked') return res.status(409).json({ error: `Unblock ${other.displayName} to ask them.` });
+  if (now === 'friend') return res.status(409).json({ error: `${other.displayName} is your friend already.` });
+  if (now === 'sent') return res.status(409).json({ error: `You have already asked ${other.displayName}.` });
+  if (now === 'asked') {
+    acceptFriend(me, other);
+    return res.json(friendAnswer(me, other));
+  }
+  const pair = inviteLimitKey(`${me.key} ${other.key}`);
+  if (friendLimiter.blocked(inviteLimitKey(me.key))) return res.status(429).json({ error: `You can ask ${FRIEND_ASKS_PER_HOUR} times an hour. Try again later.` });
+  if (friendPairLimiter.blocked(pair)) return res.status(429).json({ error: `You have asked ${other.displayName} a few times. Try again tomorrow.` });
+  friendLimiter.fail(inviteLimitKey(me.key));
+  friendPairLimiter.fail(pair);
+  store.friends.ask(me.key, other.key);
+  if (!store.friends.blocked(other.key, me.key)) {
+    tellFromMember(other.key, { kind: 'friend', step: 'asked', by: me.key }, { title: `${me.displayName} wants to be friends`, body: `Open ${membersWord()} to accept or decline.` });
+    tellMember(other.key);
+  }
+  res.json(friendAnswer(me, other));
+});
+// The open request between us goes: mine taken back, or theirs declined. Nobody is told; their page follows. A request of
+// someone I blocked is not mine to see, so it is not answered here.
+app.delete('/api/members/:key/request', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const other = memberAsked(req, res);
+  if (!other) return;
+  const now = store.friends.stateOf(me.key, other.key);
+  if (now !== 'sent' && now !== 'asked') return res.status(404).json({ error: 'That request is no longer open.' });
+  store.friends.dropRequest(me.key, other.key);
+  if (!store.friends.blocked(other.key, me.key)) tellMember(other.key);
+  res.json(friendAnswer(me, other));
+});
+// Yes to a request: only the person asked can say it. Both are friends from then on.
+app.post('/api/members/:key/friend', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const other = memberAsked(req, res);
+  if (!other) return;
+  if (store.friends.stateOf(me.key, other.key) !== 'asked') return res.status(404).json({ error: 'That request is no longer open.' });
+  acceptFriend(me, other);
+  res.json(friendAnswer(me, other));
+});
+// No longer friends, for both. Nobody is told; their page follows.
+app.delete('/api/members/:key/friend', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const other = memberAsked(req, res);
+  if (!other) return;
+  if (!store.friends.remove(me.key, other.key)) return res.status(404).json({ error: `${other.displayName} is not your friend.` });
+  tellMember(other.key);
+  res.json(friendAnswer(me, other));
+});
+// Block: they can no longer call me or ask to be friends, and are not told. It ends a friendship.
+app.put('/api/members/:key/block', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const other = memberAsked(req, res);
+  if (!other) return;
+  const were = store.friends.stateOf(me.key, other.key);
+  store.friends.block(me.key, other.key);
+  if (were === 'friend' || were === 'sent') tellMember(other.key);
+  res.json(friendAnswer(me, other));
+});
+app.delete('/api/members/:key/block', requireMember, (req, res) => {
+  const me = currentUser(req);
+  const other = memberAsked(req, res);
+  if (!other) return;
+  store.friends.unblock(me.key, other.key);
+  res.json(friendAnswer(me, other));
 });
 
 // An admin pulls one or more people who are on the call with them into a new aside. Nobody is moved by the server: the
@@ -6734,6 +6956,14 @@ app.post('/api/asides', requireUser, async (req, res) => {
     const onIt = live.callOf(target.key)?.space === originId;
     if (!onIt && live.placeOf(target.key)?.space !== originId) return res.status(404).json({ error: `${target.displayName} is not with you right now` });
     if (!onIt) return res.status(409).json({ error: `${target.displayName} is not in the conference right now` });
+  }
+  // A private one is a private call: the same rule for each person asked (callRefusal), and someone who blocked me is not to be had.
+  if (priv) {
+    for (const target of targets) {
+      const may = target.agent ? [400, "an agent can't join a private conversation"] : callRefusal(initiator, target);
+      if (may) return res.status(may[0]).json({ error: may[1] });
+      if (store.friends.blocked(target.key, initiator.key)) return res.status(409).json({ error: `${target.displayName} is not in the conference right now` });
+    }
   }
   // An aside is a call. Its members leave the call they are in for it: if nobody else stays on that call, the aside
   // takes its slot; if others stay, the aside is a new running call and the plan's limit is asked here, before
@@ -6964,6 +7194,8 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
 // per-space tick, never an account's role, so a moderator anywhere is a member here). No owner switch. A guest has no account
 // (403); an agent is refused by the agent gate before this (its set-up kind has its own POST /api/agent/spaces). A member sends
 // only SPACE_MAKER_FIELDS and people who are not agents; anything else (profile, link, linkIcon, starter) is the owners' (403).
+// Those people are only friends and people already in a space with them, never one who blocked them (mayAddPerson): one
+// sentence for a stranger, a key nobody has and a block, naming nobody, so it never says that someone blocked them.
 // A member who makes one is ticked its moderator, before its starter content is written, so they manage it as a moderator.
 const SPACE_MAKER_FIELDS = ['name', 'description', 'members', 'template'];
 app.post('/api/spaces', (req, res) => {
@@ -6978,11 +7210,12 @@ app.post('/api/spaces', (req, res) => {
   if (!owner) {
     if (Object.keys(body).some((k) => !SPACE_MAKER_FIELDS.includes(k))) return res.status(403).json({ error: `Only ${word('owner', { many: true })} can set that for a new ${word('space')}.` });
     if (Array.isArray(body.members) && body.members.some((k) => store.userByKey(k)?.agent)) return res.status(403).json({ error: `Only ${word('owner', { many: true })} can add an agent to ${word('space', { a: true })}.` });
+    if (Array.isArray(body.members) && !body.members.every(mayAddPerson(user))) return res.status(403).json({ error: `Not everyone you picked can be added. You can add friends and people in ${word('space', { a: true })} you share.` });
   }
   const { name, description, members, profile, link, linkIcon, template, starter: wanted } = body;
   // `starter: false` makes the space without its template's starter content (the demo loader's own space).
   if (wanted !== undefined && typeof wanted !== 'boolean') return res.status(400).json({ error: 'starter must be true or false.' });
-  const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key });
+  const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key, byMember: !owner });
   if (!owner) store.setSpacePrefs(user.key, made.id, { permissions: { moderator: true } });
   tellAdded(addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
@@ -7203,13 +7436,15 @@ function requireSpaceMember(req, res, next) {
   next();
 }
 // Managing the link needs Can Invite for that space (owners always can) --
-// being in the space alone no longer is enough.
+// being in the space alone no longer is enough. With Show everyone off, nobody but an owner has it in a space no owner made
+// (Store#guestLinkBarred).
 function requireCanInvite(req, res, next) {
   if (!store.spacePermissions(currentUser(req).key, req.params.id).canInvite) return res.status(403).json({ error: `you can't invite people to this ${word('space')}` });
   next();
 }
 app.post('/api/spaces/:id/guest-link', requireUser, requireSpaceMember, requireCanInvite, (req, res) => {
-  const guestToken = req.body?.regenerate ? store.regenerateGuestLink(req.params.id) : store.enableGuestLink(req.params.id);
+  const by = { owner: isOwner(req) };
+  const guestToken = req.body?.regenerate ? store.regenerateGuestLink(req.params.id, by) : store.enableGuestLink(req.params.id, by);
   liveAccessChanged(); // a regenerated link's old token ends its live streams now
   res.json({ space: answeredSpace(req, store.spaceById(req.params.id)), guestUrl: `${baseUrl(req)}/guest/${guestToken}` });
 });
@@ -7339,7 +7574,11 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
   if (currentUser(req).key === req.params.key) return res.status(400).json({ error: 'you cannot delete yourself' });
   if (store.userByKey(req.params.key)?.offByOwner && !isOwner(req)) return res.status(403).json({ error: offByOwnerSay('delete it') });
   const gone = [req.params.key, ...store.agentsOf(req.params.key).map((a) => a.key)]; // a person's agents go with them (plan-agent-owners.md)
+  const person = store.userByKey(req.params.key);
+  // Every call they could be on, read while they are still here: their spaces (each one, for an owner) and their asides.
+  const theirs = person && !person.agent ? [...store.spaces.filter((s) => hasOwnerRights(person) || s.members.includes(person.key)), ...store.asides.filter((a) => isAsidePerson(a, person))].map((s) => s.id) : [];
   store.removeUser(req.params.key);
+  for (const id of theirs) endCallOf(req.params.key, id, 'access'); // off it whatever their pages said (GitHub #2182)
   currentEnvironment().endSetupWaysIn(req.params.key, currentUser(req).key); // and the set-up agents' tokens and connections they made
   for (const key of gone) {
     bookingPages.forgetPerson(key); // their booking pages, and the bookings made on them, with the visitors' details
@@ -15208,7 +15447,7 @@ const envSettingValues = (manifest) => moduleSettings.values(manifest, 'environm
 function destinationContext(who) {
   if (!who?.user) return null;
   const perms = modulePerms(who, null);
-  return { settings: store.settings, enabled: modules.enabledAll(), canRead: (manifest) => manifest.scope.includes('environment') && moduleCan(manifest, perms, 'read'), hasFile: moduleHasFile, values: envSettingValues };
+  return { agent: Boolean(who.user.agent), settings: store.settings, enabled: modules.enabledAll(), canRead: (manifest) => manifest.scope.includes('environment') && moduleCan(manifest, perms, 'read'), hasFile: moduleHasFile, values: envSettingValues };
 }
 // For Manage's Top bar switches (GET /api/settings, `topBarReasons`): why each destination cannot show for anyone
 // whatever its option, in one sentence, or null when nothing stands in its way. The module named is the one whose
@@ -15251,9 +15490,11 @@ function destinationHref(moduleId, ctx) {
 // module's as this environment shows it. Anyone else (a guest, nobody signed in) gets none.
 app.get('/api/destinations', (req, res) => {
   const ctx = destinationContext(moduleViewer(req));
-  res.json({
-    destinations: ctx ? destinations.shownDestinations(ctx).map(({ dest, main }) => ({ id: dest.id, ...shownModule(main.manifest), href: dest.path })) : [],
-  });
+  if (!ctx) return res.json({ destinations: [] });
+  const shown = destinations.shownDestinations(ctx).map(({ dest, main }) => ({ id: dest.id, ...shownModule(main.manifest), href: dest.path }));
+  // Members (plan-members.md), a place of the host's own and no module's: for every person, never an agent.
+  if (!ctx.agent) shown.push({ id: 'members', name: membersWord(), icon: 'user-group', href: '/members' });
+  res.json({ destinations: shown });
 });
 
 // A destination as a view of one space (plan-calendar-todo.md and plan-map-places.md, step 1; `?space=<id>`): the parts
@@ -18923,6 +19164,13 @@ app.get('/modules/:id', (req, res) => {
   res.sendFile(page('module.html'));
 });
 
+// The Members page (plan-members.md): for a signed-in person; a guest goes home, as from a destination.
+app.get('/members', (req, res) => {
+  if (currentUser(req)) return res.sendFile(page('members.html'));
+  if (framedRefusal(req, res, guestOf(req) ? 403 : 401, guestOf(req) ? framedNotForGuests() : framedSessionEnded)) return;
+  res.redirect(`/login?next=${encodeURIComponent('/members')}`);
+});
+
 // A destination's page (/calendar; /map once Map is built): the one host page, public/destination.html, for a signed-in
 // person it is shown for. Anyone else signed in goes home, and so does everyone while the page is not built yet.
 for (const dest of destinations.DESTINATIONS) {
@@ -19438,6 +19686,8 @@ app.post('/api/modules/:id/notify', (req, res) => {
 function sourceOf(id, about = null) {
   if (id === HOST_SOURCE && about && about.kind === 'token') return { moduleName: 'Agents', icon: 'key' }; // an agent's token or sign-in ending
   if (id === HOST_SOURCE && about && about.kind === 'added') return { moduleName: word('space', { cap: true }), icon: about.change === 'removed' ? 'user-minus' : 'user-plus' };
+  if (id === HOST_SOURCE && about && about.kind === 'missed') return { moduleName: membersWord(), icon: 'phone-slash' };
+  if (id === HOST_SOURCE && about && about.kind === 'friend') return { moduleName: membersWord(), icon: about.step === 'accepted' ? 'user-check' : 'user-plus' };
   if (id === HOST_SOURCE && about && about.kind === 'role') return { moduleName: 'Roles', icon: 'user-shield' };
   if (id === HOST_SOURCE) return { moduleName: word('module', { many: true, cap: true }), icon: 'puzzle-piece' };
   const { manifest } = modules.enabled(id);
@@ -19530,6 +19780,13 @@ function noticeIsSettled(n, userKey) {
       role: (key) => store.userByKey(key)?.role || null,
     });
   }
+  // A friend request answered or taken back, a friend no more, or anything from someone gone or blocked since.
+  if (about.kind === 'friend' || about.kind === 'missed') {
+    if (!store.userByKey(about.by)) return true;
+    const now = store.friends.stateOf(userKey, about.by);
+    if (now === 'blocked') return true;
+    return about.kind === 'friend' && now !== (about.step === 'accepted' ? 'friend' : 'asked');
+  }
   // Agents gaining actions in a module: it no longer applies when Agents is off, the module is off or gone, its running
   // version no longer offers any of those actions, or the Agent column no longer holds its write row ticked.
   if (about.kind === 'agents') {
@@ -19613,6 +19870,9 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
     sseWrite(res, `event: invite\ndata: ${JSON.stringify({ id: invite.id, spaceId: invite.spaceId, fromName: invite.fromName })}\n\n`);
   });
   inviteEvents.on('invite', onInvite);
+  // A friend, a request or a friendship of theirs changed: a bare event, and the Members page reads itself again.
+  const onMembers = listenIn(env, (who) => { if (who === key) sseWrite(res, 'event: friends\ndata: {}\n\n'); });
+  inviteEvents.on('friends', onMembers);
   // GitHub #62: the owner's theme changed (everyone re-fetches /theme.css), or this person picked light or dark on
   // another page or device (this page sets <html data-theme-mode> to match).
   const onTheme = listenIn(env, (t) => sseWrite(res, `event: theme\ndata: ${JSON.stringify(t)}\n\n`));
@@ -19631,6 +19891,7 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
     clearInterval(beat);
     moduleHooks.off('notification', onNote);
     inviteEvents.off('invite', onInvite);
+    inviteEvents.off('friends', onMembers);
     themeEvents.off('theme', onTheme);
     themeEvents.off('mode', onMode);
     moduleEvents.off('modules', onModules);
@@ -20319,7 +20580,7 @@ app.get('/api/currencies', requireUser, (_req, res) => res.json({ currencies: cu
 // at first); `publishedCalendarFeed`: { on, made, readAt }, the published calendar's one
 // address as it stands (plan-space-calendars.md, section 2), never its hash. `topBarReasons`: { <destination id>: ... }, why
 // each cannot show whatever its switch (one sentence), or null.
-const ownerSettings = () => ({ ...branding(), guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, bookingPages: store.settings.bookingPages === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true, agentLimits: agentLimitsView() });
+const ownerSettings = () => ({ ...branding(), showEveryone: store.settings.showEveryone !== false, guestDoorHost: hostGuestDoorOn(), guestDoorOpen: guestDoorHasOpenSpace(), guestHours: currentEnvironment().guestLimits.hours, ownWords: store.ownWords(), ownHomeIcon: store.settings.homeIcon || null, ownReactions: store.settings.reactions, ownIcons: store.settings.icons, builtIn: { reactions: DEFAULT_REACTION_LIST, icons: DEFAULT_ICON_LIST }, template: templateView(store, currentEnvironment()), templateWords: store.templateWordsView(), templateHomeIcon: store.templateHomeIcon || null, spaceDefaults: store.settings.spaceDefaults || null, ...Object.fromEntries(destinations.DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, store.settings[d.setting] === true])), calendarFeeds: store.settings.calendarFeeds === true, otherCalendars: store.otherCalendarsOn(), publishedCalendar: store.settings.publishedCalendar === true, bookingPages: store.settings.bookingPages === true, publishedCalendarFeed: feedView(store.publishedCalendarFeed), topBarReasons: destinationReasons(), agentTokens: agentTokensOn, agents: store.settings.agents === true, agentSetup: setupOn, setupAgents: store.settings.setupAgents === true, agentLimits: agentLimitsView() });
 // The server's default limits for every agent and the most any may be given, for the agent's page (plan-agent-limits.md).
 const agentLimitsView = () => {
   const view = (n) => ({ reads: { ...n.read }, writes: { ...n.write } });
@@ -20343,6 +20604,7 @@ app.patch('/api/settings', requireOwner, settingsJson, async (req, res) => {
   }
   if (template === undefined || Object.keys(rest).length) watchTheme(() => store.updateSettings(rest));
   if (['environmentName', 'homeIcon', 'activeThemeId', 'themeMode'].some((k) => rest[k] !== undefined)) store.markLookSaved(); // Get started's "Name it and choose its look"
+  if (rest.showEveryone === false) liveAccessChanged(); // members' own guest links are gone: their guests' streams end now
   if (rest.agents === false) endAgentAsks(); // Agents off: every agent's waiting requests end
   if (rest.agents === false || rest.setupAgents === false) tidySetupAsks(); // and every set-up agent's waiting asks
   // A module frame's inline icons are cached by id (iconSvg); a new icon list may give an id other classes.

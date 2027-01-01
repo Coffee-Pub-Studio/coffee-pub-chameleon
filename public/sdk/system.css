@@ -1306,6 +1306,7 @@
    Source: public/design-system/proposed-avatars.css.
      .sdk-avatar, .sdk-avatar-20 -24 -40 -64 -96   the circle (32px without a size class)
      .sdk-avatar-ini                               the initials
+     .sdk-avatar-dot                               the online dot at the lower right; data-state="away" is a ring. The state is always said in words too
      .sdk-avatar-stack                             the who's-around stack: an 8px overlap, a micro count (.sdk-badge-micro) for the rest */
 /* avatars:start */
 :root {
@@ -1362,6 +1363,20 @@
 }
 
 .sdk-avatar > i { font-size: calc(var(--av) * 0.5); line-height: var(--leading-ui); color: var(--text-muted); }
+
+/* The online dot, on the circle's edge at its lower right, a gap of the surface around it. */
+.sdk-avatar-dot {
+  position: absolute;
+  right: var(--space-0);
+  bottom: var(--space-0);
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-round);
+  background: var(--status-ok-mark);
+  box-shadow: 0 0 0 2px var(--av-surface);
+}
+.sdk-avatar-dot[data-state="away"] { background: var(--av-surface); border: 2px solid var(--accent-fill); }
 
 /* The who's-around stack. */
 .sdk-avatar-stack {
@@ -1943,6 +1958,13 @@
   border-radius: var(--radius-medium); background: var(--surface-field); color: var(--text-muted); font-size: var(--text-22);
 }
 /* The menu slot: fixed, top right, 8px in; the head and the title leave room for it. */
+/* The member card (public/member-card.js): the portrait, who and the menu in the head, the shared spaces, and what can be done at the foot. */
+.sdk-member-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr)); gap: var(--space-3); }
+.sdk-card-member { --av-surface: var(--surface-card); }
+.sdk-card-member > .sdk-card-head > .sdk-card-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-0); }
+.sdk-card-member > .sdk-card-head > .sdk-icon-btn { flex: none; }
+.sdk-card-member > .sdk-chips { min-height: var(--btn-h-small); align-content: flex-start; }
+.sdk-card-member > .sdk-card-foot { margin-top: auto; }
 .sdk-card-menu { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; width: var(--btn-h-small); height: var(--btn-h-small); display: flex; }
 .sdk-card:has(> .sdk-card-menu) > :is(.sdk-card-head, .sdk-card-title, .sdk-card-sub) { padding-right: var(--btn-h-small); }
 .sdk-card-home:has(> .sdk-card-menu) { padding-right: var(--pad-home); }
@@ -8466,7 +8488,9 @@ dialog.sdk-bottom-sheet:not([open]) { display: none; }
 }
 /* The bands are the frame's; the host's own built-in windows (the Chat, the call) draw the same bands alone, so these hold
    there too. */
-:is(.mf, .mf-titlebar, .mf-toolbar, .mf-status) :where(button, input) { font: inherit; color: inherit; }
+:is(.mf, .mf-titlebar, .mf-toolbar, .mf-status) :where(button, input) { font: inherit; }
+/* A shared button (.btn, .sdk-icon-btn) in the content keeps its role's own colour. */
+:is(.mf, .mf-titlebar, .mf-toolbar, .mf-status) :where(button:not(.btn, .sdk-btn, .sdk-icon-btn), input) { color: inherit; }
 :is(.mf, .mf-titlebar, .mf-toolbar, .mf-status) :is(button, [tabindex="0"]):focus-visible,
 .mf .mf-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 /* The ring is the search box's (above); the shared field focus (outline and soft ring, Fields) must not draw a second one on the input inside it. */

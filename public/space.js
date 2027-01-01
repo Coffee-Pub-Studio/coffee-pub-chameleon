@@ -1233,7 +1233,7 @@ async function addSpace() {
   button.disabled = true;
   $('join-error').hidden = true;
   try {
-    const space = await openSpaceAdd({ api, word, owner: hasOwnerRights(me), self: me?.key || '' });
+    const space = await openSpaceAdd({ api, word, owner: hasOwnerRights(me) });
     if (!space) return;
     await loadPresence(); // the new card, and the record join() reads the name from
     await joinInvitedSpace(space.id);

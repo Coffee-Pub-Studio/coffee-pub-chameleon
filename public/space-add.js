@@ -1,18 +1,18 @@
 // Add <space>: the one form that makes a space (Thomas, 2026-11-23: every member and moderator may make one, always; owners and the
 // admin as before). Opened from the top bar's "+ New <space>" (brand.js, every page), Home's Add card (space.js) and Manage's Spaces
 // tab (admin.js), so it is drawn here once. Its fields: the name, a description, the template (it starts on the environment's own, and
-// the space records the one chosen) and the people to add from the environment's members (never an agent:
-// its person adds it). It asks POST /api/spaces, which decides who may make one; a refusal is read in the form with the
-// server's own sentence, and Add can be pressed again. A member who makes one is its moderator, and the form says so.
+// the space records the one chosen) and the people to add: whom the server says this person may add (an owner, everyone; a
+// member, friends and people in a space they share), never an agent (its person adds it). It asks POST /api/spaces, which decides
+// who may make one and with whom; a refusal is read in the form with the server's own sentence, and Add can be pressed again. A
+// member who makes one is its moderator, and the form says so.
 // Add and Cancel are the shared action bar (action-bar.js), locked to the bottom of the dialog: Add is off until something is filled in,
 // Cancel and Escape ask "Discard changes?" while something is, and a click outside never closes it.
 //
-// openSpaceAdd({ api, word, owner, self, doc }) resolves the space the server made ({ id, name, ... }), or null when cancelled.
+// openSpaceAdd({ api, word, owner, doc }) resolves the space the server made ({ id, name, ... }), or null when cancelled.
 //   api(method, url, body) the page's request helper (throws an Error whose message is the server's sentence)
 //   word(key, opts)        the environment's words (envWord in the top bar)
 //   owner                  whether the person has every right here (their form adds no moderator line)
-//   self                   their own account key, left out of the people list
-// The reads it needs are open to every account: GET /api/environment/space-templates and GET /api/presence (its `users`).
+// The reads it needs are open to every account: GET /api/environment/space-templates and GET /api/members/addable.
 // Text only: every name goes in through textContent or .value, never as HTML.
 
 import { optionList, NONE } from '/template-choice.js';
@@ -22,17 +22,12 @@ let open = false;
 
 // What the form offers: { templates: { environment, choices } | null, people: [{ key, displayName }] | null }. A read that fails
 // is null, and the form goes on without that part.
-async function loadOffer(api, self) {
-  const [templates, presence] = await Promise.all([
+async function loadOffer(api) {
+  const [templates, addable] = await Promise.all([
     api('GET', '/api/environment/space-templates').catch(() => null),
-    api('GET', '/api/presence').catch(() => null),
+    api('GET', '/api/members/addable').catch(() => null),
   ]);
-  const people = presence && Array.isArray(presence.users)
-    ? presence.users.filter((u) => u && u.key && u.key !== self && !u.agent)
-      .map((u) => ({ key: u.key, displayName: u.displayName || u.key }))
-      .sort((a, b) => a.displayName.localeCompare(b.displayName))
-    : null;
-  return { templates, people };
+  return { templates, people: Array.isArray(addable?.people) ? addable.people : null };
 }
 
 // The request's body from what the form holds: the name and description as typed (trimmed), the people ticked, and the template
@@ -43,11 +38,11 @@ export function addBody({ name = '', description = '', members = [], template = 
   return body;
 }
 
-export async function openSpaceAdd({ api, word, owner = false, self = '', doc = document } = {}) {
+export async function openSpaceAdd({ api, word, owner = false, doc = document } = {}) {
   if (open) return null;
   open = true;
   let offer;
-  try { offer = await loadOffer(api, self); } catch { offer = { templates: null, people: null }; }
+  try { offer = await loadOffer(api); } catch { offer = { templates: null, people: null }; }
   return new Promise((resolve) => {
     const make = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const spaceWord = word('space', { cap: true });
@@ -116,7 +111,7 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
       body.append(field);
     }
 
-    // The people to add: the environment's members, ticked one by one.
+    // The people to add, ticked one by one.
     const people = make('div', 'sdk-field');
     people.id = 'space-add-people';
     people.setAttribute('role', 'group');
@@ -126,7 +121,7 @@ export async function openSpaceAdd({ api, word, owner = false, self = '', doc = 
     people.setAttribute('aria-labelledby', peopleLabel.id);
     people.append(peopleLabel);
     if (!offer.people) people.append(make('p', 'sdk-hint', "Couldn't load the list. You can add people later."));
-    else if (!offer.people.length) people.append(make('p', 'sdk-hint', `Nobody else is in this ${word('environment')} yet.`));
+    else if (!offer.people.length) people.append(make('p', 'sdk-hint', owner ? `Nobody else is in this ${word('environment')} yet.` : `You can add friends and people in ${word('space', { a: true })} you share.`));
     else {
       const list = make('div', 'sdk-choice-list');
       for (const p of offer.people) {

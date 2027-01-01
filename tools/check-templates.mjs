@@ -336,7 +336,7 @@ try {
   // School: the first shipped template whose phases read side by side (plan-progress-tracks.md, step 5).
   await test('School: its words, modules, Study hall workspace and call, and phases read side by side (parallel), each with an icon and a colour, so a space of it reads three bars', () => {
     const t = templates.get('school');
-    assert.deepEqual([t.name, t.version, t.phaseMeasure], ['School', 2, 'parallel']);
+    assert.deepEqual([t.name, t.version, t.phaseMeasure], ['School', 3, 'parallel']);
     assert.deepEqual([t.words.space, t.words.member], [{ one: 'class', many: 'classes' }, { one: 'student', many: 'students' }]);
     assert.deepEqual([t.home, t.icons.home, t.spaceDefaults, t.call], [{ one: 'Classes', many: 'Classes' }, 'school', { profile: 'participants' }, { joinOnEntry: true, position: 'top', layout: 'grid' }]);
     assert.deepEqual(Object.keys(t.modules), ['todo', 'documents', 'calendar', 'chat', 'conference', 'polls', 'whiteboard', 'vault', 'assistant']);

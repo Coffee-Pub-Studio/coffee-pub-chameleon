@@ -17,7 +17,7 @@
 // and when the window comes back into view; the order then changes live (space-nav.js keeps the card under the pointer or focus).
 import { api, closeNavMenu, setHeaderSearch, claimHeaderSearch, destinationsNow, word, noticeToast, pickSpace, joinFromMenu, askFromMenu, newSpace, showAllSpaces, mayMakeSpaceNow, setMenuNav, actionToast, myKey } from '/brand.js';
 import { nav } from '/nav-bar.js';
-import { columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
+import { createSpaceNav, columnPlaces, needWords, readPlaceChoice, PLACES_KEY } from '/space-nav.js';
 import { columnSpaces } from '/primary-nav.js';
 import { splitSpaces, isBigCard } from '/space-card.js';
 import { openHostMenu } from '/host-menu.js';
@@ -45,6 +45,23 @@ export function columnDrawer(spaceNav) {
     spaceNav.setDrawer(drawer);
     setMenuNav({ drawer, name: drawer ? name : '' });
   };
+}
+
+// The left column of a place's own page (a destination's, Members), beside its frame in `body`: no space is open there, `id` is the
+// place marked. A fold gives the page the width at once; on a phone it is the top bar menu's drawer, and back when the window widens.
+export function mountPageColumn({ body, id, me = null, phoneQuery }) {
+  const column = createSpaceNav({ onFold: () => window.dispatchEvent(new Event('resize')) });
+  const setDrawer = columnDrawer(column);
+  const place = () => {
+    const drawer = phoneQuery.matches;
+    setDrawer(drawer, { visible: () => phoneQuery.matches });
+    if (!drawer && body.firstElementChild !== column.el) body.prepend(column.el);
+  };
+  body.prepend(column.el);
+  column.el.hidden = false;
+  place();
+  phoneQuery.addEventListener('change', place);
+  wireLeftColumn(column, { current: () => id, open: () => '', holds: () => false, callKeys: () => { const k = me?.callPrefs || {}; return [k.muteKey, k.camKey, k.pttKey]; } });
 }
 
 // The most a person may pin (server/store.js, MAX_PINNED; the server refuses a fourth all the same).

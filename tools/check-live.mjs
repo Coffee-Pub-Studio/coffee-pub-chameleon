@@ -388,6 +388,13 @@ async function call(method, urlPath, { body, cookie, ip, raw, type } = {}) {
   return { status: res.status, json, text, retryAfter: res.headers.get('retry-after') };
 }
 
+// Two people made friends, so one may call the other wherever they are (plan-members.md).
+async function befriend(fromCookie, toKey, toCookie) {
+  await call('POST', `/api/members/${toKey}/request`, { cookie: fromCookie, body: {} });
+  const from = (await call('GET', '/api/me', { cookie: fromCookie })).json.user.key;
+  await call('POST', `/api/members/${from}/friend`, { cookie: toCookie, body: {} });
+}
+
 // A GET whose answer is bytes (a chat picture): its status, type, Cache-Control, bytes and any error.
 async function fetchBytes(urlPath, { cookie, ip } = {}) {
   const headers = {};
@@ -1076,6 +1083,7 @@ try {
       const bossS = await watch(at(loft.id), owner);
       const bossSt = await readyOf(bossS);
       same(await follows(), [loft.id, loft.id], 'the owner in the Loft');
+      await befriend(owner, ned.key, await login('ned', 'memberpass1234')); // an owner calls friends and the people of shared spaces, as anyone
       const invited = await call('POST', '/api/asides/invite', { cookie: owner, body: { to: ned.key } });
       same(invited.status, 200, invited.text);
       const talk = invited.json.aside.id;
@@ -1170,6 +1178,7 @@ try {
   same([asBot.status, asBot.json.error], [400, "an agent can't join a private conversation"], 'an agent is not invited to a private conversation');
   const patH = await watch('/api/live', patC); // on the site, so an invitation reaches them
   await patH.until((e) => e.type === 'ready');
+  await befriend(samC, pat.key, patC); // Sam is out of the Keep now
   const inv = await call('POST', '/api/asides/invite', { cookie: samC, body: { to: pat.key } });
   same(inv.status, 200, `an invitation to Pat, who is on the site through the live stream: ${inv.text}`);
   const asideId = inv.json.aside.id;

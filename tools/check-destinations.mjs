@@ -345,7 +345,13 @@ try {
   await turn('dest-tasks', true);
   const [aliceT, bobT, carolT] = [await signIn('alice', 'memberpass1234'), await signIn('bob', 'memberpass1234'), await signIn('carol', 'memberpass1234')];
   const role = async (patch) => assert.equal((await call('PATCH', '/api/roles/member', { token: admin, body: patch })).status, 200);
-  const shown = async (token) => (await call('GET', '/api/destinations', { token })).json.destinations.map((d) => d.id);
+  // Members (plan-members.md) is listed last for everyone signed in, whatever is on: the destinations are what comes before it.
+  const destinations = async (token) => {
+    const all = (await call('GET', '/api/destinations', { token })).json.destinations;
+    if (token) assert.equal(all.pop()?.id, 'members', 'Members is the last place');
+    return all;
+  };
+  const shown = async (token) => (await destinations(token)).map((d) => d.id);
   // Where a module's page leads for this person (the address /modules/<id> answers with, or itself when it stays): the
   // destination while it is a part of a shown one, with #panel=<module id> for a panel.
   const hrefs = async (token, ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => {
@@ -447,8 +453,7 @@ try {
   });
 
   await test('live: on, a member and the admin see Calendar under its main module\'s display name; a guest and nobody see none', async () => {
-    const r = await call('GET', '/api/destinations', { token: aliceT });
-    assert.deepEqual(r.json.destinations, [{ id: 'calendar', name: 'dest-dates', icon: 'circle', href: '/calendar', content: 'padded' }]);
+    assert.deepEqual(await destinations(aliceT), [{ id: 'calendar', name: 'dest-dates', icon: 'circle', href: '/calendar', content: 'padded' }]);
     assert.deepEqual(await shown(admin), ['calendar']);
     assert.equal((await call('PATCH', '/api/modules/dest-dates', { token: admin, body: { displayName: 'Dates' } })).status, 200);
     assert.deepEqual((await call('GET', '/api/destinations', { token: aliceT })).json.destinations[0], { id: 'calendar', name: 'Dates', icon: 'circle', href: '/calendar', content: 'padded' });
@@ -714,7 +719,7 @@ try {
   });
 
   await test('map: with a file ticked it shows, under its main module\'s name, with its panel', async () => {
-    assert.deepEqual((await call('GET', '/api/destinations', { token: aliceT })).json.destinations, [{ id: 'map', name: 'dest-globe', icon: 'circle', href: '/map', content: 'padded' }]);
+    assert.deepEqual(await destinations(aliceT), [{ id: 'map', name: 'dest-globe', icon: 'circle', href: '/map', content: 'padded' }]);
     assert.deepEqual(await shown(admin), ['map']);
     const r = await call('GET', '/api/destinations/map', { token: aliceT });
     assert.equal(r.status, 200, r.text);
@@ -1215,7 +1220,7 @@ try {
     assert.equal((await call('GET', '/api/settings', { token: admin })).json.settings.topBarReasons.todo, null);
     assert.equal(await goes('/todo', aliceT), 200);
     assert.equal(await goes('/todo', null), '/login?next=%2Ftodo', 'nobody signed in goes to sign in');
-    const list = (await call('GET', '/api/destinations', { token: aliceT })).json.destinations;
+    const list = await destinations(aliceT);
     assert.deepEqual(list.map((d) => [d.id, d.href, d.name]), [['todo', '/todo', 'dest-list']]);
     const one = await call('GET', '/api/destinations/todo', { token: aliceT });
     assert.equal(one.status, 200, one.text);

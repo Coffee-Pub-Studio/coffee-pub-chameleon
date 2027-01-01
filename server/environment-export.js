@@ -17,6 +17,7 @@
 //   modules/assistant/ai.json   the AI setting; the key is not kept in it (it is the AI Assistant's sealed secret, in
 //              modules/secrets.json, which is never copied), and a `key` field a file carries anyway is dropped, so the AI
 //              service has to be given its key again.
+//   modules/notifications.json  the host's notices about a friend or a missed call (MEMBER_NOTICES): who asked, befriended or called whom
 //   mail.json, mail-queue.json  the environment's mail account and the notice emails waiting (the password is in modules/secrets.json)
 //   files      everything not on FILE_RULES: among them secrets.key (the key a single install sealed with), pre-names/
 //              (copies of the data from before the Names migration, which hold the same secrets), agreements.json
@@ -36,17 +37,20 @@
 const path = require('path');
 const { DEFAULT_SETTINGS } = require('./store');
 const { cleanStored } = require('./welcome-note');
+const { HOST_SOURCE } = require('./module-hooks');
 const { ENVIRONMENT_COPY_DIR, LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
 
 const APP_FILE = 'app.json';
 const AI_FILE = 'modules/assistant/ai.json';
 const LAYOUTS_FILE = 'layouts.json';
+const NOTICES_FILE = 'modules/notifications.json';
 
 // --- app.json ------------------------------------------------------------------------------------------------------
 
 // The top level of app.json that goes in the copy, and what is left out.
 const APP_FIELDS = ['version', 'migrations', 'template', 'templateHistory', 'templates', 'settings', 'users', 'spaces', 'asides'];
-const APP_LEFT_OUT = ['secrets', 'invites'];
+// `friends`: who is friends with whom and who blocked whom is theirs alone, never an owner's to read.
+const APP_LEFT_OUT = ['secrets', 'invites', 'friends'];
 // A person (Store#sanitizeUser). `demo` marks a demo person (server/demo-loader.js): kept, so a demo load in the copy may
 // give them new passwords.
 // `agent` and `off` mark an agent account and whether it is turned off
@@ -54,16 +58,16 @@ const APP_LEFT_OUT = ['secrets', 'invites'];
 // person an ordinary one belongs to (plan-agent-owners.md), `madeBy` who made a set-up agent (its name says so), `offByOwner` that an owner turned it off, `limits` a
 // set-up agent's own numbers and `agentLimits` those of a person's agents (plan-agent-limits.md), `agentsOff` that an owner's Off stops a person connecting any: kept, its token is not (tokens.json).
 // `email`, `emailConfirmed` and `notices`: kept, like the rest of the account (plan-added-notices.md, "Small choices").
-// `used`: whether an agent has ever made a call; the app that signed in as it (`client`) is left out, as oauth-clients.json is.
+// `used`: whether an agent has ever made a call; the app that signed in as it (`client`) and its own connector address (`address`) are left out, as oauth-clients.json is.
 // `pinnedSpaces` is left out: personal state, like visits.json and a person's last place (plan-left-nav-cards.md, "Pinning a project").
 const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'createdAt'];
-const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'getStarted', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client'];
+const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'getStarted', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client', 'address'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'permissions', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
-const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'profile', 'link', 'linkIcon', 'tone', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'tabs', 'tabsFrom', 'aiOff', 'agentsOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'opensOn', 'phases', 'phaseDone', 'phaseSet', 'phasesOff', 'phasesGone', 'budget', 'template', 'starterDone'];
-const SPACE_LEFT_OUT = ['guestToken'];
+const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'ownerMade', 'profile', 'link', 'linkIcon', 'tone', 'allowGuests', 'entry', 'requestAccess', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'tabs', 'tabsFrom', 'aiOff', 'agentsOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'opensOn', 'phases', 'phaseDone', 'phaseSet', 'phasesOff', 'phasesGone', 'budget', 'template', 'starterDone'];
+const SPACE_LEFT_OUT = ['guestToken', 'guestLinkByOwner'];
 // An aside (Store#sanitizeAside).
 const ASIDE_FIELDS = ['id', 'members', 'origin', 'private', 'createdAt'];
 // The settings: every default one, the once-only flags load() sets, and those stored only while set.
@@ -144,6 +148,19 @@ function exportLayouts(buffer) {
   return Buffer.from(`${JSON.stringify(file, null, 2)}\n`);
 }
 
+// --- modules/notifications.json ------------------------------------------------------------------------------------------
+
+// The bells for the copy: without the host's notices that say who asked, befriended or called whom, which like `friends` are
+// theirs alone. A file that cannot be read is left out.
+const MEMBER_NOTICES = ['friend', 'missed'];
+function exportNotices(buffer) {
+  let bells;
+  try { bells = JSON.parse(Buffer.from(buffer).toString('utf8')); } catch { return null; }
+  if (!isObject(bells)) return null;
+  const kept = (n) => !(n?.module === HOST_SOURCE && MEMBER_NOTICES.includes(n.about?.kind));
+  return Object.fromEntries(Object.entries(bells).map(([key, list]) => [key, Array.isArray(list) ? list.filter(kept) : []]).filter(([, list]) => list.length));
+}
+
 // --- files ---------------------------------------------------------------------------------------------------------
 
 const MODULE_ID = '[a-z][a-z0-9-]{1,31}';
@@ -214,6 +231,11 @@ function exportEntries(files, appData, { declared } = {}) {
       if (ai) out.push([name, Buffer.from(`${JSON.stringify(ai, null, 2)}\n`)]);
       continue;
     }
+    if (name === NOTICES_FILE) {
+      const bells = exportNotices(data);
+      if (bells) out.push([name, Buffer.from(JSON.stringify(bells))]);
+      continue;
+    }
     if (name === LAYOUTS_FILE && fileAllowed(name, declared)) { out.push([name, exportLayouts(data)]); continue; }
     if (fileAllowed(name, declared)) out.push([name, data]);
   }
@@ -231,7 +253,7 @@ function exportEntries(files, appData, { declared } = {}) {
 // in index.js). A record that is not JSON is left as it is (the restore refuses it before this).
 // `backup`: the zip is the host's own backup (kept complete, with what people agreed to). Otherwise it is taken as an
 // owner's copy, which never carries agreements: any `agreed` on a person and any agreements.json is dropped, so nobody
-// is let in on an agreement a zip says they made.
+// is let in on an agreement a zip says they made. `friends` the same: a zip cannot make two people friends or lift a block.
 function restoreEntries(files, { backup = false } = {}) {
   // An owner's copy never carries the sealed values of modules' `secret` settings (modules/secrets.json): a zip written by hand
   // cannot plant one, and they were never made with this host's key anyway. Nor agents' tokens (tokens.json) or their log
@@ -247,11 +269,13 @@ function restoreEntries(files, { backup = false } = {}) {
     try { app = JSON.parse(Buffer.from(data).toString('utf8')); } catch { return [name, data]; }
     if (!isObject(app)) return [name, data];
     const admins = Array.isArray(app.users) ? app.users.filter((u) => isObject(u) && u.role === 'admin' && !u.hostAdmin) : [];
+    const friends = !backup && 'friends' in app;
     const agreed = !backup && Array.isArray(app.users) && app.users.some((u) => isObject(u) && 'agreed' in u);
     // The welcome note is text a person reads, so a copy's is cleaned as a saved one is (a hand-made zip cannot plant markup).
     const note = isObject(app.settings) && 'welcomeNote' in app.settings;
-    if (!('secrets' in app) && !admins.length && !agreed && !note) return [name, data];
+    if (!('secrets' in app) && !admins.length && !agreed && !friends && !note) return [name, data];
     delete app.secrets;
+    if (friends) delete app.friends;
     if (note) app.settings.welcomeNote = cleanStored(app.settings.welcomeNote);
     for (const u of admins) u.role = 'owner';
     if (!backup && Array.isArray(app.users)) for (const u of app.users) if (isObject(u)) delete u.agreed;
@@ -260,7 +284,7 @@ function restoreEntries(files, { backup = false } = {}) {
 }
 
 module.exports = {
-  exportEntries, restoreEntries, exportApp, exportAi, exportLayouts, fileAllowed, fileLeftOut, unclassifiedFields,
+  exportEntries, restoreEntries, exportApp, exportAi, exportLayouts, exportNotices, fileAllowed, fileLeftOut, unclassifiedFields,
   APP_FIELDS, APP_LEFT_OUT, USER_FIELDS, USER_LEFT_OUT, USER_SPACE_FIELDS, USER_SPACE_LEFT_OUT,
   SPACE_FIELDS, SPACE_LEFT_OUT, ASIDE_FIELDS, SETTINGS_FIELDS, SETTINGS_LEFT_OUT,
 };

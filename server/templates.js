@@ -144,6 +144,7 @@ const SETTINGS = {
   allowScreenShare: bool,
   allowAsides: bool,
   allowPrivate: bool,
+  showEveryone: bool,
   allowReactions: bool,
   ...Object.fromEntries(DESTINATIONS.filter((d) => d.setting).map((d) => [d.setting, bool])), // showCalendar, showMap, showTodo ...
   calendarFeeds: bool,

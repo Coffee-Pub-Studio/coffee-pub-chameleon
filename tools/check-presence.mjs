@@ -344,6 +344,19 @@ try {
   const carolIn = await enter(carolT, spaceA, { onCall: true });
   const danaIn = await enter(danaT, spaceA, { onCall: true });
 
+  await test('live: someone who is no friend and shares no space reads as not online, wherever they are (plan-members.md)', async () => {
+    const hidden = [null, false, false, false, false];
+    assert.deepEqual(person(await presence({ token: aliceT }), bob), hidden);
+    const b = await presence({ token: bobT });
+    assert.deepEqual([alice, carol, dana].map((k) => person(b, k)), [hidden, hidden, hidden]);
+    assert.deepEqual(b.json.users.filter((u) => u.tied).map((u) => u.key), []);
+  });
+  // From here Bob is a friend of the Keep's people: online is said, where never is.
+  for (const [key, token] of [[alice, aliceT], [carol, carolT], [dana, danaT]]) {
+    assert.equal((await call('POST', `/api/members/${key}/request`, { token: bobT, body: {} })).status, 200);
+    assert.equal((await call('POST', `/api/members/${bob}/friend`, { token, body: {} })).status, 200);
+  }
+
   await test('live: a member of the Keep asking about Bob in the Tower reads him online with no place', async () => {
     const r = await presence({ token: aliceT });
     assert.deepEqual(person(r, bob), [null, false, true, false, true]);

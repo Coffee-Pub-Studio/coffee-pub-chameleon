@@ -843,7 +843,7 @@ $('spaces').addEventListener('click', (event) => {
 
 // Add <space>: the one form (space-add.js; the top bar's "+ New <space>" and Home's Add open it too). A refusal reads in the form.
 $('add-space').addEventListener('click', async () => {
-  const space = await openSpaceAdd({ api, word, owner: true, self: me?.key || '' });
+  const space = await openSpaceAdd({ api, word, owner: true });
   if (space) openSetup(space.id); // into the new space with Set up open: its picture and the rest right away
 });
 
@@ -960,6 +960,7 @@ $('save-features').addEventListener('click', () => saveSettings({
   allowScreenShare: $('set-allow-screen-share').checked,
   allowAsides: $('set-allow-asides').checked,
   allowPrivate: $('set-allow-private').checked,
+  showEveryone: $('set-show-everyone').checked,
   allowReactions: $('set-allow-reactions').checked,
 }, $('features-status')));
 // The welcome note (#870): GET/PUT /api/environment/welcome. The box shows what the server kept (its cleaned text).
@@ -3276,6 +3277,7 @@ async function init() {
     $('set-allow-screen-share').checked = settings.allowScreenShare !== false;
     $('set-allow-asides').checked = settings.allowAsides !== false;
     $('set-allow-private').checked = settings.allowPrivate !== false;
+    $('set-show-everyone').checked = settings.showEveryone !== false;
     $('set-allow-reactions').checked = settings.allowReactions !== false;
     $('set-login-text').value = settings.loginText;
     $('set-mfa-required').checked = Boolean(settings.mfaRequired);

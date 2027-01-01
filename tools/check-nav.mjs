@@ -3045,13 +3045,13 @@ test('Add <space> on Home, in the top bar and in Manage: one form, for every acc
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   assert.match(space, /const label = `Add \$\{word\('space', \{ cap: true \}\)\}`;/, 'the button reads Add <Space> in the template\'s word');
   assert.match(space, /button\.hidden = Boolean\(guestMode\) \|\| !mayMakeSpace\(me\?\.role\);/, 'every account, never a guest');
-  assert.match(space, /const space = await openSpaceAdd\(\{ api, word, owner: hasOwnerRights\(me\), self: me\?\.key \|\| '' \}\);/, 'the one Add form');
+  assert.match(space, /const space = await openSpaceAdd\(\{ api, word, owner: hasOwnerRights\(me\) \}\);/, 'the one Add form');
   assert.match(space, /await loadPresence\(\);[^\n]*\n\s*await joinInvitedSpace\(space\.id\);\n\s*if \(entered && currentSpace\?\.id === space\.id && canSetUp\(\)\) enterSetup\(\);/, 'then into the new space, and Set up opens once in');
   assert.match(space, /\$\('home-add-space'\)\?\.addEventListener\('click', addSpace\);/);
   const admin = fs.readFileSync(path.join(ROOT, 'public/admin.js'), 'utf8');
-  assert.match(admin, /const space = await openSpaceAdd\(\{ api, word, owner: true, self: me\?\.key \|\| '' \}\);\n\s*if \(space\) openSetup\(space\.id\);/, 'Manage\'s Add opens the same form');
+  assert.match(admin, /const space = await openSpaceAdd\(\{ api, word, owner: true \}\);\n\s*if \(space\) openSetup\(space\.id\);/, 'Manage\'s Add opens the same form');
   const brand = fs.readFileSync(path.join(ROOT, 'public/brand.js'), 'utf8');
-  assert.match(brand, /const space = await openSpaceAdd\(\{ api, word: envWord, owner: hasOwnerRights\(account\), self: account\?\.key \|\| '' \}\);/, 'and the top bar\'s "+ New <space>"');
+  assert.match(brand, /const space = await openSpaceAdd\(\{ api, word: envWord, owner: hasOwnerRights\(account\) \}\);/, 'and the top bar\'s "+ New <space>"');
   assert.match(brand, /id: 'menu-new-space'[^\n]*visible: \(\) => inMenuOnly\(\) && mayMakeSpace\(account\?\.role\) && !menuDrawer, onClick: newSpace/, 'the phone menu\'s entry, for every account (beside the phone drawer it is the column\'s "+ New <space>")');
   assert.match(brand, /id: 'menu-home'[^\n]*visible: \(\) => inMenuOnly\(\) && !menuDrawer \}\);/, 'home leaves the phone menu beside the drawer, whose Today is home');
   assert.match(brand, /if \(mayMakeSpace\(account\?\.role\)\) items\.push\([^\n]*label: `New \$\{envWord\('space'\)\}`, onPick: newSpace \}\);/, 'the switcher\'s entry, for every account');
@@ -3359,9 +3359,11 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   assert.match(space, /openMenu: \(\) => \[\{ icon: 'right-from-bracket', label: `Leave \$\{word\('space'\)\}`, onPick: \(\) => leaveSpace\(\) \}\],/, 'Leave <space word> on the project card\'s menu, wide and in the drawer, with its question on a call');
   // The Calendar, To-do and Map pages: the same drawer on a phone, back beside the parts wider.
   const dest = fs.readFileSync(path.join(ROOT, 'public/destination.js'), 'utf8');
-  assert.match(dest, /const setDrawer = columnDrawer\(column\);/);
-  assert.match(dest, /setDrawer\(drawer, \{ visible: \(\) => phoneQuery\.matches \}\);/);
-  assert.match(dest, /phoneQuery\.addEventListener\('change', place\);/);
+  assert.match(dest, /mountPageColumn\(/);
+  const pageColumn = column.slice(column.indexOf('export function mountPageColumn('));
+  assert.match(pageColumn, /const setDrawer = columnDrawer\(column\);/);
+  assert.match(pageColumn, /setDrawer\(drawer, \{ visible: \(\) => phoneQuery\.matches \}\);/);
+  assert.match(pageColumn, /phoneQuery\.addEventListener\('change', place\);/);
   // A workspace picked in the drawer: shown (the press wider than a phone: pressLayoutTab, which writes the last layout), and
   // the drawer closes with the keyboard back on the menu button.
   assert.match(space, /pressLayoutTab\(button\.dataset\.layoutTab, button\);\n\s*\/\/[^\n]*\n\s*if \(spaceNav\.isDrawer\(\)\) closeNavMenu\(\{ focus: true \}\);\n\s*else if \(button\.isConnected\) button\.focus\(\);/);

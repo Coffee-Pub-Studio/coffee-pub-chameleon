@@ -46,7 +46,7 @@ function openModulePage(href) {
   if (unhandled) location.href = href;
 }
 // Who is around: a strip above the space cards of everyone online (signed in with the host open, in a space or not),
-// with where they are, and a button to ask them into a private conversation of two. Where is whereWords()
+// with where they are, and, for a friend or someone in a space we share (`tied`), a button to ask them into a private conversation of two. Where is whereWords()
 // (primary-nav.js): a space of mine by name, "in an aside", or "in another <space>" for one I don't belong to.
 let joinSpace = null;
 let whoNote = '';
@@ -60,7 +60,7 @@ function renderWho(presence) {
     const where = whereWords(u, spaces, { aside: word('aside', { a: true }), space: word('space') });
     const label = escapeHtml(u.displayName || u.login || 'Someone');
     // One cell of the grid: who, where they are, and what can be done (in the call, invite).
-    const actions = `${u.inCall ? '<i class="fa-solid fa-video fa-fw dashboard-person-call" data-tip="In the call" aria-hidden="true"></i>' : ''}${!mine && joinSpace ? `<button type="button" class="dashboard-invite" data-invite="${escapeHtml(u.key)}" data-tip="Invite ${label} to a private conversation" aria-label="Invite ${label} to a private conversation"><i class="fa-solid fa-people-arrows fa-fw" aria-hidden="true"></i></button>` : ''}`;
+    const actions = `${u.inCall ? '<i class="fa-solid fa-video fa-fw dashboard-person-call" data-tip="In the call" aria-hidden="true"></i>' : ''}${!mine && joinSpace && u.tied ? `<button type="button" class="dashboard-invite" data-invite="${escapeHtml(u.key)}" data-tip="Invite ${label} to a private conversation" aria-label="Invite ${label} to a private conversation"><i class="fa-solid fa-people-arrows fa-fw" aria-hidden="true"></i></button>` : ''}`;
     return `<div class="dashboard-person${where ? ' is-placed' : ''}"><span class="sdk-avatar sdk-avatar-32" aria-hidden="true"><img src="/img/${encodeURIComponent(u.key)}/profile" alt=""></span><span class="dashboard-person-text"><span class="dashboard-person-name">${label}${mine ? ' (you)' : ''}</span><span class="dashboard-person-where">${where ? escapeHtml(where) : 'online'}</span></span><span class="dashboard-person-actions">${actions}</span></div>`;
   });
   el.innerHTML = `<h2 class="whos-around-title"><i class="fa-solid fa-user-group fa-fw" aria-hidden="true"></i> Who's around <span class="sdk-badge">${people.length || ''}</span></h2>` + (people.length ? `<div class="whos-around-list">${people.join('')}</div>` : '<p class="sdk-empty-line">Nobody is around right now.</p>') + (whoNote ? `<p class="whos-around-note">${escapeHtml(whoNote)}</p>` : '');

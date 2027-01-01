@@ -34,6 +34,7 @@ const phaseSets = require('./phase-set'); // a set of phases and its measure, a 
 const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
+const { Friends, cleanFriends } = require('./friends'); // friends, requests and blocks (plan-members.md)
 const welcomeNoteLib = require('./welcome-note');
 const { cleanGetStarted } = require('./get-started');
 const { pickedColor, tonesOf } = require('./tints');
@@ -355,6 +356,9 @@ const DEFAULT_SETTINGS = {
   allowScreenShare: true,
   allowAsides: true,
   allowPrivate: true,
+  // The Members page (plan-members.md, decision 6): whether it lists everyone here. Off, a person sees only the people of their
+  // spaces, their friends and those who asked them.
+  showEveryone: true,
   allowReactions: true,
   // The video and voice conference. Off, nobody (an admin included) has the "See and join the conference" permission, so joins carry
   // no media and the space page shows no conference; chat, presence and the modules carry on.
@@ -838,6 +842,7 @@ class Store {
     this.imagesDir = path.join(dir, 'images');
     makePrivateDir(this.imagesDir);
     this.data = this.load();
+    this.friends = new Friends({ read: () => this.data.friends, save: () => this.save() });
     this.goneAgents = new Map(); // agent key -> whose it was, for the agents deleted since the start (whoseAgent); never written
     // Saved layouts (plan-saved-layouts.md): their own file, kept in step when a space or a person is removed.
     this.layouts = new Layouts(dir);
@@ -925,9 +930,12 @@ class Store {
       // (server/aside-life.js); its chat is never in here, nor in any file.
       asides: Array.isArray(raw.asides) ? raw.asides.map((a) => this.sanitizeAside(a)).filter(Boolean) : [],
       invites: Array.isArray(raw.invites) ? raw.invites.map((i) => this.sanitizeInvite(i)).filter(Boolean) : [],
+      // Friends, friend requests and blocks (server/friends.js); set below, once the people are known.
+      friends: null,
       // The old Lobby's one-time write has run here (showOldLobby).
       ...(raw.lobbyShown === true ? { lobbyShown: true } : {}),
     };
+    data.friends = cleanFriends(raw.friends, (key) => data.users.some((u) => u.key === key && !u.agent));
     // Ships each of BUILTIN_THEMES exactly once -- a list of the ids already shipped rather than "seed whatever's missing by id"
     // every load, so deleting one (an admin decides they don't want it) sticks instead of it reappearing on the next restart,
     // and a built-in added later reaches an environment that was seeded before it existed.
@@ -1038,6 +1046,9 @@ class Store {
       // A standing door code: anyone with this space's guest link joins it
       // with just a name, no account. null while off. See enableGuestLink.
       guestToken: typeof r.guestToken === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(r.guestToken) ? r.guestToken : null,
+      // The link was made by an owner or the admin, and whether the space was: what guestLinkBarred goes by. Absent otherwise.
+      ...(r.guestLinkByOwner === true ? { guestLinkByOwner: true } : {}),
+      ...(r.ownerMade === true ? { ownerMade: true } : {}),
       // Whether this space allows a guest link at all. Default on: existing
       // spaces from before this setting existed keep working as before.
       allowGuests: r.allowGuests === undefined ? true : Boolean(r.allowGuests),
@@ -1837,6 +1848,7 @@ class Store {
     if (patch.allowScreenShare !== undefined) s.allowScreenShare = Boolean(patch.allowScreenShare);
     if (patch.allowAsides !== undefined) s.allowAsides = Boolean(patch.allowAsides);
     if (patch.allowPrivate !== undefined) s.allowPrivate = Boolean(patch.allowPrivate);
+    if (patch.showEveryone !== undefined) s.showEveryone = Boolean(patch.showEveryone);
     if (patch.allowReactions !== undefined) s.allowReactions = Boolean(patch.allowReactions);
     if (patch.conferenceEnabled !== undefined) s.conferenceEnabled = Boolean(patch.conferenceEnabled);
     for (const { setting } of DESTINATIONS) if (setting && patch[setting] !== undefined) s[setting] = Boolean(patch[setting]);
@@ -1949,6 +1961,8 @@ class Store {
       s.icons = ownIcons(patch.icons);
     }
     Object.assign(this.data.settings, s);
+    // Show everyone off: the guest links others made where only an owner may have one now end for good (guestLinkBarred).
+    for (const space of this.data.spaces) if (space.guestToken && !space.guestLinkByOwner && this.guestLinkBarred(space)) space.guestToken = null;
     if (clearWords) delete this.data.settings.words;
     if (clearSpaceDefaults) delete this.data.settings.spaceDefaults;
     this.save();
@@ -2874,6 +2888,7 @@ class Store {
     this.data.users = this.data.users.filter((u) => u.key !== key);
     for (const space of this.data.spaces) space.members = space.members.filter((k) => k !== key);
     for (const aside of this.data.asides) aside.members = aside.members.filter((k) => k !== key);
+    this.data.friends = cleanFriends(this.data.friends, (k) => k !== key); // their friends, requests and blocks, both ways
     this.save();
     this.layouts.forgetPerson(key);
     this.workspaces.forgetPerson(key);
@@ -2977,7 +2992,8 @@ class Store {
   // (hostAdmin: true) does not join what it makes (GitHub #334): it manages everything without being a member, and it can
   // still be added on purpose.
   // `madeBy`: a set-up agent's key when one made it (plan-admin-agent.md), kept on the space until an owner chooses Keep.
-  addSpace({ name, description, members, profile, link, linkIcon, creator, template, madeBy }) {
+  // `byMember`: someone who is not an owner made it (guestLinkBarred); any other way counts as an owner's.
+  addSpace({ name, description, members, profile, link, linkIcon, creator, template, madeBy, byMember = false }) {
     let id;
     do id = randomKey();
     while (this.idTaken(id));
@@ -2991,7 +3007,7 @@ class Store {
     // Its link icon, checked as updateSpace checks one: from what the environment or the space's own template offers.
     if (linkIcon !== undefined && linkIcon !== null && !this.spaceIconIds(own).includes(linkIcon)) throw new StoreError(`That icon is not one this ${this.word('environment')} offers.`);
     const startsWith = profile ?? own?.spaceDefaults?.profile ?? this.data.settings.spaceDefaults?.profile; // the environment's default (a template's)
-    const space = this.sanitizeSpace({ id, name: name || `New ${this.word('space')}`, description, members, profile: startsWith, link, linkIcon, createdAt: new Date().toISOString(), ...(templateId ? { template: templateId } : {}), ...(madeBy ? { madeBy } : {}) });
+    const space = this.sanitizeSpace({ id, name: name || `New ${this.word('space')}`, description, members, profile: startsWith, link, linkIcon, createdAt: new Date().toISOString(), ...(templateId ? { template: templateId } : {}), ...(madeBy ? { madeBy } : {}), ...(byMember ? {} : { ownerMade: true }) });
     // The template seeds the space's shared workspaces, its tab order and which workspaces it shows (plan-shared-workspaces.md,
     // decision 13); the first shown tab opens first (plan-settings-cleanup.md, decision 12). The owner changes them in Set up.
     const seeded = this.seedWorkspaces(id, own?.workspace, creator || null);
@@ -3477,23 +3493,36 @@ class Store {
   // the sign-up invites above. Anyone already in the space can manage it --
   // there's no account behind it to gate on.
 
-  enableGuestLink(id) {
+  // While the owner's Show everyone is off (a school's setup), a space that no owner made has no guest link but an owner's own
+  // (Thomas, 2027-01-01): nobody else may make, change or read one there (spacePermissions). A space stored before who made it was
+  // kept counts as not an owner's.
+  guestLinkBarred(space) {
+    return this.data.settings.showEveryone === false && space.ownerMade !== true;
+  }
+
+  // `owner`: an owner or the admin is asking, so a link made now is theirs.
+  enableGuestLink(id, { owner = false } = {}) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.allowGuests) throw new StoreError(`this ${this.word('space')} does not allow ${this.word('guest', { many: true })}`, 403);
     if (!space.guestToken) {
-      space.guestToken = randomToken(20);
-      this.save();
+      this.newGuestLink(space, owner);
     }
     return space.guestToken;
   }
 
-  regenerateGuestLink(id) {
+  newGuestLink(space, owner) {
+    space.guestToken = randomToken(20);
+    if (owner) space.guestLinkByOwner = true;
+    else delete space.guestLinkByOwner;
+    this.save();
+  }
+
+  regenerateGuestLink(id, { owner = false } = {}) {
     const space = this.data.spaces.find((r) => r.id === id);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.allowGuests) throw new StoreError(`this ${this.word('space')} does not allow ${this.word('guest', { many: true })}`, 403);
-    space.guestToken = randomToken(20);
-    this.save();
+    this.newGuestLink(space, owner);
     return space.guestToken;
   }
 
@@ -3773,6 +3802,8 @@ class Store {
     const set = this.roleSet(user.role);
     const flags = cleanSpacePermissions(user.spaces?.[spaceId]?.permissions);
     if (flags.moderator) Object.assign(set, Object.fromEntries(Object.entries(this.roleSet('moderator')).filter(([, v]) => v)));
+    const space = this.data.spaces.find((r) => r.id === spaceId);
+    if (space && this.guestLinkBarred(space)) set.canInvite = false;
     return set;
   }
 
