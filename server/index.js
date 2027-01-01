@@ -5811,7 +5811,7 @@ app.patch('/api/me/notices', mailPerson, (req, res) => {
 // The owner's (and the admin's) alone: a moderator, a member, a guest, an agent and a demo account are refused. The password
 // is write-only: no answer, export or log line holds it.
 //   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, sender, site, passwordSet, passwordUnreadable?,
-//                              gmail?: { address, stopped } }, gmailOffered }; `stopped` '', 'ended', 'off' or 'unreadable'
+//                              gmail?: { address, stopped } }, gmailOffered }; `stopped` '', 'ended', 'off', 'unreadable' or 'app'
 //   PUT    /api/mail       { server, port, security, user?, password?, from, sender?, site? }  200 as GET; 400, 429 (20 an hour)
 //                          with Gmail connected only { sender?, site? }; 409 for anything more
 //   DELETE /api/mail       200 as GET; with Gmail connected also `revoked`: did Google confirm the connection is ended
@@ -5856,7 +5856,7 @@ app.delete('/api/mail', mailOwner, async (req, res) => {
 //   GET  /api/google/callback      where Google sends every browser back: the one address registered with it, on the product
 //                                  host of a host with environments. It uses the state up and sends the browser on to the
 //                                  environment the state was made for, never to an address from the request
-//   GET  /api/mail/gmail/finish    there, the same signed-in owner finishes it: Manage > Email, or a plain page saying why not
+//   GET  /api/mail/gmail/finish    there, the same signed-in owner in the same browser (a cookie) finishes it: Manage > Email, or a plain page saying why not
 // The log's lines hold our own sentences and keys: never an address, a code, a state, a ticket or a token.
 const gmailLine = (log, req, fields) => log && log.write({ area: 'server', method: req.method, route: req.route.path, ip: req.ip, ...fields });
 app.post('/api/mail/gmail', mailOwner, (req, res) => {
@@ -5870,8 +5870,9 @@ app.post('/api/mail/gmail', mailOwner, (req, res) => {
   try { settings.senderFrom(body.sender); site = settings.siteFrom(body.site, baseUrl(req)); } catch (err) { return res.status(400).json({ error: err.message }); }
   mailSaveLimiter.fail(mailEnvKey());
   const user = currentUser(req);
-  const url = gmail.begin({ slug: mailEnvKey(), person: user.key, sender: body.sender, site, redirectUri: signInBackAddress(req, '/api/google/callback') });
+  const { url, browser } = gmail.begin({ slug: mailEnvKey(), person: user.key, sender: body.sender, site, redirectUri: signInBackAddress(req, '/api/google/callback') });
   gmailLine(currentEnvironment().serverLog, req, { level: 'info', reason: mailLib.LOG_SAY.gmailBegun, who: user.key, role: logRoleOf(user) });
+  auth.setGmailCookie(req, res, browser, gmailLib.TRIP_MS);
   res.set('Cache-Control', 'no-store').json({ url });
 });
 const gmailText = (v, max) => (typeof v === 'string' && v.length <= max ? v : '');
@@ -5890,8 +5891,8 @@ app.get('/api/mail/gmail/finish', async (req, res) => {
   const user = currentUser(req);
   const person = { who: user ? user.key : null, role: logRoleOf(user) };
   const refuse = (status, sentence) => signInPage(res, status, sentence, '/admin#email', gmailLine(log, req, { level: 'warn', status, reason: mailLib.LOG_SAY.gmailNot, detail: sentence, ...person }), 'Google');
-  const trip = user ? gmail.redeem(gmailText(req.query.ticket, 100), { slug: mailEnvKey(), person: user.key }) : null;
-  if (!trip || !isOwner(req) || user.agent || user.demo) return refuse(403, mailLib.SAY.gmailSignIn);
+  const trip = gmail.redeem(gmailText(req.query.ticket, 100), { slug: mailEnvKey(), person: user ? user.key : '', browser: auth.takeGmailCookie(req, res) }); // used up, signed in or not
+  if (!trip || !user || !isOwner(req) || user.agent || user.demo) return refuse(403, mailLib.SAY.gmailSignIn);
   const got = await gmail.complete(trip);
   if (got.why) return refuse(got.why === 'scope' ? 400 : 502, got.why === 'scope' ? mailLib.SAY.gmailScope : mailLib.SAY.gmailFailed);
   let old;

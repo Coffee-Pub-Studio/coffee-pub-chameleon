@@ -10,10 +10,12 @@
 //   GOOGLE_CLIENT_SECRET  its client secret; without both, connecting Gmail is not offered
 //
 // The sign-in, kept in memory for 15 minutes ("trips"). begin() binds a fresh `state` and PKCE verifier to the environment
-// and the owner who pressed the button. Google sends the browser to the one address registered with it; claim() uses the
+// and the owner who pressed the button, and to their browser: begin() also answers a secret for a cookie on the environment's own
+// host, and only its hash is kept. Google sends the browser to the one address registered with it; claim() uses the
 // state up and holds the code under a new ticket, which goes only to that browser, on to the environment's own address. There
-// redeem() gives the trip back once, to the same signed-in person in the same environment, and only then is the code traded
-// for a token. So a code is never used for someone who merely opened another's sign-in.
+// redeem() gives the trip back once, to the same signed-in person in the same environment and the same browser, and only then is
+// the code traded for a token. The account alone is not enough: a personal link signs anyone who opens it in as its owner, so a
+// person could otherwise be led to connect their own Gmail to someone else's environment.
 //
 // The client secret, a code, a verifier and a token are never logged, answered or sent anywhere but the Google addresses below.
 // Access tokens are kept in memory only; the refresh token is sealed by server/mail-settings.js.
@@ -29,7 +31,7 @@ const SCOPES = `openid email ${SEND_SCOPE}`;
 const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 
 const TRIP_MS = 15 * 60 * 1000;
-const MAX_TRIPS = 200;
+const MAX_TRIPS = 10; // under way in one environment; its own oldest goes first, never another environment's
 const ASK_MS = 15000;
 const REFRESH_BEFORE_MS = 5 * 60 * 1000;
 const MAX_ACCESS = 500;
@@ -81,26 +83,27 @@ function createGmail({ clientId = '', clientSecret = '', fetchImpl = (...a) => f
   const byState = new Map(); // state -> trip
   const byTicket = new Map(); // ticket -> trip, its code held
   const sweep = () => {
-    for (const map of [byState, byTicket]) {
-      for (const [k, t] of map) if (t.ends <= now()) map.delete(k);
-      while (map.size > MAX_TRIPS) map.delete(map.keys().next().value);
-    }
+    for (const map of [byState, byTicket]) for (const [k, t] of map) if (t.ends <= now()) map.delete(k);
   };
 
-  // Google's address for `person` of environment `slug` to sign in at. An earlier sign-in of theirs ends.
+  // For `person` of environment `slug`: { url, browser }, Google's address to sign in at and the secret for their browser's
+  // cookie. An earlier sign-in of theirs ends.
   function begin({ slug, person, sender, site, redirectUri }) {
     for (const map of [byState, byTicket]) for (const [k, t] of map) if (t.slug === slug && t.person === person) map.delete(k);
+    sweep();
+    const mine = [byState, byTicket].flatMap((map) => [...map].filter(([, t]) => t.slug === slug).map(([k, t]) => ({ map, k, ends: t.ends }))).sort((a, b) => a.ends - b.ends);
+    for (const { map, k } of mine.slice(0, Math.max(0, mine.length + 1 - MAX_TRIPS))) map.delete(k);
     const state = random();
     const verifier = random();
-    byState.set(state, { slug, person, sender, site, redirectUri, verifier, code: '', ends: now() + TRIP_MS });
-    sweep();
+    const browser = random();
+    byState.set(state, { slug, person, browser: digest(browser), sender, site, redirectUri, verifier, code: '', ends: now() + TRIP_MS });
     const u = new URL(AUTHORIZE);
     for (const [k, v] of Object.entries({
       client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: SCOPES, state,
       code_challenge: digest(verifier), code_challenge_method: 'S256',
       access_type: 'offline', prompt: 'select_account consent', // a refresh token every time, and the account is always asked for
     })) u.searchParams.set(k, v);
-    return u.href;
+    return { url: u.href, browser };
   }
 
   // Back from Google with `state`, which is used up: { slug, person, ticket }, or null when unknown, used or ended. `ticket` is
@@ -115,12 +118,13 @@ function createGmail({ clientId = '', clientSecret = '', fetchImpl = (...a) => f
     return { slug: trip.slug, person: trip.person, ticket };
   }
 
-  // The trip under `ticket`, once, for the person and environment that began it; else null (and the ticket is used up).
-  function redeem(ticket, { slug, person }) {
+  // The trip under `ticket`, once, for the person, environment and browser (its cookie's secret) that began it; else null. The
+  // ticket is used up whoever brings it.
+  function redeem(ticket, { slug, person, browser }) {
     sweep();
     const trip = byTicket.get(ticket);
     byTicket.delete(ticket);
-    return trip && trip.slug === slug && trip.person === person ? trip : null;
+    return trip && trip.slug === slug && trip.person === person && trip.browser === digest(String(browser || '')) ? trip : null;
   }
 
   // Trades a trip's code: { address, refreshToken }, or { why }: 'scope' (sending was not allowed on Google's page) or 'failed'.
@@ -188,4 +192,4 @@ function createGmail({ clientId = '', clientSecret = '', fetchImpl = (...a) => f
   return { offered, begin, claim, redeem, complete, revoke, transport };
 }
 
-module.exports = { createGmail, readConfig, TRIP_MS, SEND_SCOPE };
+module.exports = { createGmail, readConfig, TRIP_MS, MAX_TRIPS, SEND_SCOPE };

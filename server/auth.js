@@ -201,6 +201,18 @@ function setPendingCookie(req, res, token) {
   res.cookie(PENDING_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isSecure(req), maxAge: PENDING_MINUTES * 60000, path: '/' });
 }
 
+// The browser that began connecting Gmail (server/gmail.js): a secret for 15 minutes, which only that browser can show when it
+// comes back. Over https its name has the __Host- prefix, so no other host of the same domain can set one here.
+const gmailCookie = (req) => (isSecure(req) ? '__Host-gmail_sign_in' : 'gmail_sign_in');
+function setGmailCookie(req, res, secret, maxAge) {
+  res.cookie(gmailCookie(req), secret, { httpOnly: true, sameSite: 'lax', secure: isSecure(req), maxAge, path: '/' });
+}
+// Its secret, '' when there is none; taken out of the browser as it is read.
+function takeGmailCookie(req, res) {
+  res.clearCookie(gmailCookie(req), { httpOnly: true, sameSite: 'lax', secure: isSecure(req), path: '/' });
+  return parseCookies(req.get('cookie'))[gmailCookie(req)] || '';
+}
+
 // The guest door's cookie (plan-access-bundle.md, step 4; server/guest-door.js): its own name, its own signing key and its
 // own reader, so it can never be read as an account's session, and the bearer header never carries it. HttpOnly, SameSite
 // and, over https, Secure; no Domain, so it belongs to the one environment's address; as long as the guest's session.
@@ -401,6 +413,8 @@ module.exports = {
   oneTimeToken,
   tokenHash,
   parseCookies,
+  setGmailCookie,
+  takeGmailCookie,
   safeNext,
   setSessionCookie,
   setPendingCookie,

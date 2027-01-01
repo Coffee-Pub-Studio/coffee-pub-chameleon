@@ -11,7 +11,7 @@
 //
 // An account may be a connected Gmail account instead: its messages go over HTTPS through the Gmail API (server/gmail.js), and
 // `connect` (createMail) picks the way. One that Google ended, or that can't be used here now, is `stopped`: nothing is sent
-// and the notices wait in their queue until an owner connects it again.
+// and the notices wait in their queue until it works again.
 //
 // A message goes From "<sender name>" <the account's from address>, the sender name being the environment's name unless an
 // owner gave another (server/mail-settings.js), Reply-To an owner's confirmed
@@ -41,6 +41,10 @@ const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"
 const EMAIL_MAX = 254;
 // A line break, a NUL or any other control character: never in a header field.
 const HEADER_BAD = /[\u0000-\u001f\u007f]/;
+
+// What a sender name may not hold: an @ (it would read as an address), or a character that is hidden, reorders the text or
+// breaks the line. U+FE0F is let through: it only makes an emoji colourful.
+const SENDER_BAD = /[@\uFE6B\uFF20\u2800\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]|(?!\uFE0F)\p{Default_Ignorable_Code_Point}/u;
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -72,7 +76,7 @@ const SAY = Object.freeze({
   user: 'The user name is one line of at most 254 characters.',
   password: 'Enter the password for this mail account.',
   from: 'Give the address messages are sent from, such as no-reply@example.com.',
-  sender: 'The sender name is one line of at most 60 characters.',
+  sender: 'The sender name is one line of at most 60 characters, with no @ and no hidden characters.',
   site: 'Give this site\'s address, such as https://play.example.com.',
   siteHost: 'The site address must be this site\'s own.',
   saveHour: 'You saved the mail account 20 times in the last hour. Try again later.',
@@ -134,9 +138,10 @@ function cleanAddress(v) {
 // The same address however its letters were typed (for the limits and the tokens).
 const addressKey = (address) => crypto.createHash('sha256').update(String(address).trim().toLowerCase()).digest('base64url');
 
-// The sender name, one line; the product's name when there is none.
+// The sender name, one line, what SENDER_BAD names taken out (an environment's own name may hold it); the product's name when
+// there is none.
 function fromNameOf(senderName, productName) {
-  const one = (v) => String(v || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const one = (v) => String(v || '').replace(new RegExp(SENDER_BAD, 'gu'), ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
   return one(senderName) || one(productName) || one(configuredProductName());
 }
 
@@ -264,7 +269,7 @@ async function connectTo(account) {
 // `onLine({ level, reason, detail, env, person })` is told of a failure or a limit (never an address).
 function createMail({ configFor = () => null, connect = connectTo, transport = null, now = Date.now, onLine = () => {} } = {}) {
   const onFor = (env) => Boolean(configFor(env || ''));
-  // Is there an account that can't send until an owner does something?
+  // Is there an account that can't send now?
   const stopped = (env) => Boolean(configFor(env || '')?.stopped);
   // Times (ms) by key, kept for at most a day.
   const times = new Map();
@@ -288,7 +293,8 @@ function createMail({ configFor = () => null, connect = connectTo, transport = n
   // 'environmentDay', 'noticeGap'; never the address's own cap (that one is quiet: see send).
   function refusal({ env, person, kind }) {
     if (!onFor(env)) return 'off';
-    if (stopped(env)) return 'stopped';
+    // A test may ask Google again at once whether the host has mended its app.
+    if (stopped(env) && !(kind === 'test' && configFor(env || '').stopped === 'app')) return 'stopped';
     const k = keys(env, person);
     if (kind === 'test' && recent(k.test, HOUR).length >= LIMITS.testHour) return 'testHour';
     if (kind === 'confirm' && recent(k.confirm, HOUR).length >= LIMITS.confirmHour) return 'confirmHour';
@@ -332,6 +338,7 @@ function createMail({ configFor = () => null, connect = connectTo, transport = n
     try {
       const sender = transport || await connect(account);
       await sender.sendMail(message);
+      account.gmail?.refused(false);
       return { sent: true };
     } catch (err) {
       // A message that did not go does not count against the day's caps (the ask and the 10-minute gap still do).
@@ -340,6 +347,7 @@ function createMail({ configFor = () => null, connect = connectTo, transport = n
       // The error's code only (EAUTH, ECONNECTION, a reply code): its message may quote an address.
       const code = err && (typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code) ? err.code : Number.isInteger(err.responseCode) ? String(err.responseCode) : '');
       if (code === 'EGMAILENDED') account.gmail?.ended();
+      if (code === 'EGOOGLEAPP') account.gmail?.refused(true);
       onLine({ level: 'error', reason: code === 'EGMAILENDED' ? LOG_SAY.ended : LOG_SAY.failed, detail: code || 'no code', env, person });
       return { sent: false, why: { EAUTH: 'auth', EGMAILENDED: 'ended', EGOOGLEAPP: 'app' }[code] || 'failed' };
     }
@@ -349,6 +357,6 @@ function createMail({ configFor = () => null, connect = connectTo, transport = n
 }
 
 module.exports = {
-  EMAIL_RE, EMAIL_MAX, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
+  EMAIL_RE, EMAIL_MAX, SENDER_BAD, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
   cleanAddress, addressKey, fromNameOf, replyToOf, makeLinkToken, readLinkToken, confirmMessage, testMessage, buildMessage, connectTo, createMail,
 };

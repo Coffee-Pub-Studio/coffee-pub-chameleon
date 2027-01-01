@@ -14,6 +14,7 @@ const FIELDS = ['server', 'security', 'port', 'user', 'from', 'site'];
 const STOPPED = {
   ended: 'Google ended the connection, so no email is sent. Sign in again and the waiting notices go out.',
   unreadable: 'The connection can\u2019t be read on this server, so no email is sent. Sign in again and the waiting notices go out.',
+  app: 'Google refused this server\u2019s Google app, so no email is sent. Ask the host to check it. Waiting notices are kept.',
   off: 'This server has no Google app any more, so no email is sent. Ask the host, or disconnect Gmail and use a mail account.',
 };
 
@@ -43,12 +44,12 @@ export function mountMailForm() {
     for (const el of document.querySelectorAll('[data-smtp], #mail-help')) el.hidden = Boolean(gmail);
     $('mail-stopped').hidden = !gmail?.stopped;
     $('mail-stopped-text').textContent = STOPPED[gmail?.stopped] || '';
-    $('mail-gmail-row').hidden = !gmailOffered || Boolean(gmail && !gmail.stopped);
+    $('mail-gmail-row').hidden = !gmailOffered || Boolean(gmail && (!gmail.stopped || gmail.stopped === 'app'));
     $('mail-gmail').textContent = gmail ? 'Sign in with Google again' : 'Sign in with Google';
     $('mail-gmail-hint').hidden = !gmailOffered || Boolean(gmail);
     $('mail-remove').hidden = !mail.server && !gmail;
     $('mail-remove').textContent = gmail ? 'Disconnect' : 'Remove';
-    $('mail-test-section').hidden = !mail.configured;
+    $('mail-test-section').hidden = !mail.configured && gmail?.stopped !== 'app'; // a test asks Google again at once
   }
 
   async function act(button, status, run, done) {
@@ -104,6 +105,7 @@ export function mountMailForm() {
     $('mail-test').addEventListener('click', () => act($('mail-test'), $('mail-test-status'), async () => {
       try {
         await api('POST', '/api/mail/test', { to: $('mail-to').value });
+        if (gmail?.stopped) draw(await api('GET', '/api/mail')); // and this one, that it works again
       } catch (err) {
         if (gmail) draw(await api('GET', '/api/mail')); // the test may be what found the connection ended
         throw err;

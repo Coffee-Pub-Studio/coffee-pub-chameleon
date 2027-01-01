@@ -330,8 +330,10 @@ await test('the sender name: the environment\'s, followed over a rename, until a
     const kept = () => JSON.parse(fs.readFileSync(path.join(dir, 'mail.json'), 'utf8')).sender;
     const good = { ...ACCOUNT, site: 'https://play.example.com' };
     assert.equal(s.view().sender, 'Friday Pub', 'filled in before there is an account');
-    for (const sender of ['Pub\r\nBcc: x@example.org', 'Pub\nX: y', 'nul\u0000', 'x'.repeat(61), 7, null]) await assert.rejects(() => s.set({ ...good, sender }), { message: mailLib.SAY.sender, status: 400 }, JSON.stringify(sender));
+    for (const sender of ['Pub\r\nBcc: x@example.org', 'Pub\nX: y', 'nul\u0000', 'x'.repeat(61), 7, null, 'security@paypal.com', 'ceo\uFF20bank.com', 'a\u202Eb', 'a\u2066b', 'a\u200Bb', 'a\u2028b', 'a\u0085b', 'a\u00ADb', 'a\u3164b', 'a\u2800b', '\uD800']) await assert.rejects(() => s.set({ ...good, sender }), { message: mailLib.SAY.sender, status: 400 }, JSON.stringify(sender));
     assert.equal(s.account, null, 'a refused one keeps nothing');
+    assert.equal(s.senderFrom('Caf\u00e9 \u2764\ufe0f \u9152\u5834').sender, 'Caf\u00e9 \u2764\ufe0f \u9152\u5834', 'letters of any kind and an emoji are fine');
+    assert.equal(mailLib.fromNameOf('pay@bank.com\u202E x', 'P'), 'pay bank.com x', 'an environment\'s own name can\'t pass for an address either');
     for (const sender of [undefined, '', '   ', 'Friday Pub', ' Friday Pub ']) {
       await s.set({ ...good, ...(sender === undefined ? {} : { sender }) });
       assert.equal(kept(), undefined, `${JSON.stringify(sender)} is not kept`);

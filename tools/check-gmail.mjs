@@ -22,7 +22,7 @@ import { waitFor } from './lib/wait.mjs';
 
 const require = createRequire(import.meta.url);
 const mailLib = require(path.join(ROOT, 'server', 'mail.js'));
-const { createGmail, readConfig, TRIP_MS } = require(path.join(ROOT, 'server', 'gmail.js'));
+const { createGmail, readConfig, TRIP_MS, MAX_TRIPS } = require(path.join(ROOT, 'server', 'gmail.js'));
 const { MailSettings } = require(path.join(ROOT, 'server', 'mail-settings.js'));
 const { ModuleSecrets } = require(path.join(ROOT, 'server', 'module-secrets.js'));
 const { createNoticeQueue, WAIT_MS } = require(path.join(ROOT, 'server', 'notice-mail.js'));
@@ -49,9 +49,12 @@ function pieces() {
   return { c, g, gmail: createGmail({ ...ID, fetchImpl: g.fetchImpl, now: c.now }) };
 }
 const WHO = { slug: 'acme', person: 'olga' };
-const begin = (gmail, who = WHO) => gmail.begin({ ...who, site: 'https://acme.example.com', redirectUri: BACK });
+// Each piece's browser: the secret of the latest sign-in begun in it.
+let browserSecret = '';
+const begin = (gmail, who = WHO) => { const b = gmail.begin({ ...who, site: 'https://acme.example.com', redirectUri: BACK }); browserSecret = b.browser; return b.url; };
+const redeem = (gmail, ticket, who = WHO, secret = browserSecret) => gmail.redeem(ticket, { ...who, browser: secret });
 const comeBack = (gmail, back) => gmail.claim(back.searchParams.get('state'), back.searchParams.get('code') || '');
-async function connected(w) { return w.gmail.complete(w.gmail.redeem(comeBack(w.gmail, w.g.press(begin(w.gmail))).ticket, WHO)); }
+async function connected(w) { return w.gmail.complete(redeem(w.gmail, comeBack(w.gmail, w.g.press(begin(w.gmail))).ticket)); }
 
 await test('the Google app: both variables or neither, and a fault names them, never their values', () => {
   assert.deepEqual(readConfig({}), { clientId: '', clientSecret: '', problem: '' });
@@ -92,20 +95,39 @@ await test('a state works once, for 15 minutes, and a newer sign-in ends the old
   assert.equal(comeBack(gmail, g.press(begin(gmail), { deny: true })).ticket, '', 'said no: nothing to finish');
 });
 
-await test('a ticket works once, in its environment, for its person', () => {
+await test('a ticket works once, in its environment, for its person, in the browser that began it', () => {
   const { gmail, g, c } = pieces();
   const ticket = () => comeBack(gmail, g.press(begin(gmail))).ticket;
   for (const who of [{ slug: 'bree', person: 'olga' }, { slug: 'acme', person: 'mia' }, { slug: '', person: 'olga' }]) {
     const t = ticket();
-    assert.equal(gmail.redeem(t, who), null, JSON.stringify(who));
-    assert.equal(gmail.redeem(t, WHO), null, 'and it is used up');
+    assert.equal(redeem(gmail, t, who), null, JSON.stringify(who));
+    assert.equal(redeem(gmail, t), null, 'and it is used up');
+  }
+  for (const secret of ['', undefined, null, 'x', browserSecret]) { // the last: an earlier sign-in's
+    const t = ticket();
+    assert.equal(gmail.redeem(t, { ...WHO, browser: secret }), null, `another browser: ${secret}`);
+    assert.equal(redeem(gmail, t), null, 'and it is used up');
   }
   const t = ticket();
-  assert.equal(gmail.redeem(t, WHO).person, 'olga');
-  assert.equal(gmail.redeem(t, WHO), null);
+  assert.equal(redeem(gmail, t).person, 'olga');
+  assert.equal(redeem(gmail, t), null);
   const late = ticket();
   c.t += TRIP_MS;
-  assert.equal(gmail.redeem(late, WHO), null);
+  assert.equal(redeem(gmail, late), null);
+});
+
+await test('an environment holds only so many sign-ins under way, and never another\'s back', () => {
+  const { gmail, g, c } = pieces();
+  const calm = g.press(begin(gmail, { slug: 'bree', person: 'bea' }));
+  const backs = [];
+  for (let i = 0; i < MAX_TRIPS + 300; i += 1) { c.t += 1; backs.push(g.press(begin(gmail, { slug: 'acme', person: `p${i}` }))); }
+  assert.equal(backs.filter((b) => comeBack(gmail, b)).length, MAX_TRIPS);
+  assert.equal(comeBack(gmail, calm).slug, 'bree', 'the other environment\'s is still good');
+  // Those come back from Google count too.
+  for (let i = 0; i < MAX_TRIPS; i += 1) begin(gmail, { slug: 'acme', person: `q${i}` });
+  const tickets = [];
+  for (let i = 0; i < MAX_TRIPS * 2; i += 1) { c.t += 1; const who = { slug: 'acme', person: `r${i}` }; const t = comeBack(gmail, g.press(begin(gmail, who))).ticket; tickets.push([t, who, browserSecret]); }
+  assert.equal(tickets.filter(([t, who, secret]) => redeem(gmail, t, who, secret)).length, MAX_TRIPS);
 });
 
 await test('the code gives the address and a refresh token; an answer that will not do gives neither', async () => {
@@ -188,7 +210,7 @@ await test('revoking: true once Google says so or no longer knows the token, and
   assert.equal(await codeOf(w.gmail.transport(refreshToken).sendMail(MESSAGE)), 'EGMAILENDED');
 });
 
-const settingsIn = (dir, { key = 7, gmailOffered = true, host = '' } = {}) => new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => Buffer.alloc(32, key)), host, { gmailOffered });
+const settingsIn = (dir, { key = 7, gmailOffered = true, host = '', now } = {}) => new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => Buffer.alloc(32, key)), host, { gmailOffered, ...(now ? { now } : {}) });
 const SITE = 'https://play.example.com';
 
 await test('the connected account: sealed, never told, and one account at a time', async () => {
@@ -200,7 +222,7 @@ await test('the connected account: sealed, never told, and one account at a time
   assert.ok(!allText(dir).includes('refresh-one'), 'sealed on disk');
   s = settingsIn(dir);
   assert.equal(s.config().gmail.refreshToken, 'refresh-one', 'a restart keeps it');
-  assert.equal(s.config().stopped, false);
+  assert.equal(s.config().stopped, '');
   await assert.rejects(() => s.set({ server: 'smtp.example.com', port: 587, security: 'starttls', user: 'u', password: 'p', from: 'a@example.com' }), { status: 409, message: SAY.gmailFirst });
   await assert.rejects(() => s.set({ site: 'nope' }), { status: 400, message: SAY.site });
   assert.equal((await s.set({ site: 'https://new.example.com' })).site, 'https://new.example.com');
@@ -212,11 +234,18 @@ await test('the connected account: sealed, never told, and one account at a time
   s.gmailEnded('refresh-two');
   assert.equal(s.view().gmail.stopped, '');
   s.gmailEnded('refresh-three');
-  assert.deepEqual([settingsIn(dir).view().gmail.stopped, settingsIn(dir).view().configured, settingsIn(dir).config().stopped], ['ended', false, true]);
+  assert.deepEqual([settingsIn(dir).view().gmail.stopped, settingsIn(dir).view().configured, settingsIn(dir).config().stopped], ['ended', false, 'ended']);
   assert.equal(settingsIn(dir, { gmailOffered: false }).view().gmail.stopped, 'off');
   s.connectGmail({ address: 'other@gmail.com', refreshToken: 'refresh-four', site: SITE });
   assert.equal(s.view().gmail.stopped, '', 'connected again');
   assert.equal(settingsIn(dir, { key: 9 }).view().gmail.stopped, 'unreadable');
+  s.gmailEnded('refresh-four');
+  // Google refused this server's app: nothing is sent for ten minutes, then it is tried again; nothing of it is on disk.
+  s.connectGmail({ address: 'other@gmail.com', refreshToken: 'refresh-five', site: SITE });
+  s.config().gmail.refused(true);
+  assert.deepEqual([s.view().gmail.stopped, s.view().configured, settingsIn(dir).view().gmail.stopped], ['app', false, '']);
+  s.config().gmail.refused(false);
+  assert.equal(s.view().gmail.stopped, '');
   s.clear();
   assert.deepEqual([s.config(), s.gmailToken(), fs.existsSync(path.join(dir, 'mail.json')), allText(dir).includes('gmail')], [null, '', false, false]);
 });
@@ -262,6 +291,55 @@ await test('while it is ended nothing is sent or lost, for however long, and it 
   assert.deepEqual(logged, [], 'none was given up on');
 });
 
+await test('while Google refuses this server\'s app, notices wait too, and a test may ask again at once', async () => {
+  const w = pieces();
+  const dir = path.join(work, 'app');
+  const s = settingsIn(dir, { now: w.c.now });
+  s.connectGmail({ ...await connected(w), site: SITE });
+  const logged = [];
+  const mail = mailLib.createMail({ configFor: () => s.config(), connect: (a) => w.gmail.transport(a.gmail.refreshToken), now: w.c.now });
+  const q = createNoticeQueue({ file: path.join(dir, 'mail-queue.json'), mail, now: w.c.now, state: {
+    person: (k) => ({ key: k, email: `${k}@example.com`, emailConfirmed: 'x' }), wants: () => true, note: (k, id) => ({ id, title: `Title ${id}`, read: false }), settled: () => false, member: () => true,
+    environmentName: () => 'Acme', fromName: () => 'Acme', replyTo: () => null, base: () => SITE, offLink: () => `${SITE}/email/off/t`, log: (l) => logged.push(l),
+  } });
+  q.add({ person: 'ana', id: 'n1', kind: 'added' });
+  const sendTest = () => mail.send({ person: 'olga', kind: 'test', to: 'x@example.com', fromName: 'A', subject: 's', text: 't' });
+  w.g.tokenAnswer = { status: 401, body: { error: 'invalid_client' } };
+  for (let i = 0; i < 6 * 24 * 4; i += 1) { w.c.t += WAIT_MS; await q.sweep(); w.c.t += 1000; await q.sweep(); } // four days
+  assert.deepEqual([q.entries().length, logged], [1, []], 'nothing lost or given up on');
+  assert.equal(s.view().gmail.stopped, 'app');
+  const asks = () => w.g.asked.filter((x) => x.text.includes('grant_type=refresh_token')).length;
+  assert.ok(asks() > 400 && asks() < 600, `Google is asked about every ten minutes, not at each look: ${asks()}`);
+  assert.deepEqual(await sendTest(), { sent: false, why: 'app' }, 'a test asks Google');
+  assert.equal((await mail.send({ person: 'ana', kind: 'confirm', to: 'ana@example.com', fromName: 'A', subject: 's', text: 't' })).why, 'stopped', 'nothing else does');
+  w.g.tokenAnswer = null;
+  assert.deepEqual(await sendTest(), { sent: true });
+  assert.equal(s.view().gmail.stopped, '', 'mended');
+  for (let i = 0; i < 3; i += 1) { w.c.t += WAIT_MS; await q.sweep(); }
+  assert.ok(w.g.sent.at(-1).message.includes('Title n1') && !q.entries().length);
+});
+
+await test('Gmail connected while an SMTP account is being saved: Gmail stays, and nothing is left behind', async () => {
+  const dir = path.join(work, 'race');
+  const dns = require('dns').promises;
+  const real = dns.lookup;
+  let found;
+  dns.lookup = () => new Promise((done) => { found = () => done([{ address: '93.184.216.34', family: 4 }]); });
+  try {
+    const s = settingsIn(dir);
+    const saving = s.set({ server: 'smtp.example.com', port: 587, security: 'starttls', user: 'u', password: 'smtp-pass-2', from: 'a@example.com', site: SITE });
+    saving.catch(() => {});
+    await waitFor(() => found, { what: 'the name to be looked up' });
+    s.connectGmail({ address: 'pub@gmail.com', refreshToken: 'refresh-race', site: SITE });
+    found();
+    await assert.rejects(saving, { status: 409, message: SAY.gmailFirst });
+    assert.deepEqual([s.view().server, s.view().gmail, s.gmailToken()], ['', { address: 'pub@gmail.com', stopped: '' }, 'refresh-race']);
+    assert.equal(s.secrets.state('$mail', 'password').set, false, 'the password is not kept');
+    s.clear();
+    assert.deepEqual([s.secrets.state('$mail', 'gmail').set, s.secrets.state('$mail', 'password').set], [false, false]);
+  } finally { dns.lookup = real; }
+});
+
 await test('an owner\'s copy carries none of it, out or in; the host\'s backup does', () => {
   const dir = path.join(work, 'copy');
   settingsIn(dir).connectGmail({ address: 'pub@gmail.com', refreshToken: 'refresh-copy', site: SITE });
@@ -290,16 +368,41 @@ const is = (r, status, what, error) => {
   if (error) assert.ok(r.json ? r.json.error === error : r.text.includes(error), `${what}: the sentence, not ${r.text}`);
   return r;
 };
-const cookie = (r) => ({ cookie: [].concat(r.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ') });
+// Keeps what an answer sets, and drops what it clears, in a browser's headers.
+function keepCookies(headers, r) {
+  const jar = new Map((headers.cookie || '').split('; ').filter(Boolean).map((c) => [c.slice(0, c.indexOf('=')), c]));
+  for (const c of [].concat(r.headers['set-cookie'] || [])) {
+    const pair = c.split(';')[0];
+    const name = pair.slice(0, pair.indexOf('='));
+    if (pair.endsWith('=') || /Expires=Thu, 01 Jan 1970/.test(c)) jar.delete(name); else jar.set(name, pair);
+  }
+  headers.cookie = [...jar.values()].join('; ');
+  return r;
+}
 // A browser signed in as `login` on `host` ('' for the server's own address).
 async function browser(S, login, password, host = `127.0.0.1:${S.port}`, url = '/api/login') {
-  const headers = { host, ...cookie(is(await send(S, 'POST', url, { headers: { host }, body: { login, password } }), 200, `${login} signs in`)) };
-  const go = (method, p, body, more = {}) => send(S, method, p, { headers: { ...headers, ...more }, body });
+  const headers = { host };
+  keepCookies(headers, is(await send(S, 'POST', url, { headers: { host }, body: { login, password } }), 200, `${login} signs in`));
+  const go = async (method, p, body, more = {}) => keepCookies(headers, await send(S, method, p, { headers: { ...headers, ...more }, body }));
   go.headers = headers;
   return go;
 }
 // Follows an address a redirect or Google named, in `go`'s browser: only ever to this server.
-const open = (S, go, address) => { const u = new URL(address); return send(S, 'GET', u.pathname + u.search, { headers: { ...go.headers, host: u.host } }); };
+const open = async (S, go, address) => { const u = new URL(address); return keepCookies(go.headers, await send(S, 'GET', u.pathname + u.search, { headers: { ...go.headers, host: u.host } })); };
+// A browser nobody is signed in on, which then opens Olga's personal link and so is signed in as her. Making the link signed
+// her own browser (`olga`) out, so she signs in again there.
+async function byPersonalLink(S, maker, olga) {
+  const { host } = olga.headers;
+  const { key } = (await olga('GET', '/api/me')).json.user;
+  const made = is(await maker('POST', `/api/users/${key}/link`, {}), 200, 'a personal link');
+  const link = /\/j\/[A-Za-z0-9_-]+/.exec(JSON.stringify(made.json))?.[0];
+  assert.ok(link, 'the link');
+  is(await olga('POST', '/api/login', { login: 'olga', password: 'olga-password-1' }), 200, 'Olga signs in again');
+  const go = { headers: { host } };
+  is(await open(S, go, `http://${host}${link}`), 302, 'it signs the browser in');
+  assert.ok(go.headers.cookie, 'with a session');
+  return go;
+}
 const pathOf = (u) => u.pathname + u.search;
 // Nothing of Google's, nor the client secret, is in `text`.
 const clean = (text, what) => { for (const s of [...google.secrets, ID.clientSecret]) assert.ok(!text.includes(s), `${what} holds ${s.split('.')[0]}`); };
@@ -352,7 +455,23 @@ try {
       assert.match(ticket, /^\/api\/mail\/gmail\/finish\?ticket=[A-Za-z0-9_-]{43}$/, 'only ever this path');
       is(await open(S, go, here + ticket), 403, what, SAY.gmailSignIn);
     }
-    assert.equal(exchanges(), 0, 'no code was traded for them');
+    // Signed out, the ticket is used up all the same.
+    const replay = (await open(S, olga, google.press(await begun()))).headers.location;
+    is(await open(S, { headers: {} }, here + replay), 403, 'signed out', SAY.gmailSignIn);
+    is(await open(S, olga, here + replay), 403, 'then the owner who began it', SAY.gmailSignIn);
+    // Another browser signed in as the same owner, by their personal link: the sign-in is not its own.
+    const stranger = await byPersonalLink(S, admin, olga);
+    is(await send(S, 'GET', '/api/mail', { headers: stranger.headers }), 200, 'it is signed in as the owner');
+    const led = await open(S, stranger, google.press(await begun()));
+    is(led, 302, 'it allows on Google\'s page');
+    is(await open(S, stranger, here + led.headers.location), 403, 'and is not connected', SAY.gmailSignIn);
+    is(await open(S, olga, here + led.headers.location), 403, 'nor can the owner take it up', SAY.gmailSignIn);
+    // The cookie: this host's only, out of scripts' reach, for 15 minutes; over https under a name no other host can set.
+    const set = async (more) => [].concat((await olga('POST', '/api/mail/gmail', {}, more)).headers['set-cookie']).find((c) => c.includes('gmail_sign_in='));
+    const plain = await set();
+    assert.match(plain, /^gmail_sign_in=[A-Za-z0-9_-]{43}; Max-Age=900; Path=\/; Expires=[^;]+; HttpOnly; SameSite=Lax$/);
+    assert.match(await set({ 'x-forwarded-proto': 'https' }), /^__Host-gmail_sign_in=[A-Za-z0-9_-]{43}; Max-Age=900; Path=\/; Expires=[^;]+; HttpOnly; Secure; SameSite=Lax$/);
+    assert.equal(exchanges(), 0, 'no code was traded for any of them');
     // Made a member on the way: no longer may.
     const ottoKey = (await otto('GET', '/api/me')).json.user.key;
     const late = (await open(S, otto, google.press(await begun(otto)))).headers.location;
@@ -465,6 +584,9 @@ try {
     let r = is(await round(), 302, 'back from Google');
     assert.match(r.headers.location, finish);
     const ticket = pathOf(new URL(r.headers.location));
+    const stranger = await byPersonalLink(S, acme, acme);
+    const led = await round();
+    is(await send(S, 'GET', pathOf(new URL(led.headers.location)), { headers: stranger.headers }), 403, 'another browser signed in by a personal link', SAY.gmailSignIn);
     is(await bree('GET', ticket), 403, 'the same login in another environment', SAY.gmailSignIn);
     is(await acme('GET', ticket), 403, 'and then it is used up', SAY.gmailSignIn);
     r = await round();

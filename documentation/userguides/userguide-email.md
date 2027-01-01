@@ -15,7 +15,7 @@ If **Manage > Email** shows **Sign in with Google**, no app password is needed:
 
 1. Check **Sender name** and **Site address**: who every email says it is from, and where its links open.
 2. Press **Sign in with Google** and choose the Gmail or Google Workspace account to send from.
-3. On Google's page, tick the box that allows sending email, if there is one, and continue. Google may first warn that the
+3. Finish in the same browser. On Google's page, tick the box that allows sending email, if there is one, and continue. Google may first warn that the
    app isn't verified: see "Set up the Google app" below.
 4. You come back to **Manage > Email**, which says which address is connected. Send a test.
 
@@ -62,6 +62,9 @@ What step 7 changes, for an **External** app:
 
 Only people who connect an account count, not the people who get email. For a few environments you run
 yourself, in production without verification is enough. To remove the warning and the limit, ask Google to verify the app.
+
+If Google refuses the server's app later, for example after its secret was changed, email stops, **Manage > Email** says so and
+waiting notices are kept until it works again.
 
 If connecting fails on Google's page with `redirect_uri_mismatch`, the address in step 5 is not exactly the one the server
 uses. If a test says Google refused this server's Google app, check the ID and secret, and step 2.
@@ -122,7 +125,7 @@ and not offered to new ones after that. Chameleon sends with a password, so use 
 ## The sender name
 
 **Sender name** is the name people see beside the address on every email. It starts as the environment's name and follows it
-when the environment is renamed. Type another, at most 60 characters, and that is used instead; clear it to go back. Only the
+when the environment is renamed. Type another, at most 60 characters and with no @, and that is used instead; clear it to go back. Only the
 name changes, never the address.
 
 ## If the test fails

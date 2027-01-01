@@ -22,7 +22,7 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { writePrivate } = require('./private-files');
-const { SAY, PORTS, SECURITY, cleanAddress } = require('./mail');
+const { SAY, PORTS, SECURITY, SENDER_BAD, cleanAddress } = require('./mail');
 const linkPreview = require('./link-preview'); // the outbound guard
 const { StoreError } = require('./store');
 
@@ -31,6 +31,7 @@ const KEY = 'password';
 const GMAIL_KEY = 'gmail';
 const FIELDS = ['server', 'port', 'security', 'user', 'password', 'from', 'sender', 'site'];
 const SENDER_MAX = 60; // as long as an environment's name may be
+const REFUSED_MS = 10 * 60 * 1000; // how long nothing is sent after Google refused this server's app
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const HOST_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)+$/;
 const SITE = /^https?:\/\/[a-z0-9._\-[\]:]{1,260}$/;
@@ -45,9 +46,9 @@ function cleanSite(v) {
   return u.origin;
 }
 
-// A sender name, trimmed, '' for none; null when it may not go in a header: a line break, any control character, too long.
+// A sender name, trimmed, '' for none; null when it may not be one: a line break, a hidden character, an @, too long.
 function cleanSender(v) {
-  return typeof v === 'string' && !CONTROL.test(v) && v.trim().length <= SENDER_MAX ? v.trim() : null;
+  return typeof v === 'string' && !SENDER_BAD.test(v) && v.trim().length <= SENDER_MAX ? v.trim() : null;
 }
 
 // What may be kept, from a parsed object; null when it is not a whole account.
@@ -66,7 +67,9 @@ function cleanAccount(raw) {
 class MailSettings {
   // `host`: a hosted environment's own host name, '' on a single install. `gmailOffered`: whether this server has a Google app.
   // `environmentName()`: the environment's name now.
-  constructor(dataDir, secrets, host = '', { gmailOffered = false, environmentName = () => '' } = {}) {
+  constructor(dataDir, secrets, host = '', { gmailOffered = false, environmentName = () => '', now = () => Date.now() } = {}) {
+    this.now = now;
+    this.refusedUntil = 0; // Google refused this server's app: in memory only, since the host's fix is a restart or at Google
     this.environmentName = environmentName;
     this.host = host;
     this.gmailOffered = gmailOffered;
@@ -91,6 +94,7 @@ class MailSettings {
   // { sender } to keep with an account, or {}: what an owner gave, or the one kept when they gave none. '' and the
   // environment's own name are not kept.
   senderFrom(given) {
+    if (typeof given === 'string' && given.trim() === this.environmentName()) return {};
     const sender = given === undefined ? this.account?.sender || '' : cleanSender(given);
     if (sender === null) bad(SAY.sender);
     return sender && sender !== this.environmentName() ? { sender } : {};
@@ -103,11 +107,13 @@ class MailSettings {
   }
 
   // Why a connected Gmail account can't send: 'ended' (Google no longer takes it), 'off' (this server has no Google app now),
-  // 'unreadable' (its token can't be read on this server); '' when it can.
+  // 'unreadable' (its token can't be read on this server), 'app' (Google refused this server's app; tried again every 10
+  // minutes); '' when it can.
   gmailStopped() {
     if (!this.gmailOffered) return 'off';
     if (this.account.ended) return 'ended';
-    return this.secrets.get(OWNER, GMAIL_KEY) ? '' : 'unreadable';
+    if (!this.secrets.get(OWNER, GMAIL_KEY)) return 'unreadable';
+    return this.now() < this.refusedUntil ? 'app' : '';
   }
 
   // The account to send with, or null: none kept, or its password can't be read on this server. A Gmail account that can't
@@ -116,7 +122,7 @@ class MailSettings {
     if (!this.account) return null;
     if (this.account.gmail) {
       const refreshToken = this.secrets.get(OWNER, GMAIL_KEY);
-      return { from: this.account.from, site: this.account.site, stopped: Boolean(this.gmailStopped()), gmail: { refreshToken, ended: () => this.gmailEnded(refreshToken) } };
+      return { from: this.account.from, site: this.account.site, stopped: this.gmailStopped(), gmail: { refreshToken, ended: () => this.gmailEnded(refreshToken), refused: (on) => { this.refusedUntil = on ? this.now() + REFUSED_MS : 0; } } };
     }
     const password = this.account.user ? this.secrets.get(OWNER, KEY) : '';
     return this.account.user && !password ? null : { ...this.account, password };
@@ -159,6 +165,8 @@ class MailSettings {
     const site = this.siteFrom(body.site, reachedAt);
     // One sentence for a name that is not found and one that leads inside: neither tells what is on this network.
     try { await linkPreview.publicAddresses(server, { deadline: Date.now() + 8000 }); } catch { bad(SAY.server); }
+    // Gmail connected while the name was looked up: it stays, as it would have before.
+    if (this.account?.gmail) throw new StoreError(SAY.gmailFirst, 409);
     const was = this.account;
     const same = was && was.server === server && was.port === body.port && was.security === body.security && was.user === user;
     if (user && !password && !(same && this.secrets.get(OWNER, KEY))) bad(SAY.password);
@@ -193,6 +201,7 @@ class MailSettings {
     const old = was?.gmail && was.from.toLowerCase() !== from.toLowerCase() ? this.gmailToken() : '';
     this.secrets.put(OWNER, GMAIL_KEY, refreshToken);
     this.keep({ gmail: true, from, ...name, site });
+    this.refusedUntil = 0;
     this.secrets.put(OWNER, KEY, '');
     return old;
   }
