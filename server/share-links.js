@@ -21,6 +21,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const fs = require('fs');
 const path = require('path');
 const { hashPassword } = require('./auth');
@@ -321,7 +322,7 @@ class LinkRecords {
     let found = null;
     for (const holderId of this.holdersOf(moduleId)) {
       for (const s of this.map(moduleId, holderId).values()) {
-        if (crypto.timingSafeEqual(want, Buffer.from(s.tokenHash, 'hex')) && !found) found = { [this.holderField]: holderId, link: s };
+        if (sameBytes(want, Buffer.from(s.tokenHash, 'hex')) && !found) found = { [this.holderField]: holderId, link: s };
       }
     }
     if (!found || !this.live(found.link)) return null;
@@ -451,8 +452,7 @@ function pump() {
     scryptRunning += 1;
     crypto.scrypt(String(job.password), job.salt, 32, (err, key) => {
       scryptRunning -= 1;
-      const expected = Buffer.from(job.hash, 'hex');
-      job.resolve(!err && key.length === expected.length && crypto.timingSafeEqual(key, expected));
+      job.resolve(!err && sameBytes(key, Buffer.from(job.hash, 'hex')));
       pump();
     });
   }
@@ -501,9 +501,7 @@ function mountSharedDoor(app, deps) {
     if (!m) return false;
     const exp = Number(m[1]);
     if (!(exp > Date.now()) || exp > endsAt(found.link)) return false;
-    const want = Buffer.from(cookieMac(found, exp));
-    const got = Buffer.from(m[2]);
-    return want.length === got.length && crypto.timingSafeEqual(want, got);
+    return sameBytes(cookieMac(found, exp), m[2]);
   }
 
   // A link that doesn't open: counted against the address, answered as ended.

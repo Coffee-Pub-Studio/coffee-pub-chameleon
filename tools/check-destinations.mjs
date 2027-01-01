@@ -1172,13 +1172,14 @@ try {
     const fwd = await resolveAs(aliceT, mine);
     assert.deepEqual([fwd.title, fwd.place, fwd.subtitle, fwd.spaces, fwd.icon], ['Hideaway', undefined, undefined, undefined, undefined], 'the old pointer resolves to the forward: its title only');
     // Marks filter, they do not widen: Bob (in Keep) finds it by in=Keep; Carol (in no space) reads it as everyone's, but
-    // may not ask by Keep; the summary names space ids and nothing else of a space.
+    // may not ask by Keep, and is not told it is marked for a space she may not enter; the summary names space ids and
+    // nothing else of a space.
     const inKeep = await call('GET', `/api/objects/search?from=dest-globe&scope=environment&in=${keep}&q=hideaway`, { token: bobT });
     assert.deepEqual(inKeep.json.summaries.map((x) => [x.ref.id, x.spaces]), [['h1', [keep]]], 'once, with its marks');
     assert.equal((await call('GET', `/api/objects/search?from=dest-globe&scope=environment&in=${keep}`, { token: carolT })).status, 404);
     const carol = await call('GET', '/api/objects/search?from=dest-globe&scope=environment&q=hideaway', { token: carolT });
-    assert.deepEqual(carol.json.summaries[0].spaces, [keep]);
-    assert.ok(carol.json.summaries[0].spaces.every((x) => typeof x === 'string'), 'ids only: no members, no names');
+    assert.deepEqual([carol.json.summaries[0].ref.id, 'spaces' in carol.json.summaries[0]], ['h1', false]);
+    assert.ok(inKeep.json.summaries[0].spaces.every((x) => typeof x === 'string'), 'ids only: no members, no names');
     // Alice is in Keep and Tower: marked into both, each search finds it once
     assert.equal((await put(aliceT, 'scope=environment', 'h1', { ...record, marks: [keep, tower] })).status, 200);
     for (const sp of [keep, tower]) assert.deepEqual((await call('GET', `/api/objects/search?from=dest-globe&scope=environment&in=${sp}&q=hideaway`, { token: aliceT })).json.summaries.map((x) => x.ref.id), ['h1']);

@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const express = require('express');
 const yauzl = require('yauzl');
 const { AsyncLocalStorage } = require('async_hooks');
@@ -2242,8 +2243,7 @@ function tooManyTries(req, res, log, reason) {
 
 function hasStreamKey(req) {
   const given = String(req.query.s || req.get('x-stream-key') || '');
-  const wanted = store.streamKey;
-  return given.length === wanted.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(wanted));
+  return sameBytes(given, store.streamKey);
 }
 
 // An owner, or the host admin signed in through the stand-in: every right in this environment.
@@ -3626,9 +3626,7 @@ function demoRunRequest(req) {
   const mark = demoRuns.get(currentEnvironment().slug || '');
   const given = req.get(DEMO_RUN_HEADER);
   if (!mark || typeof given !== 'string') return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(mark);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  if (!sameBytes(given, mark)) return false;
   // The loader asks this server from this server (loopbackFetch): the connection's own address, never a header's.
   return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
 }
@@ -4229,8 +4227,7 @@ hostRouter.post('/api/host/billing', (req, res) => {
   if (!BILLING_SECRET) return res.status(404).json({ error: 'not found' });
   const expected = crypto.createHmac('sha256', BILLING_SECRET).update(req.rawBody || Buffer.alloc(0)).digest('hex');
   const given = Buffer.from(String(req.get('x-billing-signature') || ''), 'hex');
-  const wanted = Buffer.from(expected, 'hex');
-  if (given.length !== wanted.length || !crypto.timingSafeEqual(given, wanted)) return res.status(401).json({ error: 'bad signature' });
+  if (!sameBytes(given, Buffer.from(expected, 'hex'))) return res.status(401).json({ error: 'bad signature' });
   try {
     const environment = hostRegistry.applyBillingEvent(String(req.body?.slug || ''), String(req.body?.plan || ''), String(req.body?.event || ''));
     res.json({ environment });
@@ -4417,7 +4414,8 @@ hostRouter.get('/api/host/shared/:module/:folder/region-cut/:jobId/stream', requ
   sharedRegionCutJobs.on('progress', onProgress);
   sharedRegionCutJobs.on('done', onDone);
   sharedRegionCutJobs.on('error', onErr);
-  req.on('close', cleanup); // host-level: no environment to hand back to a later callback, unlike the SSE routes under the seam
+  keepStreamChecked(req, res, null, () => Boolean(currentHostAdmin(req)));
+  res.on('close', cleanup); // host-level: no environment to hand back to a later callback, unlike the SSE routes under the seam
 });
 hostRouter.post('/api/host/admins', requireHostAdmin, (req, res) => {
   try {
@@ -5342,7 +5340,8 @@ app.get('/img/default/:slot', (req, res) => {
 // users, stream key holders and guests with a valid guest link. ?space=<id>
 // resolves that space's own picture for this slot if it has one, falling
 // back to the default the same as OBS would -- 'profile' never has a space
-// override, so the param is ignored for it. (?room= is the old name: server/old-links.js.)
+// override, so the param is ignored for it. A space the asker may not enter is read as no space at all.
+// (?room= is the old name: server/old-links.js.)
 app.get('/img/:key/:slot', (req, res) => {
   if (!currentUser(req) && !hasStreamAccess(req) && !hasGuestAccess(req)) return res.status(403).end();
   const user = store.userByKey(req.params.key);
@@ -5352,7 +5351,11 @@ app.get('/img/:key/:slot', (req, res) => {
   if (!currentUser(req) && !hasStreamAccess(req) && !guestMaySeePerson(guestOf(req), user, req)) return res.status(404).end();
   const wanted = LEGACY_SLOTS[req.params.slot] || req.params.slot;
   const slot = SLOTS.includes(wanted) ? wanted : 'profile';
-  const spaceId = slot !== 'profile' && typeof req.query.space === 'string' ? req.query.space : null;
+  const asked = slot !== 'profile' && typeof req.query.space === 'string' ? req.query.space : null;
+  // (A guest's space was asked about above; a space that is not there has no picture of anyone.)
+  const askedSpace = asked && store.spaceById(asked);
+  const viewer = accountViewer(req);
+  const spaceId = askedSpace && (!viewer || hasStreamAccess(req) || spaceAccess.mayEnter(viewer, askedSpace)) ? asked : null;
   if (req.query.spaceOnly === '1') {
     // Just this space's own picture -- no fallback to the member's global or default one.
     const own = spaceId && store.usesSpaceImages(user.key, spaceId) && store.resolveImage(user.key, slot, spaceId);
@@ -6331,9 +6334,7 @@ function readGuestPass(link, pass) {
   if (typeof link !== 'string' || !link || typeof pass !== 'string' || pass.length > 600) return null;
   const [what, signature, extra] = pass.split('.');
   if (!what || !signature || extra !== undefined) return null;
-  const want = Buffer.from(guestPassSignature(link, what));
-  const got = Buffer.from(signature);
-  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+  if (!sameBytes(guestPassSignature(link, what), signature)) return null;
   let said = null;
   try { said = JSON.parse(Buffer.from(what, 'base64url').toString('utf8')); } catch { return null; }
   if (!said || typeof said.id !== 'string' || !guestDoorLib.GUEST_ID_RE.test(said.id) || typeof said.name !== 'string' || !said.name) return null;
@@ -10018,11 +10019,17 @@ function askedScope(value, res, allowed = SCOPE_NAMES) {
   return scope;
 }
 // Who a notification goes to: everyone in the space, everyone in the environment, or one person by key. Anything
-// else (the old 'room' and 'server') would be kept and reach nobody, so it is refused.
-function refuseNotifyTo(to, res) {
+// else (the old 'room' and 'server') would be kept and reach nobody, so it is refused; so is, from a space, the key of someone
+// a notice from there doesn't go to (resolveRecipients, server/environment.js).
+function refuseNotifyTo(to, res, ctx) {
   if (to === undefined || to === null || to === '' || to === 'space' || to === 'environment') return false;
-  if (typeof to === 'string' && store.userByKey(to)) return false;
-  res.status(400).json({ error: 'to must be space, environment or a person\'s key' });
+  const person = typeof to === 'string' ? store.userByKey(to) : null;
+  if (!person) {
+    res.status(400).json({ error: 'to must be space, environment or a person\'s key' });
+    return true;
+  }
+  if (ctx.scope !== 'space' || moduleHooks.resolveRecipients({ module: ctx.manifest.id, spaceId: ctx.spaceId }, to).length) return false;
+  res.status(400).json({ error: `that person can't see this ${word('module')} in this ${word('space')}` });
   return true;
 }
 // Where a scope's data, uploads and events are kept for a module: 'environment', 'space:<id>' or 'person:<key>'.
@@ -11165,6 +11172,53 @@ function takeStreamSlots(res, keys, what) {
     }
   };
 }
+// Who opened a stream, against who the same request is now (both moduleViewer's answers): the same signed-in person, the same
+// space's guest, or the access key still.
+function sameViewer(who, now) {
+  if (!who || !now) return false;
+  if (who.user || now.user) return Boolean(who.user && now.user) && who.user.key === now.user.key;
+  if (who.keyed || now.keyed) return Boolean(who.keyed && now.keyed);
+  return Boolean(who.guestSpace && now.guestSpace) && who.guestSpace.id === now.guestSpace.id;
+}
+// The one recheck of every open stream (tools/check-access-ends.mjs fails on a route that sends events without it).
+// `holds()` answers whether the access the stream was opened with still holds, reading the request's person afresh (what
+// the request remembered of them is dropped first). It is asked every STREAM_RECHECK_MS, and at once when
+// liveAccessChanged() or a change to the modules says so. Once it does not hold, or can't be told, the stream ends and
+// nothing more is sent: the page opens it again with what it holds now, or is refused. `env`: the stream's environment (null on
+// the host's router, which has none). Answers the function that stops asking; it also stops by itself when the stream ends.
+function keepStreamChecked(req, res, env, holds) {
+  let stopped = false;
+  const inEnv = (fn) => (env ? envContext.run(env, fn) : fn());
+  const check = () => inEnv(() => {
+    if (stopped) return;
+    req._user = undefined;
+    req._hostAdmin = undefined;
+    let held = false;
+    try {
+      held = holds();
+    } catch (err) {
+      console.error(`A live stream's access check failed: ${err.stack || err.message}`);
+      if (env) environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveAccessFailed, detail: serverLogLib.errorDetail(err) });
+    }
+    if (held) return;
+    stop();
+    try {
+      res.end();
+    } catch {
+      // already gone
+    }
+  });
+  const again = setInterval(check, STREAM_RECHECK_MS);
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(again);
+    if (env) inEnv(() => { liveEvents.off('access', check); moduleEvents.off('modules', check); });
+  }
+  if (env) inEnv(() => { liveEvents.on('access', check); moduleEvents.on('modules', check); });
+  res.on('close', stop);
+  return stop;
+}
 function eventStream(req, res, { keys, what, on = [], recheck, start, end }) {
   const giveBack = takeStreamSlots(res, keys, what);
   if (!giveBack) return null;
@@ -11174,7 +11228,7 @@ function eventStream(req, res, { keys, what, on = [], recheck, start, end }) {
   sseWrite(res, 'retry: 5000\n\n');
   let ended = false;
   let beat = null;
-  let again = null;
+  let stopChecking = () => {};
   let next = 0;
   // A write that did not go: the reader fell too far behind (sseWrite dropped it) or is gone. Either way it ends now.
   const wrote = (done) => {
@@ -11211,7 +11265,7 @@ function eventStream(req, res, { keys, what, on = [], recheck, start, end }) {
     if (ended) return;
     ended = true;
     clearInterval(beat);
-    clearInterval(again);
+    stopChecking();
     for (const [emitter, event, fn] of bound) emitter.off(event, fn);
     giveBack();
     if (end) end();
@@ -11220,7 +11274,7 @@ function eventStream(req, res, { keys, what, on = [], recheck, start, end }) {
   if (start) start(stream);
   if (ended) return stream; // start() ended it (a kick kept for this person)
   beat = setInterval(() => wrote(sseWrite(res, ': ping\n\n')), STREAM_PING_MS);
-  again = setInterval(() => envContext.run(env, () => stream.check()), STREAM_RECHECK_MS);
+  stopChecking = keepStreamChecked(req, res, env, () => stream.check()); // check() sends the stream's last event itself
   req.on('close', () => envContext.run(env, cleanup));
   return stream;
 }
@@ -11348,7 +11402,6 @@ app.get('/api/live', (req, res) => {
         if (!stream.check() || chatAccess(req, id, 'chatRead', { aside: true }).error) return;
         stream.send(data); // one object for every reader (tellChat), so its bytes are made once and shared
       }],
-      [liveEvents, 'access', (stream) => stream.check()],
       [liveEvents, 'nudge', (stream, who, space, data) => {
         if (who !== you || (space !== spaceId && live.stream(streamId)?.callSpace !== space)) return;
         if (data.type === 'removed') { if (space === spaceId) stream.close(data); }
@@ -12439,6 +12492,7 @@ function aiObjectsIn(who, where) {
   const pool = [];
   const pairs = moduleLinks.pairIndex();
   const copies = copySight(who); // a copy whose original the asker may not see is left out (GitHub #857)
+  const marked = marksFor(who);
   for (const { manifest } of modules.enabledAll()) {
     for (const produce of manifest.refs.produces) {
       let at;
@@ -12446,7 +12500,7 @@ function aiObjectsIn(who, where) {
       const prefix = at.produce.key.replace('{id}', '');
       for (const item of objectRows(at, prefix)) {
         if (!item.value || !REF_ID_RE.test(item.key.slice(prefix.length))) continue;
-        const summary = markPair(objectSummary(at, item.key.slice(prefix.length), item.value), pairs);
+        const summary = markPair(marked(objectSummary(at, item.key.slice(prefix.length), item.value)), pairs);
         if (!(summary.copy && copies.hidesOriginal(summary.twinOf))) pool.push(summary);
       }
     }
@@ -14529,6 +14583,21 @@ objectSync.configure({
   },
 });
 
+// A summary's `spaces` (the ones its object is marked for) as `who` is told them: only those they may enter. One function per
+// request, so each space is asked about once however many objects name it. The stored object is not changed.
+function marksFor(who) {
+  const open = new Map();
+  const seen = (id) => {
+    if (!open.has(id)) open.set(id, !closedToWho(who, store.spaceById(id)));
+    return open.get(id);
+  };
+  return (summary) => {
+    if (!summary.spaces || summary.spaces.every(seen)) return summary;
+    const { spaces, ...rest } = summary;
+    const kept = spaces.filter(seen);
+    return kept.length ? { ...rest, spaces: kept } : rest;
+  };
+}
 // A pair (a dated object and its copy in another module, plan-plan-calendar-sync.md) is flagged on both ends, so a
 // module can show a copy as one and a picker can offer the pair once: a copy says `copy: true` and `twinOf` (its original's
 // reference); an original that has copies says `twins` (their references). `index` is moduleLinks.pairIndex().
@@ -14616,7 +14685,7 @@ function resolveRef(who, ref, from, opts = {}) {
     if (partKeysOf(at.manifest, objectKey, [...moduleData.load(at.manifest.id, at.scopeKey).keys()]).length) value = {};
   }
   if (!value) throw refError(404, isFileKind(at.manifest, at.produce) ? 'that file is no longer there' : `that ${word('object')} is no longer there`);
-  const summary = markPair(objectSummary(at, String(ref.id), value, opts.withText === true), moduleLinks.pairIndex());
+  const summary = markPair(marksFor(who)(objectSummary(at, String(ref.id), value, opts.withText === true)), moduleLinks.pairIndex());
   // A library file asked about by a module (`from`): `linked` when that module links to it from one of its own objects in the
   // file's space (plan-vault-picture-address.md, decision 2; host.files.src shows only a linked file). Only for a file this
   // viewer may see: a hidden one was refused above.
@@ -14726,6 +14795,7 @@ app.get('/api/objects/search', (req, res) => {
   const pool = [];
   const pairs = moduleLinks.pairIndex();
   const copies = copySight(who); // a copy whose original this person may not see is not offered (GitHub #857)
+  const marked = marksFor(who);
   // has=amount or has=billable only: how many priced (or billable) objects the viewer was kept from because they may not view
   // the module that holds them (a number alone, never for a guest, and in a space only for its members), so Budget or
   // Invoices can say some are left out.
@@ -14761,7 +14831,7 @@ app.get('/api/objects/search', (req, res) => {
       const prefix = at.produce.key.replace('{id}', '');
       for (const item of objectRows(at, prefix)) {
         if (!item.value || !REF_ID_RE.test(item.key.slice(prefix.length))) continue;
-        const summary = markPair(objectSummary(at, item.key.slice(prefix.length), item.value), pairs);
+        const summary = markPair(marked(objectSummary(at, item.key.slice(prefix.length), item.value)), pairs);
         if (summary.copy && copies.hidesOriginal(summary.twinOf)) continue;
         const fits = !(inSpace && !(summary.spaces || []).includes(inSpace.id))
           && !(where.markedFor && !(summary.spaces || []).includes(where.markedFor))
@@ -15656,19 +15726,24 @@ app.post('/api/bus/actions/request', busRoute((who, req) => {
   return { id: request.id, status: request.status };
 }));
 
+// Whether this viewer's page may take a request, so is told of it (pending, and the stream's `action` event). A view (`local`) is
+// for the person who asked, from their own page; so is a request whose result is theirs (`askerOnly`), which also takes write
+// access. Anything else waits for a page that may make the change: in the object's space when the request names one, else
+// where the request waits.
+function mayTakeAction(who, a) {
+  const mine = a.by === (who.user?.key || 'guest');
+  if (a.local) return mine;
+  if (a.askerOnly && !mine) return false;
+  const spaceId = a.scopeKey.startsWith('space:') ? a.scopeKey.slice(6) : null;
+  return busMayDo(who, a.provider, spaceId ? 'space' : 'environment', spaceId, a);
+}
 // The providing module's page: what is waiting, take one, say how it went.
 app.get('/api/bus/actions/pending', busRoute((who, req) => {
   const id = String(req.query.module || '');
   const scope = busScope(req.query.scope);
   const at = busPlace(who, id, scope, req.query.space, 'read');
-  const canWrite = busMayDo(who, id, scope, req.query.space, null);
-  // A view (`local`) is for the person who asked, from their own page; so is a request whose result is theirs
-  // (`askerOnly`), which also takes write access. Anything else waits for a page that may make the change: in the
-  // object's space when the request names one, else here.
-  const me = who.user?.key || 'guest';
-  const mayTake = (a) => (a.local ? a.by === me : (!a.askerOnly || a.by === me) && (a.space ? busMayDo(who, id, scope, req.query.space, a) : canWrite));
   // An agent's request whose agent may no longer ask is not offered (agentAskStands).
-  return { actions: moduleBus.pending(id, at.scopeKey).filter((a) => mayTake(a) && agentAskStands(a)).map(publicAction) };
+  return { actions: moduleBus.pending(id, at.scopeKey).filter((a) => mayTakeAction(who, a) && agentAskStands(a)).map(publicAction) };
 }));
 // Someone else's request that only its asker's page may take (`askerOnly`): told no, as a request another page took is.
 const notTheAsker = (who, request) => Boolean(request && request.askerOnly && request.by !== (who.user?.key || 'guest'));
@@ -15703,12 +15778,12 @@ app.post('/api/bus/actions/complete', busRoute((who, req) => {
   if (refShape(result?.ref) && result.ref.module === id) clean.ref = plainRef(result.ref);
   return { ok: Boolean(moduleBus.complete(Number(requestId), id, at.scopeKey, clean, carrier)) };
 }));
-// The asking module: how did it go?
+// The asking module: how did it go? Only the person who asked is told; to anyone else there is no such request.
 app.get('/api/bus/actions/status', busRoute((who, req) => {
   const from = String(req.query.from || '');
   const at = busPlace(who, from, busScope(req.query.scope), req.query.space, 'read');
   const request = moduleBus.actionById(Number(req.query.id));
-  if (!request || request.from !== from || request.scopeKey !== at.scopeKey) throw refError(404, 'no such request');
+  if (!request || request.from !== from || request.scopeKey !== at.scopeKey || request.by !== (who.user?.key || 'guest')) throw refError(404, 'no such request');
   return { status: moduleBus.statusOf(request), result: request.result };
 }));
 
@@ -19047,7 +19122,8 @@ app.get('/api/modules/:id/region-cut/:jobId/stream', requireOwner, (req, res) =>
   regionCutJobs.on('progress', onProgress);
   regionCutJobs.on('done', onDone);
   regionCutJobs.on('error', onErr);
-  req.on('close', () => envContext.run(env, cleanup));
+  keepStreamChecked(req, res, env, () => isOwner(req) && Boolean(modules.enabled(req.params.id)));
+  res.on('close', () => envContext.run(env, cleanup));
 });
 // A settings change -> a line in the activity list: wired per environment in server/environment.js, on that
 // environment's own real moduleSettings (this used to be one top-level listener; now it's one per environment).
@@ -20066,7 +20142,7 @@ app.post('/api/modules/:id/schedule', (req, res) => {
   const ctx = moduleAccess(req, res, 'write');
   if (!ctx || !requireHook(ctx, res, 'schedule')) return;
   if (req.body?.notify && !requireHook(ctx, res, 'notify')) return;
-  if (req.body?.notify && typeof req.body.notify === 'object' && refuseNotifyTo(req.body.notify.to, res)) return;
+  if (req.body?.notify && typeof req.body.notify === 'object' && refuseNotifyTo(req.body.notify.to, res, ctx)) return;
   // `ref`: the module's own object, in the same place, the schedule is about. Its notification and its firing then reach
   // only those who may see that object: for a copy of another module's object, whoever may read the original (GitHub #857).
   const ref = req.body?.ref;
@@ -20100,7 +20176,7 @@ app.delete('/api/modules/:id/schedule/:key', (req, res) => {
 app.post('/api/modules/:id/notify', (req, res) => {
   const ctx = moduleAccess(req, res, 'write');
   if (!ctx || !requireHook(ctx, res, 'notify')) return;
-  if (refuseNotifyTo(req.body?.to, res)) return;
+  if (refuseNotifyTo(req.body?.to, res, ctx)) return;
   const slow = overLimit(ctx.manifest.id, ctx.by, 'notify');
   if (slow) return void res.set('Retry-After', String(slow.retrySeconds)).status(429).json({ error: limitMessage() });
   try {
@@ -20342,7 +20418,8 @@ app.get('/api/notifications/stream', requireUser, (req, res) => {
   const onPresence = listenIn(env, () => sseWrite(res, `event: presence\ndata: {}\n\n`));
   liveEvents.on('presence', onPresence);
   const beat = setInterval(() => sseWrite(res, ': ping\n\n'), 25000);
-  req.on('close', () => envContext.run(env, () => {
+  keepStreamChecked(req, res, env, () => currentUser(req)?.key === key);
+  res.on('close', () => envContext.run(env, () => {
     clearInterval(beat);
     moduleHooks.off('notification', onNote);
     moduleHooks.off('notices', onNotices);
@@ -20428,7 +20505,7 @@ function permsThisTurn(env, who, spaceId) {
 }
 app.get('/api/modules/stream', (req, res) => {
   const env = currentEnvironment(); // captured once: the close handler below fires later, outside this request
-  const who = moduleViewer(req);
+  let who = moduleViewer(req); // read afresh at each recheck (keepStreamChecked below)
   if (!who || who.keyed) return res.status(401).json({ error: 'sign in first' }); // the access key opens only a module's keyed page
   const space = req.query.space ? store.spaceById(String(req.query.space)) : null;
   if (req.query.space && (!space || closedTo(req, space))) return res.status(entryStatus(req, space)).json(entryBody(req, space, `no such ${word('space')}`));
@@ -20473,7 +20550,7 @@ app.get('/api/modules/stream', (req, res) => {
   // A guest is in the register by their pass when they gave a valid one for this link (moduleGuestPass), else they only
   // receive, as before.
   const liveMe = who.user ? { key: who.user.key, name: who.user.displayName, guest: false } : guestLiveMe(req);
-  const liveConnection = space ? openModuleLive(req, res, env, who, liveMe, space, (viewer, moduleId) => {
+  const liveConnection = space ? openModuleLive(res, env, who, liveMe, space, (viewer, moduleId) => {
     const found = modules.enabled(moduleId);
     return Boolean(found && place(views[0], moduleId, `space:${space.id}`, found, viewer) && moduleLiveReadable(viewer, found.manifest, space.id));
   }) : null;
@@ -20551,7 +20628,7 @@ app.get('/api/modules/stream', (req, res) => {
   // A request for a module to do something: the providing module's frames are told; one claims it.
   const onAction = listenIn(env, (r) => {
     if (r.server) return; // carried out by the server itself: no page is offered it (plan-agent-edit-delete.md, decision 4)
-    if ((r.local || r.askerOnly) && r.by !== (who.user?.key || 'guest')) return; // a view, or what is the asker's, is for the person who asked
+    if (!mayTakeAction(who, r)) return; // told only to those whose page may take it, as GET /api/bus/actions/pending lists it
     if (!agentAskStands(r)) return; // an agent's request whose agent may no longer ask
     for (const v of views) {
       const at = place(v, r.provider, r.scopeKey);
@@ -20655,6 +20732,15 @@ app.get('/api/modules/stream', (req, res) => {
   moduleBus.on('event', onBus);
   moduleBus.on('action', onAction);
   const beat = setInterval(() => sseWrite(res, ': ping\n\n'), 25000);
+  // No longer this person (signed out everywhere, deleted) or this space's guest (the link turned off or regenerated): it ends.
+  // What they may still read is asked at each event (place() and the rest), of the person as they are now.
+  keepStreamChecked(req, res, env, () => {
+    const now = moduleViewer(req);
+    const same = sameViewer(who, now);
+    if (same) who = now;
+    if (liveConnection) liveConnection.check(same ? now : null);
+    return same;
+  });
   // Once, however it ends: the reader went, or the server ended it (its reader's session or guest link no longer holds).
   let stopped = false;
   const stop = () => envContext.run(env, () => {
@@ -20780,10 +20866,10 @@ function guestLiveMe(req) {
 
 // A module stream with a space joins the register. `readable(viewer, moduleId)` is the stream's own rule (place()). `me` is
 // who the register knows the reader as: { key, name, guest } (a guest by their pass), or null (a guest with no valid pass).
-// Its reader is read afresh, and every module's answer asked again, every STREAM_RECHECK_MS and at once when
-// liveAccessChanged() or a change to the modules says so: a module it joined but may no longer read is left at once,
-// and a session that ended, an account deleted or a guest link turned off ends the stream. Answers { id, close }.
-function openModuleLive(req, res, env, who, me, space, readable) {
+// `check(viewer)` is the stream's recheck (keepStreamChecked), with its reader read afresh or null when they no longer hold:
+// every module's answer is asked again, and a module it joined but may no longer read is left at once. Answers
+// { id, window, check, close }.
+function openModuleLive(res, env, who, me, space, readable) {
   let viewer = who;
   const seen = new Map(); // moduleId -> may read it now
   const mayRead = (moduleId) => {
@@ -20793,39 +20879,21 @@ function openModuleLive(req, res, env, who, me, space, readable) {
   };
   const id = moduleLive.open({ who: me ? me.key : null, name: me ? me.name : '', guest: !who.user, space: space.id, deliver: (bytes) => sseWrite(res, bytes), mayRead });
   const { window: windowId } = moduleLive.connection(id);
-  const recheck = () => {
+  const check = (now) => {
     if (!viewer) return;
-    req._user = undefined;
-    const now = moduleViewer(req);
-    const same = now && !now.keyed && (who.user ? now.user?.key === who.user.key : !now.user && now.guestSpace?.id === who.guestSpace?.id);
-    viewer = same ? now : null;
+    viewer = now;
     seen.clear();
     for (const moduleId of moduleLive.joinedBy(id)) {
       if (mayRead(moduleId)) continue;
       if (moduleLive.leave(id, moduleId)?.left) tellModuleLivePeople('left', moduleId, space.id, me);
     }
-    // No longer this person (signed out everywhere, deleted) or this space's guest (the link turned off or regenerated):
-    // the whole stream ends, so the page opens it again with what it holds now, or is refused.
-    if (!viewer) {
-      try {
-        res.end();
-      } catch {
-        // already gone
-      }
-    }
   };
-  const onAccess = listenIn(env, recheck);
-  liveEvents.on('access', onAccess);
-  moduleEvents.on('modules', onAccess);
-  const again = setInterval(onAccess, STREAM_RECHECK_MS);
   sseWrite(res, `event: ready\ndata: ${JSON.stringify({ stream: id, window: windowId })}\n\n`);
   return {
     id,
     window: windowId,
+    check,
     close() {
-      clearInterval(again);
-      liveEvents.off('access', onAccess);
-      moduleEvents.off('modules', onAccess);
       viewer = null;
       for (const waiting of moduleLive.close(id)) {
         setTimeout(() => envContext.run(env, sweepModuleLive), Math.max(0, waiting.until - Date.now()) + 50).unref();
@@ -20943,15 +21011,23 @@ app.post('/api/modules/:id/live/leave', (req, res) => {
 });
 // --- end of module live messages -------------------------------------------------------------------------------------
 
+// Takes a refusal and sends nothing: for asking a route's own access rule again once its answer has begun (a stream's recheck).
+const NO_ANSWER = Object.freeze({ status() { return this; }, set() { return this; }, json() { return this; } });
 app.get('/api/modules/:id/events', (req, res) => {
   const env = currentEnvironment(); // captured once: the close handler below fires later, outside this request
-  // scope=spaces: changes in any of the viewer's spaces (a module's page showing them all).
-  const all = req.query.scope === 'spaces' ? moduleSpacesFor(req, res) : null;
-  if (req.query.scope === 'spaces' && !all) return;
-  const ctx = all ? { manifest: all.manifest, scopeKey: null } : moduleAccess(req, res, 'read');
-  if (!ctx) return;
-  const spaceIds = all ? new Set(all.spaces.map((r) => r.id)) : null;
-  const viewer = ctx.who || moduleViewer(req); // who is listening, for which library files they may hear of
+  // What this request may hear, or null once refused on `answer`: asked now, and again at each recheck (on NO_ANSWER).
+  // scope=spaces: changes in any of the viewer's spaces (a module's page showing them all). `viewer`: who is listening.
+  const hears = (answer) => {
+    if (req.query.scope === 'spaces') {
+      const all = moduleSpacesFor(req, answer);
+      return all ? { ctx: { manifest: all.manifest, scopeKey: null }, spaceIds: new Set(all.spaces.map((r) => r.id)), viewer: all.who } : null;
+    }
+    const at = moduleAccess(req, answer, 'read');
+    return at ? { ctx: at, spaceIds: null, viewer: at.who } : null;
+  };
+  const first = hears(res);
+  if (!first) return;
+  let { ctx, spaceIds, viewer } = first;
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
   res.flushHeaders();
   sseWrite(res, 'retry: 3000\n\n');
@@ -20984,7 +21060,7 @@ app.get('/api/modules/:id/events', (req, res) => {
   });
   // A library module's page hears its own space's files change (the same event the shared stream carries).
   const onLibrary = listenIn(env, (c) => {
-    if (c.module !== ctx.manifest.id || (ctx.who && !ctx.who.user)) return;
+    if (c.module !== ctx.manifest.id || !viewer.user) return;
     if (spaceIds ? !spaceIds.has(c.spaceId) : `space:${c.spaceId}` !== ctx.scopeKey) return;
     const op = libraryOpFor(viewer, c);
     if (!op) return;
@@ -20995,7 +21071,13 @@ app.get('/api/modules/:id/events', (req, res) => {
   moduleHooks.on('fire', onFire);
   if (ctx.manifest.library) vault.on('change', onLibrary);
   const beat = setInterval(() => sseWrite(res, ': ping\n\n'), 25000);
-  req.on('close', () => envContext.run(env, () => {
+  keepStreamChecked(req, res, env, () => {
+    const now = hears(NO_ANSWER);
+    if (!now || !sameViewer(viewer, now.viewer)) return false;
+    ({ ctx, spaceIds, viewer } = now);
+    return true;
+  });
+  res.on('close', () => envContext.run(env, () => {
     clearInterval(beat);
     moduleData.off('change', onChange);
     moduleData.off('changes', onChanges);

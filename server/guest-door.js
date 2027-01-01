@@ -14,6 +14,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 
 const COOKIE = 'guest_session';
 const ACTIVE_MS = 15 * 60000;
@@ -48,9 +49,7 @@ function read(secret, token, { slug = '', epoch = 0, hours = 24, now = Date.now(
   const dot = token.indexOf('.');
   if (dot < 0 || token.indexOf('.', dot + 1) >= 0) return null;
   const payload = token.slice(0, dot);
-  const given = Buffer.from(token.slice(dot + 1));
-  const want = Buffer.from(sign(secret, payload));
-  if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) return null;
+  if (!sameBytes(token.slice(dot + 1), sign(secret, payload))) return null;
   let d;
   try { d = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { return null; }
   if (!d || typeof d.i !== 'string' || !GUEST_ID_RE.test(d.i) || typeof d.n !== 'string' || !d.n) return null;
