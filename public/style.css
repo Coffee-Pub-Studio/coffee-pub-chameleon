@@ -7057,6 +7057,7 @@ body.chat-window {
   color: var(--text-muted);
 }
 
+.get-started .sdk-row-title,
 .get-started .sdk-row-sub {
   white-space: normal;
 }

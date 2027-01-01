@@ -222,6 +222,8 @@ The rows are shaped as above, with these differences from a person's answer:
 | `ai` (optional) | `you` | One of their agents has a way in, or has made a call. | Agents is off here or on the server, or an owner turned theirs off. |
 | `app` (optional) | `you` | The page said it is installed. | |
 
+While this environment can send email, the `app` row also has `"notices": true`, and the page offers Profile > Notices on it.
+
 ### `PATCH /api/me/get-started`
 
 For the signed-in person's own list. The body is exactly one of `{ "hidden": true }` (or `false`), `{ "skip": "<id>" }` for an optional row, and `{ "app": true }`, which the page sends when it runs as the installed app. Answers `{ "getStarted": { ... } }`. 400 for any other body; 401 signed out or with the access key; 403 for a guest, an agent or an account with no list. It is kept on the account as `getStarted` (`hidden`, `skipped`, `app`; only what is set) and left out of an owner's copy.

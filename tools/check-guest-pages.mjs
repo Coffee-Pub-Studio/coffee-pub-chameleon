@@ -35,7 +35,7 @@ ok(/if \(doorGuest\) \{[\s\S]{0,900}api\('DELETE', '\/api\/guest-door'\)/.test(s
 ok(!/initDashboard[^\n]*\n/.test(space.split('\n').filter((l) => /if \(!guestToken\) initDashboard/.test(l)).join('\n')), 'space: the member dashboard is not drawn for any guest');
 ok(/versions: Object\.fromEntries\(guestDocs/.test(space) && /api\('GET', '\/api\/agreements'\)/.test(space), 'space: a guest link sends the versions of the texts');
 ok(/textContent = d\.title/.test(space) && !/guest-docs'\)\.innerHTML/.test(space), 'space: the texts are drawn as text');
-ok(/let name = entry\.who;/.test(space) && !/entry\.by === 'guest' \?/.test(space) && /nameEl\.textContent = name/.test(space), 'space: a guest\'s chat sender is shown as the server names them (the mark is in the name, once) and drawn as text');
+ok(/let name = entry\.who;/.test(space) && !/entry\.by === 'guest' \?/.test(space) && /head\.append\(say\('message-name', name \|\| 'someone'\)\)/.test(space) && /const say = \(cls, text\) => \{[^}]*s\.textContent = text;/.test(space), 'space: a guest\'s chat sender is shown as the server names them (the mark is in the name, once) and drawn as text');
 ok(!/\$\{me\.displayName\} \(\$\{word\('guest'\)\}\)/.test(space) && /You are in as \$\{me\.displayName\}\./.test(space), 'space: the banner says the name once');
 ok(!/\(\$\{word\('guest'\)\}\)/.test(guest) && /You are in as \$\{answer\.guest\.name\}\./.test(guest), 'landing: the greeting says the name once');
 ok(!/\(\$\{word\('guest'\)\}\)/.test(read('public/space-setup.js')), 'set up: a waiting guest is shown by the name as kept');

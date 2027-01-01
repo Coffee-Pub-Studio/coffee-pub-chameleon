@@ -58,6 +58,12 @@ try {
     for (const u of [null, { key: 'a', agent: true }, { key: 'a', hostAdmin: true }, { key: 'a', demo: true }]) assert.equal(view(u), null, JSON.stringify(u));
     assert.ok(view({ key: 'a' }));
   });
+  await test('the app row offers Notices only while mail is set up', () => {
+    const store = { settings: {}, iconPath: () => null, welcomeNote: null, spaces: [], users: [] };
+    const app = (on) => getStarted({ store: () => store, hasOwnerRights: () => false, terms: () => null, agents: () => null, mayPicture: () => true, mailOn: () => on }).view({ key: 'a' }).rows.find((r) => r.id === 'app');
+    assert.equal(app(true).notices, true);
+    assert.ok(!('notices' in app(false)));
+  });
 
   const dir = path.join(base, 'one');
   fs.mkdirSync(dir);

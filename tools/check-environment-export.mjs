@@ -281,6 +281,10 @@ test("a restore's files carry no session or stream key; every other file is as i
     assert.deepEqual(JSON.parse(ex.restoreEntries([[file, withFriends]])[0][1].toString('utf8')), { users: [] }, `${file}: no friends from a copy`);
     assert.deepEqual(JSON.parse(ex.restoreEntries([[file, withFriends]], { backup: true })[0][1].toString('utf8')).friends.pairs, [['anna', 'bert']], `${file}: kept from a backup`);
   }
+
+  // The mail account and the emails waiting: never from an owner's copy (the export leaves them out), kept in the host's backup.
+  assert.deepEqual(ex.restoreEntries([['app.json', app], ['mail.json', other], ['./Mail.json', other], ['mail-queue.json', other], ['.\\mail-queue.json', other]]).map(([n]) => n), ['app.json']);
+  assert.deepEqual(ex.restoreEntries([['app.json', app], ['mail.json', other], ['mail-queue.json', other]], { backup: true }).map(([n]) => n), ['app.json', 'mail.json', 'mail-queue.json']);
   assert.equal(ex.restoreEntries([['app.json', Buffer.from('not json')]])[0][1].toString(), 'not json');
 });
 

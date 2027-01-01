@@ -23,8 +23,9 @@ const ROWS = {
   terms: { title: () => 'Agree to the terms', sub: () => 'Read and agree before you go on', href: '/agree' },
   profile: { title: () => 'Set up your profile', sub: () => 'Your name and picture', href: '/profile' },
   ai: { title: () => 'Connect your AI', sub: () => 'Let Claude or another AI help you here', href: '/profile#connections' },
-  app: { title: () => 'Get the app', sub: () => 'Install it on your phone or computer' },
+  app: { title: (r) => (r.notices ? 'Get the app and choose your notices' : 'Get the app'), sub: () => 'Install it on your phone or computer' },
 };
+const NOTICES = '/profile#notices';
 const GROUPS = [['everyone', 'For everyone here'], ['you', 'You']];
 
 let view = null;
@@ -56,7 +57,7 @@ async function save(body, { quiet = false } = {}) {
 
 function rowHtml(r, next) {
   const { title, sub, href } = ROWS[r.id];
-  const name = escapeHtml(title());
+  const name = escapeHtml(title(r));
   const open = r.state === 'open';
   const icon = r.state === 'done' ? 'fa-solid fa-circle-check' : open ? 'fa-regular fa-circle' : 'fa-solid fa-circle-minus';
   // What opens the row: a link where it has a page of its own (so a new tab is the browser's own), a button where it does not. The next
@@ -65,8 +66,10 @@ function rowHtml(r, next) {
     ? `<a class="${cls}" href="${href}" data-gs-open="${r.id}"${label}>${words}</a>`
     : `<button class="${cls}" type="button" data-gs-open="${r.id}"${label}>${words}</button>`);
   const titled = r.state === 'done' || next ? name : opener('sdk-open', name);
-  const meta = !open ? (r.state === 'done' ? 'Done' : 'Skipped')
-    : (r.optional ? `<button class="btn btn-small btn-quiet" type="button" data-gs-skip="${r.id}" aria-label="Skip: ${name}">Skip</button>` : '')
+  // While mail is set up (the read's `notices`): the way to Profile > Notices, whatever the row's state.
+  const notices = r.notices ? `<a class="btn btn-small btn-quiet" href="${NOTICES}" data-gs-notices aria-label="Notices: ${name}">Notices</a>` : '';
+  const meta = !open ? `${r.state === 'done' ? 'Done' : 'Skipped'}${notices}`
+    : notices + (r.optional ? `<button class="btn btn-small btn-quiet" type="button" data-gs-skip="${r.id}" aria-label="Skip: ${name}">Skip</button>` : '')
       + (next ? opener('btn btn-small btn-primary', 'Start', ` aria-label="Start: ${name}"`) : '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>');
   return `<li><div class="sdk-row" data-gs-row="${r.id}" data-state="${r.state}"><i class="${icon} fa-fw" aria-hidden="true"></i>`
     + `<span class="sdk-row-main"><span class="sdk-row-title">${titled}</span>${open ? `<span class="sdk-row-sub">${escapeHtml(sub())}</span>` : ''}</span>`
@@ -137,10 +140,12 @@ export function onGetStarted(event) {
   }
   const row = event.target.closest('[data-gs-row]');
   if (!row) return Boolean(event.target.closest('#get-started, #get-started-done'));
-  if (row.dataset.state === 'done') return true;
+  const notices = Boolean(event.target.closest('[data-gs-notices]'));
+  if (row.dataset.state === 'done' && !notices) return true;
   // A click meant for a new tab or window is the browser's.
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return true;
   event.preventDefault();
+  if (notices) { openPage(NOTICES, 'profile'); return true; }
   openRow(row.dataset.gsRow);
   return true;
 }

@@ -1,5 +1,5 @@
 'use strict';
-// Preloaded into the server by tools/check-mail.mjs only (node --require), never by the product. It stands in for the
+// Preloaded into the server by tools/check-mail.mjs and tools/check-get-started-page.mjs only (node --require), never by the product. It stands in for the
 // outside world: names under example.com resolve to a public address (inside.example.com to a private one), the mail
 // library's connection is turned to the check's own sink on 127.0.0.1 (what it was asked for is written down first), the
 // notice queue is looked at every 200 ms, and the clock moves on by what the check writes to MAIL_FIXTURE_CLOCK.

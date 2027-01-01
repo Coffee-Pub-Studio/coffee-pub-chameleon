@@ -9,12 +9,14 @@
  *   - Hide takes the card away and says where it went; the account menu's "Get started (n left)" brings it back, from Home, from inside a
  *     space (which goes Home, the space kept) and from another page;
  *   - everything done: one "All set" line, its close beside the words on a phone, gone for good once closed; the menu still opens the list;
- *   - the terms, a call check and email notices are not offered where they do not exist.
+ *   - the terms, a call check and email notices are not offered where they do not exist;
+ *   - with mail set up, the app row offers Profile > Notices and still installs (GS_SHOTS=<dir> keeps screenshots).
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
@@ -31,7 +33,9 @@ async function main() {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'get-started-page-'));
   let server = null; let browser = null;
   try {
-    server = await startServer(dataDir, await freePort(), 'first');
+    // The mail check's stand-in for the outside world, so a mail account can be saved; nothing is sent here.
+    const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib', 'mail-fixture.cjs');
+    server = await startServer(dataDir, await freePort(), 'first', { NODE_OPTIONS: `--require ${fixture}`, MAIL_FIXTURE_ASKED: path.join(dataDir, 'mail-asked'), MAIL_FIXTURE_CLOCK: path.join(dataDir, 'mail-clock'), MAIL_FIXTURE_SINK: '9' });
     const jars = {};
     const call = async (as, method, url, body, type = 'application/json') => {
       const headers = { 'content-type': type, accept: 'application/json', origin: server.base };
@@ -52,9 +56,9 @@ async function main() {
     };
     await signIn('admin');
     browser = await launch(bin);
-    const open = async (size, as, url = '/') => {
+    const open = async (size, as, url = '/', mode = 'light') => {
       const tab = new Tab(browser.cdp, {});
-      await tab.open(size, 'light', false);
+      await tab.open(size, mode, false);
       for (const c of jars[as]) await tab.cdp.send('Network.setCookie', { name: c.name, value: c.value, url: server.base, httpOnly: true }, tab.sid);
       await go(tab, url);
       return tab;
@@ -91,6 +95,7 @@ async function main() {
       })()`);
     };
 
+    const shot = async (tab, name) => { if (process.env.GS_SHOTS) { await sleep(700); fs.writeFileSync(path.join(process.env.GS_SHOTS, `get-started-${name}.png`), Buffer.from((await tab.cdp.send('Page.captureScreenshot', { format: 'png' }, tab.sid)).data, 'base64')); } };
     // A new owner, nothing made yet, at both widths.
     await person('olive', 'Olive Marsh', 'owner');
     for (const size of [1280, 390]) {
@@ -173,6 +178,38 @@ async function main() {
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the finished list'), `${size} member: the finished list does not open`);
       v = await look(tab);
       expect(v && v.starts.length === 0 && v.doneOpens === 0 && v.head === '2 of 2 done', `${size} member: the finished list is ${JSON.stringify(v)}`);
+      await tab.close();
+    }
+
+    // With mail set up, the app row says so and leads to Profile > Notices; the row itself still installs.
+    const mail = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'mail-account-pw', from: 'no-reply@example.com' };
+    expect((await call('olive', 'PUT', '/api/mail', mail)).status === 200, 'the mail account was not saved');
+    for (const size of [1280, 390]) {
+      const who = `kim${size}`;
+      await person(who, 'Kim Reed', 'member');
+      const tab = await open(size, who);
+      expect(await until(tab, `!!document.querySelector('[data-gs-notices]')`, 'the Notices link'), `${size} mail: no Notices link`);
+      const row = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="app"]'); const t = r.querySelector('.sdk-row-title'); return { title: t.textContent, cut: t.scrollWidth > t.clientWidth + 1, sideways: document.documentElement.scrollWidth - innerWidth, links: document.querySelectorAll('[data-gs-notices]').length }; })()`);
+      expect(row.title === 'Get the app and choose your notices' && !row.cut && row.sideways <= 0 && row.links === 1, `${size} mail: ${JSON.stringify(row)}`);
+      await shot(tab, `${size}-light-mail-on`);
+      if (process.env.GS_SHOTS) {
+        await call(who, 'PATCH', '/api/me', { themeMode: 'dark' });
+        const dark = await open(size, who, '/', 'dark');
+        await until(dark, `!!document.querySelector('[data-gs-notices]')`, 'the dark card');
+        await shot(dark, `${size}-dark-mail-on`);
+        await dark.close();
+        await call(who, 'PATCH', '/api/me', { themeMode: null });
+      }
+      await press(tab, '[data-gs-row="app"] .sdk-open');
+      expect(await until(tab, `!!document.querySelector('dialog[open]')`, 'how to install'), `${size} mail: the app row no longer installs`);
+      await go(tab, '/');
+      await until(tab, `!!document.querySelector('[data-gs-notices]')`, 'the card again');
+      await press(tab, '[data-gs-notices]');
+      expect(await until(tab, `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && /\\/profile[^ ]*#notices/.test(f.src) && f.contentDocument && f.contentDocument.getElementById('notice-by-email'); return !!e && e.offsetParent !== null; })()`, 'Profile > Notices'), `${size} mail: Notices did not open Profile on Notices`);
+      // A skipped row keeps the way there.
+      await call(who, 'PATCH', '/api/me/get-started', { skip: 'app' });
+      await go(tab, '/');
+      expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'skipped' && !!document.querySelector('[data-gs-notices]')`, 'the skipped row'), `${size} mail: the skipped row lost Notices`);
       await tab.close();
     }
   } finally {
