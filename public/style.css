@@ -3688,22 +3688,18 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   outline-offset: 2px;
 }
 
-/* A call control with words (Back to <space>): the round button as a pill, as tall as the others, a long name cut with
-   an ellipsis (the whole one is its tooltip and accessible name). */
-.fbtn.fbtn-label {
-  width: auto;
+/* A call control with words (Back to <space>): a Buttons-family button (system.css), as tall as the round ones beside it,
+   a long name cut with an ellipsis (the whole one is its tooltip and accessible name). */
+.btn.call-back {
+  --btn-h: var(--action-btn-h);
   max-width: 220px;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  font-size: var(--text-13);
-  font-weight: var(--weight-medium);
 }
 
-.fbtn.fbtn-label[hidden] {
+.btn.call-back[hidden] {
   display: none;
 }
 
-.fbtn.fbtn-label span {
+.btn.call-back span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4717,10 +4713,11 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
     padding: 8px;
     padding-bottom: max(6px, env(safe-area-inset-bottom));
   }
-  .fbtn {
+  .fbtn,
+  .call-back {
     --action-btn-h: 40px;
   }
-  .fbtn.fbtn-label {
+  .btn.call-back {
     max-width: 140px;
   }
 }
@@ -5198,7 +5195,8 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   padding-bottom: max(5px, env(safe-area-inset-bottom));
 }
 
-.canvas.compact .fbtn {
+.canvas.compact .fbtn,
+.canvas.compact .call-back {
   --action-btn-h: 34px;
 }
 
@@ -5230,7 +5228,8 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   display: none;
 }
 
-.canvas.tiny .fbtn {
+.canvas.tiny .fbtn,
+.canvas.tiny .call-back {
   --action-btn-h: 30px;
 }
 
