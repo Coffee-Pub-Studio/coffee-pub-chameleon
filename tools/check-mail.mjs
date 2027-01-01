@@ -228,6 +228,38 @@ await test('the connection goes to the address just checked, over TLS, and never
   }
 });
 
+await test('a server name that is public when saved and private when sending: no connection is made', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-rebind-'));
+  const lookup = dnsPromises.lookup;
+  const connect = net.Socket.prototype.connect;
+  let leadsTo = '93.184.216.34';
+  const asked = [];
+  dnsPromises.lookup = async () => [{ address: leadsTo, family: net.isIP(leadsTo) }];
+  net.Socket.prototype.connect = function (...args) {
+    const o = Array.isArray(args[0]) ? args[0][0] : args[0];
+    asked.push(o.host);
+    process.nextTick(() => this.destroy(Object.assign(new Error('refused by the check'), { code: 'ECONNREFUSED' })));
+    return this;
+  };
+  try {
+    const settings = new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => Buffer.alloc(32, 7)));
+    await settings.set({ ...ACCOUNT, site: 'https://play.example.com' });
+    const mail = mailLib.createMail({ configFor: () => settings.config() });
+    for (leadsTo of ['10.0.0.5', '127.0.0.1', '169.254.169.254', '::1', '::ffff:10.0.0.5']) {
+      assert.deepEqual(await mail.send({ ...base, kind: 'notices', person: leadsTo }), { sent: false, why: 'failed' }, leadsTo);
+      assert.deepEqual(asked, [], `${leadsTo}: nothing was connected to`);
+    }
+    // The same send while it is still public does connect, to that address: the count above means something.
+    leadsTo = '93.184.216.34';
+    await mail.send({ ...base, kind: 'notices', person: 'public' });
+    assert.deepEqual([...new Set(asked)], ['93.184.216.34']);
+  } finally {
+    dnsPromises.lookup = lookup;
+    net.Socket.prototype.connect = connect;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 await test('the mail account: what it may name, and a password that is sealed and never answered', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-account-'));
   try {
@@ -601,7 +633,8 @@ try {
       is(await call(server, 'PATCH', '/api/me/notices', { cookie: ana, body }), 400, `refused: ${JSON.stringify(body)}`, mailLib.SAY.noticesShape);
     }
     // A wrong link, then the right one; then it has done its work.
-    const wrong = await call(server, 'GET', `${link.slice(0, -2)}AA`, { accept: 'text/html' });
+    const changedLink = `${link.slice(0, -2)}${link.at(-2) === 'A' ? 'B' : 'A'}${link.at(-1)}`;
+    const wrong = await call(server, 'GET', changedLink, { accept: 'text/html' });
     is(wrong, 410, 'a changed link');
     assert.ok(wrong.text.includes(mailLib.SAY.ended));
     assert.equal(wrong.headers['cache-control'], 'no-store');
@@ -612,7 +645,7 @@ try {
     is(shown, 200, 'the link opens');
     assert.ok(shown.text.includes('<form method="post"') && shown.text.includes(mailLib.SAY.confirmButton));
     assert.equal((await call(server, 'GET', '/api/me', { cookie: ana })).json.email.confirmed, false, 'opening it confirms nothing');
-    is(await press(server, `${link.slice(0, -2)}AA`), 410, 'a changed link\'s button');
+    is(await press(server, changedLink), 410, 'a changed link\'s button');
     const ok = await press(server, link);
     is(ok, 200, 'the button confirms');
     assert.ok(ok.text.includes(mailLib.SAY.confirmed));
@@ -844,6 +877,41 @@ try {
     await server.stop();
   });
 
+  const ROUTES = [['GET', '/api/mail'], ['PUT', '/api/mail', { ...MAIL, from: 'taken@example.com' }], ['DELETE', '/api/mail'], ['POST', '/api/mail/test', { to: 'x@example.com' }]];
+
+  await test('a moderator, a set-up agent and a guest are refused on all four routes, and nothing changes', async () => {
+    const dir = path.join(work, 'who');
+    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', AGENT_SETUP: 'true', ENABLE_GUEST_DOOR: 'true' });
+    const { admin, ana, olga } = await people(server);
+    await setUpMail(server, olga);
+    const was = (await call(server, 'GET', '/api/mail', { cookie: olga })).json.mail;
+    // Ana moderates a space that is open to guests.
+    const anaKey = (await call(server, 'GET', '/api/me', { cookie: ana })).json.user.key;
+    const space = (await call(server, 'POST', '/api/spaces', { cookie: olga, body: { name: 'Cellar', members: [anaKey] } })).json.space.id;
+    const ticked = await call(server, 'PATCH', `/api/users/${anaKey}/spaces/${space}`, { cookie: admin, body: { permissions: { moderator: true } } });
+    is(ticked, 200, 'Ana is a moderator');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8')).users.find((u) => u.key === anaKey).spaces[space].permissions.moderator, true);
+    is(await call(server, 'PATCH', `/api/spaces/${space}`, { cookie: olga, body: { entry: 'guests' } }), 200, 'open to guests');
+    const door = await call(server, 'POST', '/api/guest-door', { body: { name: 'Sam', versions: {} } });
+    assert.ok(door.status < 300 && cookieOf(door), `a guest comes in: ${door.status} ${door.text}`);
+    const guest = cookieOf(door);
+    is(await call(server, 'GET', '/api/guest-door', { cookie: guest }), 200, 'the guest\'s session works');
+    is(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true, setupAgents: true } }), 200, 'set-up agents on');
+    const agent = await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true, kind: 'setup' } });
+    is(agent, 201, 'a set-up agent is made');
+    const token = (await call(server, 'POST', `/api/users/${agent.json.user.key}/token`, { cookie: admin })).json.token;
+    assert.equal((await call(server, 'GET', '/api/agent/me', { token })).json.kind, 'setup', 'its token works');
+    const sent = sink.messages.length;
+    for (const [method, url, body] of ROUTES) {
+      is(await call(server, method, url, { cookie: ana, body }), 403, `a moderator: ${method} ${url}`);
+      is(await call(server, method, url, { token, body }), 403, `a set-up agent: ${method} ${url}`);
+      is(await call(server, method, url, { cookie: guest, body }), 401, `a guest: ${method} ${url}`);
+    }
+    assert.deepEqual((await call(server, 'GET', '/api/mail', { cookie: olga })).json.mail, was, 'the account is as it was');
+    assert.equal(sink.messages.length, sent, 'and nothing was sent');
+    await server.stop();
+  });
+
   await test('a hosted environment: its own host name always, and no port or scheme from a member\'s request', async () => {
     const dir = path.join(work, 'hosted');
     const server = await startServer(dir, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', ADMIN_PASSWORD: 'host-password-1' });
@@ -875,6 +943,13 @@ try {
     assert.ok(two.status < 300, two.text);
     const bea = await signedIn('bree', '/api/login', { login: 'bea', password: 'bea-password-1' });
     is(await at('bree', 'PUT', '/api/mail', { cookie: bea, body: MAIL }), 200, 'Bree still saves');
+    // An owner of one environment is nobody in another.
+    is(await at('acme', 'GET', '/api/mail', { cookie: olga }), 200, 'Olga owns Acme');
+    const sent = sink.messages.length;
+    for (const [method, url, body] of ROUTES) is(await at('bree', method, url, { cookie: olga, body }), 401, `another environment's owner: ${method} ${url}`);
+    const bree = (await at('bree', 'GET', '/api/mail', { cookie: bea })).json.mail;
+    assert.deepEqual([bree.configured, bree.from], [true, MAIL.from], 'Bree\'s account is as it was');
+    assert.equal(sink.messages.length, sent, 'and nothing was sent');
     await server.stop();
   });
 } finally {
