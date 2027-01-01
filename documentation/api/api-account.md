@@ -10,17 +10,27 @@ A guest is a person with a link and no account. "Signed in" means a session; an 
 
 | Route | Who | What it does |
 |---|---|---|
-| `POST /api/logout` | Anyone | Clears the session cookie. 200 `{ ok: true }`. |
-| `POST /api/login/verify` `{ code, remember?, pending? }` | Someone whose first step passed | The second step. `code` is an authenticator code or a recovery code. `pending` is the short-lived token from the first step; the cookie carries it too. On success 200 `{ user, token }`, the session cookie is set, and `remember` also sets the trusted-browser cookie. 401 `sign in again` when the step is gone or the token is not valid, 401 `wrong code`, 429 `too many attempts, try again in a few minutes` (a wrong code counts like a wrong password). |
-| `POST /api/me/mfa/start` | Signed in, or holding an enrolment token | Makes a new secret, kept unconfirmed until `enable`; another `start` replaces it. 200 `{ otpauth, qr, secret }` (`qr` is an SVG). 401 `sign in first`. |
-| `POST /api/me/mfa/enable` `{ code }` | The same | Confirms the secret with a code. 200 `{ recoveryCodes, user, token }`: the recovery codes are shown this once. 400 `start enrolment again` (none started, or started over an hour ago), 401 `wrong code`. |
-| `POST /api/me/mfa/disable` `{ code }` | Signed in | Turns the second step off. 200 `{ ok: true, token }`. 400 `no second factor to disable`, 403 when the environment requires one for this account, 401 `wrong code`. |
-| `POST /api/me/mfa/reset` `{ password }` | An owner or the admin, only while `ADMIN_MFA_LOCKOUT_BYPASS` is on | The way back in for someone who lost their means of making a code. 200 `{ ok: true, token }`. 403 when the bypass is off or the account may not use it, 401 `wrong password`. |
+| `POST /api/logout` | Anyone | Clears the session cookie. The trusted-browser cookie stays, so a remembered browser still skips the code. 200 `{ ok: true }`. |
+| `POST /api/login/verify` `{ code, remember?, pending? }` | Someone whose first step passed | The second step. `code` is an authenticator code or a recovery code. `pending` is the short-lived token from the first step; the cookie carries it too. On success 200 `{ user, token }`, the session cookie is set, and `remember` also sets the trusted-browser cookie. 401 `sign in again` when the step is gone or the token is not valid, 401 `wrong code`, 429 `too many attempts, try again in a few minutes` (a wrong code counts like a wrong password; see "Wrong passwords and codes" below). The trusted-browser cookie is good for skipping the code only: it is never a session. |
+| `POST /api/me/mfa/start` `{ password?, code? }` | Signed in, or holding an enrolment token while the account has no second step | Makes a new secret, kept unconfirmed until `enable`; another `start` replaces it. Until `enable` the account has no second step and none is asked for. An account that already has one sends its `password`, or a `code` (an authenticator code or a recovery code): 403 `Enter your password, or a code from your authenticator app, to replace two-step sign-in.` with neither, 401 `wrong password` or `wrong code`, 429 as below. 200 `{ otpauth, qr, secret }` (`qr` is an SVG). 401 `sign in first`. 403 `Two-step sign-in can't be turned on for a demo account.` |
+| `POST /api/me/mfa/enable` `{ code }` | The same | Confirms the secret with a code. 200 `{ recoveryCodes, user, token }`: the recovery codes are shown this once. 400 `start enrolment again` (none started, or started over an hour ago), 401 `wrong code`, 403 for a demo account as above. |
+| `POST /api/me/mfa/disable` `{ code }` | Signed in | Turns the second step off. 200 `{ ok: true, token }`. 400 `no second factor to disable`, 403 when the environment requires one for this account, 401 `wrong code`, 429 as below. |
+| `POST /api/me/mfa/reset` `{ password }` | An owner or the admin, only while `ADMIN_MFA_LOCKOUT_BYPASS` is on | The way back in for someone who lost their means of making a code. 200 `{ ok: true, token }`. 403 when the bypass is off or the account may not use it, 401 `wrong password`, 429 as below. |
 | `DELETE /api/users/:key/mfa` | An owner or the admin | Resets another person's second step; they are signed out everywhere. 200 `{ ok: true }`. 400 for your own account (use disable) and for the server's admin; 404 `no such user`. |
 | `GET /login/verify` | Anyone | The page for the second step, for an account that has one. A person already fully signed in is sent to `next`. |
 | `GET /login/enrol` | Anyone | The same page, for an account the environment requires a second step for and that has none yet. The same redirect. |
 
 The four `/api/me/mfa/*` routes answer 403 `two-step sign-in is not offered on this server` where it is not offered.
+
+**Wrong passwords and codes.** Every route that checks a password or a code counts the wrong ones, in memory:
+
+- 10 wrong from one address in 15 minutes: 429 `too many attempts, try again in a few minutes`. Only a finished sign-in, with no code still owed, takes failures off the count, and only those at that same account.
+- The same 10 for one address at one login, across every environment and the console.
+- After 10 wrong at one login, from whatever addresses, each further try at it waits before it is answered: 1 second, doubling to 8, until 15 minutes have passed with no wrong one. It is never refused for this. Passwords and codes are counted apart.
+
+The console's own routes (`POST /api/host/login`, `/api/host/login/verify`, `/api/host/logout` and `/api/host/me/mfa/*`) follow the same rules.
+
+**Ending sessions.** A new password, a personal link made or turned off, and a second step turned on, replaced, reset, turned off or passed with a recovery code each end every session and trusted browser of that account for good (the browser where a person changes their own second step is signed in afresh). For a host admin that includes their sessions inside every environment.
 
 ## A person's own colours and call settings
 

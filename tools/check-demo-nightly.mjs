@@ -208,6 +208,12 @@ await part('the switch, and a night\'s reset on a real hosted server', async () 
 
     // Started again in the hour with alpha's switch on: it looks at once and resets alpha's demo.
     await stop();
+    // One demo person has two-step sign-in on from before demo accounts were refused it: the night's run clears it.
+    const alphaFile = path.join(dataDir, 'environments', 'alpha', 'app.json');
+    const readMia = () => JSON.parse(fs.readFileSync(alphaFile, 'utf8')).users.find((u) => u.login === 'mia');
+    const app = JSON.parse(fs.readFileSync(alphaFile, 'utf8'));
+    app.users.find((u) => u.login === 'mia').mfa = { secret: 'aesgcm$00$00$00', enrolledAt: '2026-01-01T00:00:00.000Z', recovery: [], version: 1, lastStep: null, pending: null };
+    fs.writeFileSync(alphaFile, JSON.stringify(app));
     boot();
     await up();
     let lines = [];
@@ -216,6 +222,7 @@ await part('the switch, and a night\'s reset on a real hosted server', async () 
     assert.equal(lines[0].reason, 'The nightly demo reset ran.', JSON.stringify(lines[0]));
     assert.equal(lines[0].detail, 'alpha: Reset Travel demo.');
     assert.equal(lines[0].env, 'host');
+    assert.equal(readMia().mfa, null, 'the two-step sign-in is cleared');
     const login2 = await call('POST', 'admin', '/api/host/login', HOST);
     admin = { cookie: login2.cookie };
     const envs = (await call('GET', 'admin', '/api/host/environments', undefined, admin)).json.environments;
