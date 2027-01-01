@@ -2165,6 +2165,10 @@ function requireMfaOffered(req, res, next) {
   next();
 }
 
+// A demo account's sign-in is shared with whoever tries the demo, so none of them may put a second factor on it and lock the
+// others out: starting and confirming one are refused. Turning one off and the resets stay, since they only take one away.
+const DEMO_NO_MFA = 'Two-step sign-in can\'t be turned on for a demo account.';
+
 // Checks a code against this person's own factor: a TOTP code (recording the step used, so it cannot be
 // replayed) or a recovery code (spending it, which bumps mfa.version and so signs out every other session and
 // trusted browser -- using one means the normal device is unavailable, a security-relevant event in its own
@@ -6110,6 +6114,7 @@ app.delete('/api/me/spaces/:spaceId/pin', noGuestPins, requireUser, (req, res) =
 // never again), and -- when there was no session to begin with -- signs the person in with the same answer.
 app.post('/api/me/mfa/start', requireMfaOffered, async (req, res) => {
   if (!mfaSubject(req)) return res.status(401).json({ error: 'sign in first' });
+  if (mfaSubject(req).demo) return res.status(403).json({ error: DEMO_NO_MFA });
   const tries = signInTries(req, limiter, mfaSubject(req).login, { codes: true });
   if (auth.hasFactor(mfaSubject(req)) && await tries.refused()) return tooManyTries(req, res);
   const user = mfaSubject(req);
@@ -6128,6 +6133,7 @@ app.post('/api/me/mfa/start', requireMfaOffered, async (req, res) => {
 app.post('/api/me/mfa/enable', requireMfaOffered, (req, res) => {
   const user = mfaSubject(req);
   if (!user) return res.status(401).json({ error: 'sign in first' });
+  if (user.demo) return res.status(403).json({ error: DEMO_NO_MFA });
   const pending = user.mfa?.pending;
   if (!pending || Date.now() - new Date(pending.startedAt).getTime() > 3600000) {
     return res.status(400).json({ error: 'start enrolment again' });

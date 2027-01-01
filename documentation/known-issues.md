@@ -321,7 +321,7 @@ Workaround: run the seeder only on a throwaway environment. See [Getting Started
 
 ## The demo loader still resets a demo person who is a member of a real space
 
-A demo person is an account an earlier load made and marked (`demo: true`; #884), and only such an account is ever given a new password. A load refuses an account with a demo person's login that was not made by a demo, one with another name or role, one with two-step sign-in on, and a host admin. A demo person who moderates a real space, by the API or by a stored moderator tick, is refused before any change since #909. But a demo person whom someone has since put in a real space as an ordinary member is still a demo person: the next load resets their password with the rest.
+A demo person is an account an earlier load made and marked (`demo: true`; #884), and only such an account is ever given a new password. A load refuses an account with a demo person's login that was not made by a demo, one with another name or role, and a host admin. A demo person who moderates a real space, by the API or by a stored moderator tick, is refused before any change since #909. But a demo person whom someone has since put in a real space as an ordinary member is still a demo person: the next load resets their password with the rest.
 
 Workaround: do not put a demo person into a real space; make a real account instead.
 
@@ -582,12 +582,6 @@ Workaround: reload the page.
 An owner's **Download a copy** (and the host's backup) reads and zips the environment's folder in one go, and the server answers nothing else while it does. A large environment makes that long. A fix is planned as its own piece of work: streaming the zip, a size cap, one at a time and a rate limit.
 
 Workaround: ask for a copy when the environment is quiet, and keep the environment small.
-
-## A host admin's password alone opens every environment
-
-A host admin signs in to any environment with the host password, even when that host admin uses a second step at the console. This is read as code only, not tried live. A GitHub issue is to be filed.
-
-Workaround: give the host password only to people you would trust with every environment, and keep it long and unique.
 
 ## An owner's copy still carries some personal details
 

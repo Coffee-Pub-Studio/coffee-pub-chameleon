@@ -9,7 +9,8 @@
  *     was changed on keeps its sessions;
  *   a remembered browser's cookie is no session, and signing out keeps it: the next sign-in there skips the code;
  *   the host admin's password and second step end its sessions inside environments;
- *   replacing a second step asks for the password or a code, and a half-finished set-up is no second step.
+ *   replacing a second step asks for the password or a code, a half-finished set-up is no second step, and a demo account
+ *     can't turn one on.
  * The servers are live, on throwaway data; nothing here needs a call service.
  */
 import assert from 'node:assert/strict';
@@ -294,6 +295,17 @@ await test('where a second step is required: an unfinished set-up starts again, 
     assert.equal((await call(server, 'POST', '/api/me/mfa/enable', { body: { pending: second.pending, code: auth.totpCode(started.json.secret) } })).status, 200);
     for (const url of ['/api/me/mfa/start', '/api/me/mfa/enable']) assert.equal((await call(server, 'POST', url, { body: { pending: first.pending, code: '000000', password: PASSWORD } })).status, 401, url);
   } finally { await asBoss('PATCH', '/api/settings', { mfaRequired: false }); }
+});
+await test('a demo account can\'t turn a second step on, signed in or from a set-up step', async () => {
+  const made = await asBoss('POST', '/api/users', { login: 'lou', displayName: 'Lou', password: PASSWORD, demo: true });
+  assert.equal(made.status, 201, made.text);
+  const session = (await login('lou')).set[S];
+  const refused = [403, { error: 'Two-step sign-in can\'t be turned on for a demo account.' }];
+  const both = async (opts) => { for (const url of ['/api/me/mfa/start', '/api/me/mfa/enable']) { const r = await call(server, 'POST', url, opts); assert.deepEqual([r.status, r.json], refused, url); } };
+  await both({ cookies: { [S]: session }, body: { code: '000000' } });
+  assert.equal((await asBoss('PATCH', '/api/settings', { mfaRequired: true })).status, 200);
+  try { await both({ body: { pending: (await login('lou')).json.pending, code: '000000' } }); } finally { await asBoss('PATCH', '/api/settings', { mfaRequired: false }); }
+  assert.ok((await login('lou')).json.user, 'it still signs in on the password');
 });
 await test('an account nothing was changed on keeps the sessions it had', async () => {
   const p = await person('kim');

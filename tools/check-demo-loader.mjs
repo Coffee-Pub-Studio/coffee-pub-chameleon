@@ -507,26 +507,37 @@ try {
     // `demo` on POST /api/users is true or false only.
     assert.equal((await K.api('POST', '/api/users', { login: 'odd', displayName: 'Odd', password: 'odd-password-12', demo: 'yes' })).status, 400);
   });
-  await step('(k) a demo person with two-step sign-in on is refused before any password changes', async () => {
-    const auth = require(path.join(ROOT, 'server', 'auth.js'));
+  await step('(k) a demo account can\'t turn two-step sign-in on, and one that has it from before is cleared by the next load', async () => {
     const M = await travelServer();
     const first = await M.run();
     const pw = Object.fromEntries(first.people.map((p) => [p.login, p.password]));
-    const signIn = async (login, password) => {
-      const r = await fetch(`${M.base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, password }) });
-      return { status: r.status, cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') };
+    const signIn = async (s, login, password) => {
+      const r = await fetch(`${s.base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ login, password }) });
+      return { status: r.status, json: await r.json(), cookie: r.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') };
     };
-    const lee = await signIn('lee', pw.lee);
-    assert.equal(lee.status, 200);
-    const started = await fetch(`${M.base}/api/me/mfa/start`, { method: 'POST', headers: { cookie: lee.cookie, 'content-type': 'application/json' }, body: '{}' }).then((r) => r.json());
-    const on = await fetch(`${M.base}/api/me/mfa/enable`, { method: 'POST', headers: { cookie: lee.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ code: auth.totpCode(started.secret) }) });
-    assert.equal(on.status, 200, 'lee turned two-step sign-in on');
-    await M.api('DELETE', `/api/spaces/${first.space.id}`);
-    const state = async () => JSON.stringify([(await M.api('GET', '/api/spaces')).json.spaces.map((x) => x.id), (await M.api('GET', '/api/users')).json.users.map((u) => [u.login, u.role])]);
-    const before = await state();
-    await rejects(M.run(), /^The demo person "lee" has two-step sign-in on, so the demo can't sign in as them\. Turn it off or remove the account first\.$/, 'two-step sign-in on');
-    assert.equal(await state(), before, 'nothing was made or changed');
-    for (const l of ['mia', 'sam']) assert.equal((await signIn(l, pw[l])).status, 200, `${l}'s old password still works`);
+    const lee = await signIn(M, 'lee', pw.lee);
+    assert.ok(lee.json.user);
+    for (const part of ['start', 'enable']) {
+      const r = await fetch(`${M.base}/api/me/mfa/${part}`, { method: 'POST', headers: { cookie: lee.cookie, 'content-type': 'application/json' }, body: JSON.stringify({ code: '000000' }) });
+      assert.deepEqual([r.status, await r.json()], [403, { error: 'Two-step sign-in can\'t be turned on for a demo account.' }], part);
+    }
+    // Put on by hand, as an account from before the rule may have it: lee, and kim, who is no demo person.
+    await M.api('POST', '/api/users', { login: 'kim', displayName: 'Kim Other', role: 'member', password: 'kim-password-1' });
+    const gone = new Promise((r) => M.child.once('exit', r));
+    M.child.kill('SIGTERM');
+    await gone;
+    const file = path.join(M.dataDir, 'app.json');
+    const app = JSON.parse(fs.readFileSync(file, 'utf8'));
+    for (const u of app.users) if (['lee', 'kim'].includes(u.login)) u.mfa = { secret: 'aesgcm$00$00$00', enrolledAt: '2026-01-01T00:00:00.000Z', recovery: [], version: 1, lastStep: null, pending: null };
+    fs.writeFileSync(file, JSON.stringify(app));
+    const S = await boot({ DATA_DIR: M.dataDir });
+    const enrolled = async () => (await S.api('GET', '/api/users')).json.users.filter((u) => u.mfaEnrolled).map((u) => u.login).sort();
+    assert.deepEqual(await enrolled(), ['kim', 'lee']);
+    assert.equal((await signIn(S, 'lee', pw.lee)).json.mfaRequired, true, 'locked out until the reset');
+    const again = await S.run();
+    assert.deepEqual(await enrolled(), ['kim'], 'the demo person\'s is cleared, and nobody else\'s');
+    const now = again.people.find((p) => p.login === 'lee').password;
+    assert.ok((await signIn(S, 'lee', now)).json.user, 'the new password alone signs in');
   });
   await step('(k) a file naming a writer who is not one of its people is refused before anything is made', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-files-'));

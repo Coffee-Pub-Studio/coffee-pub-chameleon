@@ -243,16 +243,19 @@ function makeClient({ base, headers = {}, fetchImpl = fetch }) {
 
 // --- the fences: what a load or a removal may touch, each decided the same way for both ---------------------------------
 // Why an account with a demo person's login is NOT that demo person, or null when it is: an account a demo load made
-// (`demo: true`, never a host admin) with the file's display name and role, and no two-step sign-in (the loader signs in as
-// each demo person with a password only, so with two-step sign-in on it could not). { why, fix, mfa? }: a sentence each, and
-// `mfa: true` when that is the only reason.
+// (`demo: true`, never a host admin) with the file's display name and role. { why, fix }: a sentence each. Two-step sign-in
+// is no reason: a demo account can't turn it on, and one that has it from before is cleared (clearTwoStep).
 function notDemoPerson(found, p, word) {
   const rename = 'Rename or remove it first.';
   if (found.displayName !== p.displayName) return { why: `An account called "${p.login}" already exists and is not a demo person (its name is not ${p.displayName}), so it is left alone.`, fix: rename };
   if (found.demo !== true || found.hostAdmin) return { why: `An account called "${p.login}" already exists and was not made by a demo, so it is left alone.`, fix: rename };
   if (found.role !== (p.role || 'member')) return { why: `An account called "${p.login}" is ${word(found.role, { a: true })} here, not a demo ${word(p.role || 'member')}, so it is left alone.`, fix: rename };
-  if (found.mfaEnrolled) return { why: `The demo person "${p.login}" has two-step sign-in on, so the demo can't sign in as them.`, fix: 'Turn it off or remove the account first.', mfa: true };
   return null;
+}
+// Takes a demo person's two-step sign-in off before the loader signs in as them: it has their password only. After every
+// refusal has passed, and only ever for an account notDemoPerson (or the cast update's own test) has let through.
+async function clearTwoStep(ok, found) {
+  if (found.mfaEnrolled) await ok('caller', 'DELETE', `/api/users/${found.key}/mfa`);
 }
 // The real space a demo person is or was a moderator of ({ name, member }), or null. A space made by a demo load is one whose
 // description starts with MARKER; any other space is a real one. Read two ways: the moderator tick per space in GET /api/users
@@ -374,7 +377,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
     return { status: r.status, json };
   };
   // UPDATE THE PEOPLE: re-apply the cast's names and pictures to the cast accounts this environment already has, and nothing
-  // else (no space, no module, no data). Only an account a demo load made (`demo: true`, a plain member, no two-step sign-in)
+  // else (no space, no module, no data). Only an account a demo load made (`demo: true`, with the cast's role)
   // is touched; a real person who has a cast login is named in `skipped` and left alone. Their passwords are changed, as
   // an import changes them, to sign in and send the pictures, and are returned once.
   if (updatePeople) {
@@ -383,8 +386,8 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
       const found = existing.find((u) => u.login === c.login);
       if (!found) continue;
       if (found.demo !== true || found.hostAdmin || found.role !== (c.role || 'member')) { skipped.push({ module: 'people', why: `The account "${c.login}" was not made by a demo, so it was left alone.` }); continue; }
-      if (found.mfaEnrolled) { skipped.push({ module: 'people', why: `The demo person "${c.login}" has two-step sign-in on, so they were not updated.` }); continue; }
       const pass = password();
+      await clearTwoStep(ok, found);
       await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass, displayName: c.displayName });
       await signIn(c.login, c.login, pass);
       for (const [slot, spec] of Object.entries(c.images || {})) {
@@ -397,8 +400,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   }
   // Only an account a demo load made (`demo: true`, set when it was made), with the file's name and role, is a demo person and
   // may be given a new password. A real person who happens to have the same login and name is never taken over.
-  // Refused here, before anything is changed (notDemoPerson): an account that is not the demo person, and a demo person with
-  // two-step sign-in on (the run would stop after the passwords were changed).
+  // Refused here, before anything is changed (notDemoPerson): an account that is not the demo person.
   for (const p of file.people) {
     const found = existing.find((u) => u.login === p.login);
     if (!found) continue;
@@ -464,7 +466,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   for (const p of file.people) {
     pass[p.login] = password();
     const found = existing.find((u) => u.login === p.login);
-    if (found) { await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass[p.login] }); keys[p.login] = found.key; }
+    if (found) { await clearTwoStep(ok, found); await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass[p.login] }); keys[p.login] = found.key; }
     else keys[p.login] = (await ok('caller', 'POST', '/api/users', { login: p.login, displayName: p.displayName, role: p.role || 'member', password: pass[p.login], demo: true })).user.key;
     people.push({ login: p.login, displayName: p.displayName, key: keys[p.login], password: pass[p.login] });
   }
@@ -656,7 +658,7 @@ async function removeDemo({ base, templateId, session = {}, headers = {}, fetchI
     const found = existing.find((u) => u.login === p.login);
     if (!found || found.key === me.user.key) continue;
     const not = notDemoPerson(found, p, word);
-    if (not) { kept.push({ login: p.login, why: not.mfa ? `The demo person "${p.login}" has two-step sign-in on, so they were left alone.` : not.why }); continue; }
+    if (not) { kept.push({ login: p.login, why: not.why }); continue; }
     const m = await realModeratorOf(p, found, allSpaces, isDemoSpace, moderatesOf);
     if (m) { kept.push({ login: p.login, why: `The demo person "${p.login}" ${m.member ? 'is' : 'was'} ${word('moderator', { a: true })} of "${clip(m.name, 60)}", a real ${word('space')}, so they were left alone.` }); continue; }
     let why = null;
