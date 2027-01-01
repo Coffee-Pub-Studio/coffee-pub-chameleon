@@ -27,6 +27,9 @@ const FIXED_WORKSPACE_SETTINGS = Object.freeze({
   research: Object.freeze([]),
   travel: Object.freeze([]),
   vault: Object.freeze([]),
+  invoices: Object.freeze([]),
+  studyguide: Object.freeze([]),
+  timesheets: Object.freeze([]),
 });
 
 module.exports = { FIXED_WORKSPACE_SETTINGS };

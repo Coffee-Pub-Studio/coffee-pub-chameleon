@@ -1028,7 +1028,9 @@ try {
     assert.deepEqual((await asAdmin('GET', '/api/spaces')).json.spaces.find((s) => s.id === trip.id).phases, {}, 'on the list');
     assert.equal('phases' in stored(), false, 'nothing stored');
     assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: { trip: { start: '2026-10-01' } } })), [400, { error: 'There is no phase called "trip".' }]);
-    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: {} })), [200, { space: { ...trip, phases: {}, welcomeShow: 'once', welcomeEvery: 5 } }], 'an empty set is allowed and stores nothing (an editor\'s answer states the welcome note\'s how-often defaults, stored as nothing)');
+    const { phaseStamp } = (await asAdmin('GET', '/api/presence')).json.spaces.find((s) => s.id === trip.id);
+    assert.match(phaseStamp, /^[0-9a-f]{16}$/, 'presence says the stamp of the phases in force');
+    assert.deepEqual(answer(await asAdmin('PATCH', `/api/spaces/${trip.id}`, { phases: {} })), [200, { space: { ...trip, phases: {}, welcomeShow: 'once', welcomeEvery: 5, phaseStamp } }], 'the answer carries the same stamp as presence; an empty set is allowed and stores nothing (an editor\'s answer states the welcome note\'s how-often defaults, stored as nothing)');
     assert.equal('phases' in stored(), false);
     assert.equal((await asAdmin('POST', `/api/spaces/${trip.id}/phases/cover`, { day: '2026-10-09' })).status, 204, 'nothing to move without phases');
   });
