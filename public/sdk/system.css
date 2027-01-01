@@ -4052,8 +4052,11 @@ dialog.sdk-dialog-confirm:not([open]) { display: none; }
 .sdk-dialog-confirm .sdk-dialog-body[hidden] { display: none; }
 /* The welcome note's text (hostText.markdown's output, set by confirm.js's html option): paragraphs, a list, links. */
 .sdk-welcome { display: flex; flex-direction: column; gap: var(--space-3); color: var(--text-muted); overflow-wrap: anywhere; }
-.sdk-welcome > :is(p, ul) { margin: 0; }
-.sdk-welcome ul { padding-left: 1.25em; }
+.sdk-welcome > :is(p, ul, ol, blockquote, h1, h2, h3) { margin: 0; }
+.sdk-welcome :is(ul, ol) { padding-left: 1.5em; }
+.sdk-welcome :is(h1, h2, h3) { color: var(--text-primary); font-size: var(--text-14); font-weight: var(--weight-strong); }
+.sdk-welcome h1 { font-size: var(--text-18); }
+.sdk-welcome h2 { font-size: var(--text-16); }
 .sdk-welcome strong { color: var(--text-primary); }
 .sdk-welcome a { color: var(--text-link); }
 .sdk-dialog-confirm .sdk-dialog-body > p { margin: 0; overflow-wrap: anywhere; }

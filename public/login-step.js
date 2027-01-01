@@ -5,6 +5,7 @@ import { loadBranding, api } from '/brand.js';
 import { mountEnrolment } from '/mfa-enrol.js';
 import { sameSiteNext } from '/next-address.js';
 import { word } from '/words.js';
+import { agreementSteps, agreeNote } from '/agreement-steps.js';
 
 const $ = (id) => document.getElementById(id);
 const mode = location.pathname.endsWith('/agree') ? 'agree' : location.pathname.endsWith('/enrol') ? 'enrol' : 'verify';
@@ -17,44 +18,38 @@ if (mode === 'agree') {
   $('agree').hidden = false;
   let docs = [];
   const fail = (text) => { $('agree-error').textContent = text; $('agree-error').hidden = false; };
-  // The texts are drawn as text, paragraph by paragraph, never as markup. (The safe Markdown reader lives in
-  // /sdk/host.js, which the agreement gate keeps closed until the person has agreed.)
+  const steps = agreementSteps($('agree-docs'), [$('agree-name').closest('label'), $('agree-note'), $('agree-go')]);
+  // The safe Markdown reader the texts are drawn with. Loaded for this step only; the agreement gate leaves /sdk/ open.
+  const reader = new Promise((done, failed) => {
+    const script = document.createElement('script');
+    script.src = '/sdk/host.js';
+    script.addEventListener('load', done);
+    script.addEventListener('error', () => failed(new Error("Couldn't show the text. Reload the page.")));
+    document.head.append(script);
+  });
   const draw = (list) => {
-    const box = $('agree-docs');
-    box.textContent = '';
-    for (const d of list) {
-      const section = document.createElement('section');
-      section.className = 'agree-doc mfa-block';
-      const h = document.createElement('h2');
-      h.textContent = d.title || d.id;
-      section.append(h);
-      for (const part of String(d.text || '').split(/\n{2,}/)) {
-        if (!part.trim()) continue;
-        const p = document.createElement('p');
-        p.textContent = part.trim();
-        section.append(p);
-      }
-      box.append(section);
-    }
+    if (list.length) $('agree-note').textContent = agreeNote(list);
+    steps.show(list);
   };
   // The guest door (plan-access-bundle.md, step 4): with no account and the door open, the same page asks for a name and
   // enters through POST /api/guest-door, which records the typed name, the versions and the date.
   let guest = false;
-  api('GET', '/api/agreements').then((a) => {
+  api('GET', '/api/agreements').then(async (a) => {
     guest = a.mode === 'guest';
     if (guest) {
       document.title = `Continue as ${word('guest')}`;
-      $('agree-lede').textContent = a.required && a.docs.length ? `Read this, then type a name to come in as ${word('guest', { a: true })}.` : `Type a name to come in as ${word('guest', { a: true })}.`;
+      $('agree-lede').textContent = a.required && a.docs.length ? `Read ${a.docs.length > 1 ? 'these' : 'this'}, then type a name to come in as ${word('guest', { a: true })}.` : `Type a name to come in as ${word('guest', { a: true })}.`;
       $('agree-name').closest('label').firstChild.textContent = 'Your name';
       $('agree-name').autocomplete = 'nickname';
-      $('agree-note').textContent = a.required && a.docs.length ? 'Type your name to agree to the text above.' : '';
+      if (!(a.required && a.docs.length)) $('agree-note').textContent = '';
       $('agree-out').textContent = 'Back to sign in';
       $('agree-out').href = '/login';
       if (!(a.required && a.docs.length)) $('agree-go').lastChild.textContent = ' Continue';
-    } else if (!a.required || !a.docs.length) { location.href = next; return; }
+    } else if (!a.required || !a.docs.length) { location.href = next; return; } else if (a.docs.length > 1) $('agree-lede').textContent = 'Read these, then agree to come in.';
     docs = a.docs || [];
+    if (docs.length) await reader;
     draw(docs);
-  }, (err) => fail(err.message));
+  }).catch((err) => fail(err.message));
   $('agree').addEventListener('submit', async (event) => {
     event.preventDefault();
     $('agree-error').hidden = true;
@@ -68,7 +63,7 @@ if (mode === 'agree') {
       else await api('POST', '/api/agreements/accept', { versions });
       location.href = guest && next === '/' ? '/guest' : next;
     } catch (err) {
-      fail(err.status === 409 ? 'The text has changed. It is shown again below; read it, then agree.' : err.message);
+      fail(err.status === 409 ? 'The text has changed. Read it again, then agree.' : err.message);
       if (err.status === 409) api('GET', '/api/agreements').then((a) => { docs = a.docs; draw(docs); }, () => {});
       $('agree-go').disabled = false;
     }

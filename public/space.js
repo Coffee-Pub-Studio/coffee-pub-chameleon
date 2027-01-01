@@ -45,6 +45,7 @@ import { iconPicker } from '/icon-picker.js';
 import { copyOrShow } from '/prompt.js';
 import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
+import { agreementSteps, agreeNote } from '/agreement-steps.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
 import { agentMark, agentName } from '/agent-name.js';
@@ -1306,28 +1307,19 @@ async function enterFromCard(spaceId, place = '') {
 }
 
 let presenceRead = false; // presence has answered once: a space not in it is not mine
-// The texts a guest agrees to by typing their name (TERMS_FILE, NDA_FILE), shown on a guest link's form: drawn as text,
-// never as markup. The versions go with the name; the server records them.
+// The texts a guest agrees to by typing their name (TERMS_FILE, NDA_FILE), shown on a guest link's form one at a time, the name
+// with the last (agreement-steps.js, as on the agreement page). The versions go with the name; the server records them.
 let guestDocs = [];
+let guestSteps = null;
 async function showGuestDocs() {
   try {
     const a = await api('GET', '/api/agreements');
     guestDocs = a.required && Array.isArray(a.docs) ? a.docs : [];
   } catch { guestDocs = []; }
-  const box = $('guest-docs');
-  box.textContent = '';
-  for (const d of guestDocs) {
-    const h = document.createElement('h2');
-    h.textContent = d.title || d.id;
-    box.append(h);
-    for (const part of String(d.text || '').split(/\n{2,}/)) {
-      if (!part.trim()) continue;
-      const p = document.createElement('p');
-      p.textContent = part.trim();
-      box.append(p);
-    }
-  }
-  box.hidden = $('guest-docs-note').hidden = !guestDocs.length;
+  guestSteps ||= agreementSteps($('guest-docs'), [$('guest-name').closest('label'), $('guest-join').querySelector('button[type="submit"]'), $('guest-docs-note')]);
+  guestSteps.show(guestDocs);
+  if (guestDocs.length) $('guest-docs-note').textContent = agreeNote(guestDocs);
+  else $('guest-docs-note').hidden = true;
 }
 // The note over a guest's page: who they are in as, and Leave. A door guest leaves to the sign-in page; a guest by a link has
 // no session to end, so Leave shows the link's name form again.
@@ -10903,8 +10895,8 @@ async function init() {
       $('guest-space-name').textContent = `${verb('enter')} ${info.spaceName}`;
       guestSpaceName = info.spaceName; // a guest's anchor: the space's name, before entering too
       updateCrumb();
+      await showGuestDocs(); // before the form shows, so the name never shows first and then goes
       $('guest-join').hidden = false;
-      await showGuestDocs();
       $('guest-join').dataset.spaceId = info.spaceId;
       $('guest-join').dataset.spaceName = info.spaceName;
     } catch (err) {

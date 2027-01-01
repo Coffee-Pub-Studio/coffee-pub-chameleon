@@ -1418,7 +1418,8 @@ test('host.util.markdown: the lines before a list are drawn before it, not after
   assert.equal(sdkText.markdown('Body\n\nLinks:\n- A: https://a.example\nExternal source'), '<p>Body</p><p>Links:</p><ul><li>A: <a href="https://a.example" target="_blank" rel="noopener noreferrer">https://a.example</a></li></ul><p>External source</p>');
   assert.equal(sdkText.markdown('- one\n- two'), '<ul><li>one</li><li>two</li></ul>');
   assert.equal(sdkText.markdown('Para\n- a\nAfter'), '<p>Para</p><ul><li>a</li></ul><p>After</p>');
-  assert.equal(sdkText.markdown('Pick:\n1. this\n2. that'), '<p>Pick:</p><ol><li>this</li><li>that</li></ol>');});
+  assert.equal(sdkText.markdown('Pick:\n1. this\n2. that'), '<p>Pick:</p><ol><li>this</li><li>that</li></ol>');
+  assert.equal(sdkText.markdown('1. One\n\nWords.\n\n2. Two'), '<ol><li>One</li></ol><p>Words.</p><ol start="2"><li>Two</li></ol>', 'a list keeps the number it starts with');});
 test('host.util.markdown: an underscore in a link never makes italics', () => {
   const link = (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`;
   assert.equal(sdkText.markdown('See https://en.wikipedia.org/wiki/Belem_Tower'), `<p>See ${link('https://en.wikipedia.org/wiki/Belem_Tower')}</p>`);
