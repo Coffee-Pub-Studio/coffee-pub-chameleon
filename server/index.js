@@ -51,6 +51,7 @@ const { ServiceTerms } = require('./service-terms');
 const issueProviders = require('./issue-providers');
 const issuesLib = require('./issues');
 const issueApp = require('./issue-app');
+const { connectionsView } = require('./connections');
 // The services' terms are one record keyed by adapter id (server/service-terms.js), so no id may name a weather and an issue service.
 for (const p of issueProviders.list()) if (Object.hasOwn(weatherProviders.providers, p.id)) throw new Error(`the service id ${p.id} names both a weather and an issue service`);
 const { weatherSpaceDay } = require('./weather-space');
@@ -474,6 +475,10 @@ const VERSION = `v${require('../package.json').version} (${String(APP_REVISION).
 // has one and voice and video work; with either unset it starts without one, never builds a LiveKit client and never
 // asks it, and everything but the call works (spaces, chat, presence, modules). branding().callService says which.
 const HAS_CALL_SERVICE = Boolean(LIVEKIT_API_KEY && LIVEKIT_API_SECRET);
+// LIVEKIT_HOST is what browsers are handed (ws(s)://<host>), so it is a host and maybe a port, never a scheme or a path;
+// LIVEKIT_API_URL, when set, is the address this server manages calls at.
+const CALL_HOST_OK = /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(String(LIVEKIT_HOST).trim());
+const CALL_API_OK = !LIVEKIT_API_URL || (() => { try { const u = new URL(LIVEKIT_API_URL); return /^https?:$/.test(u.protocol) && Boolean(u.hostname); } catch { return false; } })();
 // What a person reads wherever voice and video are refused for want of a call service: the API's answer (503), and
 // the sentence the Manage > Modules Conference card shows.
 const NO_CALL_SERVICE = 'voice and video are not set up on this server';
@@ -485,14 +490,8 @@ if (!HAS_CALL_SERVICE) {
   } else console.log('No LiveKit: voice and video are off.');
 } else {
   // A LiveKit address that can't be used: said at start, and the start goes on (the rest of the server works without it).
-  // LIVEKIT_HOST is what browsers are handed (ws(s)://<host>), so it is a host and maybe a port, never a scheme or a path;
-  // LIVEKIT_API_URL, when set, is the address this server manages calls at.
-  if (!/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(String(LIVEKIT_HOST).trim())) { console.warn(START_SAY.livekitHost); startLine('warn', START_SAY.livekitHost); }
-  if (LIVEKIT_API_URL) {
-    let url = null;
-    try { url = new URL(LIVEKIT_API_URL); } catch { /* not an address */ }
-    if (!url || !/^https?:$/.test(url.protocol) || !url.hostname) { console.warn(START_SAY.livekitUrl); startLine('warn', START_SAY.livekitUrl); }
-  }
+  if (!CALL_HOST_OK) { console.warn(START_SAY.livekitHost); startLine('warn', START_SAY.livekitHost); }
+  if (!CALL_API_OK) { console.warn(START_SAY.livekitUrl); startLine('warn', START_SAY.livekitUrl); }
 }
 
 // --- environments (one host, many environments: documentation/plans/plan-environments.md, phase 1) -----------------
@@ -4419,6 +4418,8 @@ hostRouter.delete('/api/host/weather/terms/:service', requireHostAdmin, (req, re
   serviceTerms.withdraw(adapter);
   res.json(serviceTermsView(true, req));
 });
+// What this server is connected to, and what its settings turn on (#2293; server/connections.js): status only, never a value.
+hostRouter.get('/api/host/connections', requireHostAdmin, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(serverConnections(req)); });
 hostRouter.use((_req, res) => res.status(404).json({ error: 'not found' }));
 
 // --- the door: resolve an environment for this request, or route to the host console -----------------------
@@ -17144,6 +17145,37 @@ app.delete('/api/weather/terms/:service', requireOwner, (req, res) => {
   serviceTerms.withdraw(adapter);
   res.json(serviceTermsView(true, req));
 });
+// --- what this server is connected to (#2293; server/connections.js) ---------------------------------------------------------
+// GET /api/connections on a single install, for its owners and admin; GET /api/host/connections (above) for the host admin of a
+// server with environments, where an owner gets 404. The same answer: each connection's state and the names of its settings, never
+// a value, and the addresses to enter at Google, GitHub and a payment service.
+function serverConnections(req) {
+  const aiWhy = hostRegistry ? '' : ai.notReady();
+  return connectionsView({
+    env: process.env,
+    hosted: Boolean(hostRegistry),
+    facts: {
+      call: HAS_CALL_SERVICE,
+      callAddressOk: CALL_HOST_OK && CALL_API_OK,
+      google: gmail.offered,
+      github: { configured: issueApp.configured(), state: issueApp.status(issueAppAdapter()).state },
+      agents: agentTokensOn,
+      setupAgents: setupOn,
+      runner: moduleActions.network,
+      ai: hostRegistry ? (managedAi() ? 'on' : 'off') : !aiWhy ? 'on' : aiWhy === 'key-unreadable' ? aiWhy : aiWhy === 'module-off' && ai.hasActiveService() ? aiWhy : 'off',
+      guestDoor: ENABLE_GUEST_DOOR === 'true',
+      agreements: agreementTexts.required,
+      mfa: mfaOffered,
+      billing: Boolean(BILLING_SECRET),
+    },
+    addresses: {
+      google: signInBackAddress(req, '/api/google/callback'),
+      github: issueLinkAddress(req),
+      billing: CONSOLE_HOST ? `${auth.isSecure(req) ? 'https' : 'http'}://${CONSOLE_HOST}${requestPort(req)}/api/host/billing` : '',
+    },
+  });
+}
+app.get('/api/connections', (_req, res, next) => (hostRegistry ? res.status(404).json({ error: 'not found' }) : next()), requireOwner, (req, res) => { res.set('Cache-Control', 'no-store'); res.json(serverConnections(req)); });
 // --- the issue pull (documentation/plans/plan-github-pull.md, step 1) -------------------------------------------------------
 // A repository's issues pulled into one space's Project, one way (server/issues.js; the services in
 // server/issue-providers/). An environment's owner turns it on for a space and names the repository; the timer pulls every

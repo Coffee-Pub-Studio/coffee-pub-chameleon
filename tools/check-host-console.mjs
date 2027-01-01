@@ -189,7 +189,7 @@ try {
     } finally { await tab.close(); }
   });
 
-  const PLACE_ADDRESSES = ['host', 'host-admins', 'ai', 'terms', 'environments', 'templates', 'plans', 'log', 'modules', 'modules/maps', 'modules/travel', 'you'];
+  const PLACE_ADDRESSES = ['host', 'host-admins', 'connections', 'ai', 'terms', 'environments', 'templates', 'plans', 'log', 'modules', 'modules/maps', 'modules/travel', 'you'];
   for (const mode of MODES) {
     for (const width of [1280, 390]) {
       await test(`${width} ${mode}: every section, the list or the selector, the layout`, async () => {
@@ -233,7 +233,7 @@ try {
       await tab.waitFor(`${tab.visible('#hc-tab-module-maps')} && ${tab.visible('#hc-tab-module-travel')}`, 'the module places');
       const list = await tab.evaluate("[...document.querySelectorAll('#hc-tabs .sdk-place-group')].filter((g) => !g.hidden).map((g) => [g.querySelector('.sdk-place-group-head').textContent, [...g.querySelectorAll('.sdk-place-item')].filter((b) => !b.hidden).map((b) => b.textContent.trim())])");
       assert.deepEqual(list, [
-        ['Host', ['Host', 'Host admins', 'AI', 'Service terms']],
+        ['Host', ['Host', 'Host admins', 'Connections', 'AI', 'Service terms']],
         ['Lists', ['Environments', 'Templates', 'Plans', 'Log']],
         ['Modules', ['Installed', 'Itinerary', 'Maps']],
         ['You', ['Account']],

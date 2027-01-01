@@ -46,13 +46,13 @@
 
     <!-- The console is a settings place (plan-settings-cleanup.md, step 4; public/settings-place.js): a side list of sections in
          four groups, one section shown at a time; on a phone the list is a selector at the top.
-           Host     Host (the facts), Host admins, AI, Service terms;
+           Host     Host (the facts), Host admins, Connections, AI, Service terms;
            Lists    Environments (the table, New environment, one environment's page), Templates (the list and the editor), Plans, Log;
            Modules  Installed (the modules this host ships), then a place per module with something set for the whole host
                     (Maps' files, from its manifest's shared folder; Itinerary's flight schedule);
            You      your account: your two-step sign-in and Sign out.
          host.js makes the place in #host-main and moves each part below (data-part, the section's id) into its section, so every
-         element keeps its id. The address names the section: #host, #host-admins, #ai, #terms, #environments (and /new, /<slug>/<tab>),
+         element keeps its id. The address names the section: #host, #host-admins, #connections, #ai, #terms, #environments (and /new, /<slug>/<tab>),
          #templates (and /<id>/<part>), #plans, #log, #modules, #modules/<id>, #you. -->
     <div class="hc-body" id="host-main" hidden>
       <div class="hc-parts-store" id="hc-parts" hidden>
@@ -87,6 +87,11 @@
               <div class="row"><button class="btn" type="submit">Add a host admin</button></div>
             </form>
           </section>
+        </div>
+
+        <!-- Connections: what this server connects to and what its settings turn on, drawn by /connections.js on /api/host/connections. -->
+        <div data-part="connections">
+          <div class="hc-column" id="connections-list"></div>
         </div>
 
         <!-- AI: the services this host offers every environment, one per company. -->

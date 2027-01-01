@@ -11,6 +11,7 @@ import { openHostMenu } from '/host-menu.js';
 import { initTemplates, showTemplatesView } from '/host-templates.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
+import { mountConnections } from '/connections.js';
 import { mountServerLog } from '/server-log-view.js';
 import { createSettingsPlace } from '/settings-place.js';
 
@@ -31,21 +32,22 @@ let templates = []; // every template (GET /api/host/templates): [{ id, name, de
 // --- the settings place (plan-settings-cleanup.md, step 4) ------------------------------------------------------------------
 // The console is a settings place (public/settings-place.js): a side list of sections in four groups, one section shown at a
 // time; on a phone the list is a selector at the top.
-//   Host     Host (this server's facts), Host admins, AI, Service terms;
+//   Host     Host (this server's facts), Host admins, Connections (what the server's settings turn on, status only), AI, Service terms;
 //   Lists    Environments (the table, New environment and one environment's page), Templates, Plans, Log;
 //   Modules  Installed (the modules this host ships, read only), then a place per module with something set for the whole
 //            host: a shared folder its manifest names (Maps' files, GET /api/host/shared) and Itinerary's flight schedule;
 //   You      the host admin's own account: their two-step sign-in, and Sign out.
 // Each section's markup is in host.html (#hc-parts, one [data-part] per section), moved into its section once, so every element
 // keeps its id and its listeners. Saving is each part's own, as before: only where things are drawn moved. The address names the
-// section: #host, #host-admins, #ai, #terms, #environments (/new, /<slug>/<tab>), #templates (/<id>/<part>), #plans, #log, #modules,
+// section: #host, #host-admins, #connections, #ai, #terms, #environments (/new, /<slug>/<tab>), #templates (/<id>/<part>), #plans, #log, #modules,
 // #modules/<id> and #you. Anything else falls back to Environments, being what a host admin comes for.
-const OWN_SECTIONS = ['host', 'host-admins', 'ai', 'terms'];
+const OWN_SECTIONS = ['host', 'host-admins', 'connections', 'ai', 'terms'];
 const LIST_SECTIONS = ['environments', 'templates', 'plans', 'log'];
 const SECTIONS = [...OWN_SECTIONS, ...LIST_SECTIONS, 'modules', 'you'];
 const SECTION_WORDS = {
   host: ['Host', 'server', 'This server and how it is set up.'],
   'host-admins': ['Host admins', 'user-shield', 'Who can sign in to this console.'],
+  connections: ['Connections', 'plug', 'What this server connects to, and how to set it up.'],
   ai: ['AI', 'wand-magic-sparkles', 'The AI services every environment may use.'],
   terms: ['Service terms', 'file-signature', 'The outside services and their terms.'],
   environments: ['Environments', 'layer-group', 'Every environment on this host.'],
@@ -142,6 +144,7 @@ async function load() {
   serverLog.setProduct(settings.productName || '', settings.version || '');
   place.setFoot(settings.version);
   if (readAddress().section === 'log') serverLog.show();
+  if (readAddress().section === 'connections') connections.load();
   renderAdmins();
   renderFacts();
   renderPlans();
@@ -162,6 +165,8 @@ async function load() {
 const flightSchedule = wireFlightSchedule('/api/host/flight-schedule');
 // The weather services' terms, accepted once for the whole host (plan-weather-part.md, step 2).
 const weatherTerms = wireServiceTerms('/api/host/weather/terms', 'host');
+// What this server connects to (#2293): read each time it is shown, so a key saved under AI shows there.
+const connections = mountConnections($('connections-list'), '/api/host/connections', { hosted: true });
 
 // --- Log: the server log (plan-server-log.md, section 9) ---------------------------------------------------------------
 // Which log: all of them merged, the host's own, or one environment's (by its name, from the list this page has). The lines
@@ -1327,6 +1332,7 @@ function showView(section, rest) {
   if (view !== 'one') { closeFirstPasswordLink(PAGE, false); page.slug = ''; }
   if (section === 'templates') { showTemplatesView(rest[0] || '', rest[1] || ''); return; }
   if (section === 'log') { if (loaded) serverLog.show(); return; }
+  if (section === 'connections') { if (loaded) connections.load(); return; }
   if (section !== 'environments') return;
   $('environments-list').hidden = view !== 'list';
   $('environment-new').hidden = view !== 'new';

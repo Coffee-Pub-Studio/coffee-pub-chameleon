@@ -5,6 +5,7 @@ import { basicsHtml, labelsHtml, readBasics, readLabels, wireFields, mountHomeIc
 import { iconTriggerHtml, setIconTrigger, openIconPicker } from '/icon-picker.js';
 import { wireFlightSchedule } from '/flight-schedule.js';
 import { wireServiceTerms } from '/service-terms.js';
+import { mountConnections } from '/connections.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { workspaceHtml, readWorkspace, phasesHtml, mountPhases, readPhases, additionsHtml, readAdditions, markAllDups, modulesHtml, readModules, moduleLabelsHtml, readModuleLabels, upgradeLists, wirePages } from '/template-pages.js';
 import { renderOffer, switchConfirm, madeSentence, adoptedSentence, templateUpdated } from '/template-offer.js';
@@ -86,7 +87,8 @@ function imgUrl(key, slot) {
 // Manage is a settings place (public/settings-place.js): a side list of sections in four groups, one section shown at a time.
 //   You                    first: the person's own here, and the way to their profile (Thomas, 2026-12-20: it leads);
 //   the environment's own  Basics, Sign-in, Joining, Language, Look (theme, reactions and icons, the pictures), Roles, Agents
-//                          (the switches and every agent; Add agent or an agent's page in their place while one is open), Template and AI (shown while AI Assistant is installed);
+//                          (the switches and every agent; Add agent or an agent's page in their place while one is open), Template, AI (shown while AI Assistant is installed)
+//                          and Connections (on a server of one environment: what its settings turn on, status only);
 //   Lists                  Users (the people), the spaces, About, Log;
 //   Modules                Turn on (which modules are on, the ones to add), then a place per module that is on, by name
 //                          (Conference's call features first; each module's card, the name it is shown as, its settings drawn
@@ -96,10 +98,10 @@ function imgUrl(key, slot) {
 // The address names the section: #basics, #signin, ..., #users, #agents, #agents/add, #agent/<key>, #modules (Turn on), #modules/<id> (a module's
 // place, or its card under Turn on while it is off), #you, #template and #template/<id>/<part>. With no address it opens
 // Basics, as it did before You led the list.
-const OWN_SECTIONS = ['basics', 'signin', 'joining', 'email', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai'];
+const OWN_SECTIONS = ['basics', 'signin', 'joining', 'email', 'language', 'look', 'leftnav', 'roles', 'agents', 'template', 'ai', 'connections'];
 const LIST_SECTIONS = ['users', 'spaces', 'about', 'log'];
-const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', email: 'envelope', language: 'language', look: 'palette', leftnav: 'bars-staggered', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
-const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', email: 'Email', language: 'Language', look: 'Look', leftnav: 'Left nav', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
+const SECTION_ICON = { basics: 'sliders', signin: 'right-to-bracket', joining: 'user-plus', email: 'envelope', language: 'language', look: 'palette', leftnav: 'bars-staggered', roles: 'user-shield', agents: 'robot', template: 'shapes', ai: 'wand-magic-sparkles', connections: 'plug', users: 'users', spaces: 'door-open', about: 'circle-info', log: 'list-ul', modules: 'toggle-on', you: 'user' };
+const sectionLabel = (id) => ({ basics: 'Basics', signin: 'Sign-in', joining: 'Joining', email: 'Email', language: 'Language', look: 'Look', leftnav: 'Left nav', roles: 'Roles', agents: 'Agents', template: 'Template', ai: 'AI', connections: 'Connections', users: 'Users', spaces: word('space', { many: true, cap: true }), about: 'About', log: 'Log', modules: 'Turn on', you: 'Account' })[id] || id;
 const sectionLede = (id) => ({
   basics: 'Its name and icon, and the note people see first.',
   signin: 'What people see when they sign in.',
@@ -112,6 +114,7 @@ const sectionLede = (id) => ({
   agents: 'AI helpers that work here, each for the person who added it.',
   template: `What this ${word('environment')} starts from: its words, tabs and ${word('module', { many: true })}.`,
   ai: 'The AI service, its key, and what AI may see.',
+  connections: 'What this server connects to, and how to set it up.',
   users: 'Everyone who can sign in here.',
   spaces: `The ${word('space', { many: true })} here, in their order.`,
   about: 'This product, help, and the software it is built on.',
@@ -132,7 +135,7 @@ const place = createSettingsPlace({
   label: 'Manage',
   groups: [
     { id: 'you', heading: 'You', items: [placeItem('you')] },
-    { id: 'own', heading: word('environment', { cap: true }), items: OWN_SECTIONS.map((id) => placeItem(id, { hidden: id === 'ai' })) },
+    { id: 'own', heading: word('environment', { cap: true }), items: OWN_SECTIONS.map((id) => placeItem(id, { hidden: id === 'ai' || id === 'connections' })) },
     { id: 'lists', heading: 'Lists', items: LIST_SECTIONS.map((id) => placeItem(id)) },
     { id: 'modules', heading: word('module', { many: true, cap: true }), items: [placeItem('modules')] },
   ],
@@ -275,6 +278,7 @@ function onSection(id) {
   if (was === 'ai' && id !== 'ai') leaveAiTab();
   if (id === 'ai') showAi();
   if (id === 'email') mailForm.load();
+  if (id === 'connections') connections.load();
   if (id === 'template') showTplPart(want.tpl ? want.tpl.part : tplPart, want.tpl ? want.tpl.id : tplId);
   if (id === 'about') showCredits();
   if (id === 'log') showLog();
@@ -3236,6 +3240,8 @@ $('env-delete-cancel').addEventListener('click', async () => {
 
 // The flight schedule (plan-flight-lookup.md, step 5), on the Modules tab of a single install only.
 const flightSchedule = wireFlightSchedule('/api/flight-schedule');
+// What this server connects to (#2293), the host console's own list: shown here only where there is no console.
+const connections = mountConnections($('connections-list'), '/api/connections');
 let weatherTerms = null; // the Weather terms section, wired once the environment says whether it is hosted
 
 async function init() {
@@ -3298,6 +3304,7 @@ async function init() {
     await loadEnvironment();
     tplReady = true;
     await loadTemplate();
+    place.setShown('connections', !environment.hosted);
     if (!environment.hosted) await flightSchedule.load(); // a hosted server's is the host console's: no section here
     weatherTerms = wireServiceTerms('/api/weather/terms', environment.hosted ? 'hosted' : 'single'); // an owner sees the status; only a single install's administrator accepts
     await weatherTerms.load();
