@@ -288,7 +288,7 @@ try {
     ok(up, `${id} with its delete action uploads`, 201);
     assert.equal(up.json.module.enabled, true, `${id} stays on`);
   }
-  ok(await call('PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
+  ok(await call('PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { level: 'moderator' } }), 'Max moderates Camp');
   const tokenOf = async (a) => ({ token: (await call('POST', `/api/users/${a.key}/token`, { cookie: a.cookie })).json.token });
   const T = await tokenOf(agent);
   const T2 = await tokenOf(other);

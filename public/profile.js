@@ -262,9 +262,8 @@ function fillSpaceSection(section, space, spaceImages) {
   section.querySelector('[data-action="space-remove"]').hidden = !editing && spaceImages.joined?.by !== 'self';
 
   // Only an owner or the admin sets any of this, same as the images themselves.
-  const perms = spaceImages.permissions || {};
-  for (const box of section.querySelectorAll('[data-permission]')) {
-    box.checked = !!perms[box.dataset.permission];
+  for (const box of section.querySelectorAll('[data-level]')) {
+    box.checked = spaceImages.level === box.dataset.level;
     box.disabled = !editing || hasOwnerRights(user);
   }
   section.querySelector('[data-permissions-hint]').textContent = hasOwnerRights(user)
@@ -315,9 +314,9 @@ function renderSpaceSections() {
 
 $('space-sections').addEventListener('change', (event) => {
   const changedId = event.target.closest('.space-section')?.dataset.space;
-  if (changedId && ((editingKey && event.target.dataset.permission) || event.target.hasAttribute('data-use-default'))) {
-    const patch = event.target.dataset.permission
-      ? { permissions: { [event.target.dataset.permission]: event.target.checked } }
+  if (changedId && ((editingKey && event.target.dataset.level) || event.target.hasAttribute('data-use-default'))) {
+    const patch = event.target.dataset.level
+      ? { level: event.target.checked ? event.target.dataset.level : 'member' }
       : { useDefaultImages: event.target.checked };
     run(async () => {
       user = (await api('PATCH', editingKey ? `/api/users/${user.key}/spaces/${changedId}` : `/api/me/spaces/${changedId}`, patch)).user;

@@ -140,7 +140,7 @@ function checkModule(given, o = {}) {
   if (manifest) {
     const asks = result.asks;
     for (const p of manifest.permissions) {
-      const roles = ['moderator', 'member', 'guest'].filter((r) => p.default && p.default[r]);
+      const roles = ['moderator', 'member', 'visitor', 'guest'].filter((r) => p.default && p.default[r]);
       asks.push(`${p.label}: on by default for ${roles.length ? roles.map((r) => WORDS.DEFAULTS[r].many).join(', ') : say('nobody but {owners}')}.`);
       const writes = !/^(?:view|see|read|list)(?:$|[_-])/i.test(p.key) && !/^(?:see|view|read|look)\b/i.test(p.label || '');
       if (writes && p.default && p.default.guest) add('permissions', 'advise', say(`{Guests} can change this {module}'s data unless an {owner} turns it off ("${p.key}").`), { file: 'module.json' });

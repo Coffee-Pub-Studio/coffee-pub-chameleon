@@ -1357,7 +1357,7 @@ function cleanManifest(raw, files) {
       key,
       label: text(p.label, 60) || key,
       // A manifest names its defaults by the editable roles (an old `user` key is refused above, by oldNameIn).
-      default: { member: Boolean(d.member), guest: Boolean(d.guest), moderator: Boolean(d.moderator ?? d.member) },
+      default: { member: Boolean(d.member), guest: Boolean(d.guest), moderator: Boolean(d.moderator ?? d.member), ...(d.visitor === undefined ? {} : { visitor: Boolean(d.visitor) }) },
     });
   }
   const hooks = cleanHooks(raw.hooks);
@@ -1464,9 +1464,12 @@ function cleanManifest(raw, files) {
 
 // A permission's defaults from a stored manifest (the author's original), keyed by the editable roles. A missing
 // moderator stays off, as it always has here. (A stored manifest with an old `user` key is outdated and never runs.)
-function permissionDefaults(d) {
+// A manifest that says nothing for a visitor gives them only the permission it reads with (`reads`: this is the one
+// `access.read` names), and that only where a member has it (plan-space-roles.md, "Module permissions and the Roles grid").
+function permissionDefaults(d, reads = false) {
   const given = d && typeof d === 'object' ? d : {};
-  return { moderator: Boolean(given.moderator), member: Boolean(given.member), guest: Boolean(given.guest) };
+  const visitor = given.visitor === undefined ? reads && Boolean(given.member) : Boolean(given.visitor);
+  return { moderator: Boolean(given.moderator), member: Boolean(given.member), visitor, guest: Boolean(given.guest) };
 }
 
 // Whether what an update newly asks for (pendingFor's answer) is only permissions that are off for every role, so
@@ -1731,7 +1734,7 @@ class ModuleManager {
   }
 
   // The permissions enabled modules add to the Roles grid: module.<id>.<key>. `defaults` is keyed by the editable
-  // roles (moderator, member, guest), whatever the stored manifest calls them. Only the approved ones: a permission an
+  // roles (moderator, member, visitor, guest), whatever the stored manifest calls them. Only the approved ones: a permission an
   // update newly asks for is held by nobody, owners included, until an owner approves the update in Modules.
   // The Roles grid's group a module's rows sit in: "Module: To-do".
   permissionGroup(manifest) {
@@ -1744,7 +1747,7 @@ class ModuleManager {
       label: p.label,
       group: this.permissionGroup(manifest),
       // A library's permissions, a shared page's `share` and booking pages' `booking` are never on for guests (their routes refuse them whatever Roles says).
-      defaults: (manifest.library && LIBRARY_PERMISSIONS.includes(p.key)) || (manifest.share && p.key === 'share') || (manifest.booking && p.key === 'booking') ? { ...permissionDefaults(p.default), guest: false } : permissionDefaults(p.default),
+      defaults: (manifest.library && LIBRARY_PERMISSIONS.includes(p.key)) || (manifest.share && p.key === 'share') || (manifest.booking && p.key === 'booking') ? { ...permissionDefaults(p.default, p.key === manifest.access?.read), guest: false } : permissionDefaults(p.default, p.key === manifest.access?.read),
     })));
   }
 

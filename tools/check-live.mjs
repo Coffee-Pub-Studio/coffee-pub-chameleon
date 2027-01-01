@@ -869,7 +869,7 @@ try {
     };
     const den = await make('Den', [ria.key, moe.key, ned.key]);
     const loft = await make('Loft', [ria.key, tia.key]);
-    same((await call('PATCH', `/api/users/${moe.key}/spaces/${den.id}`, { cookie: owner, body: { permissions: { moderator: true } } })).status, 200, 'Moe may kick and mute in the Den');
+    same((await call('PATCH', `/api/users/${moe.key}/spaces/${den.id}`, { cookie: owner, body: { level: 'moderator' } })).status, 200, 'Moe may kick and mute in the Den');
     const at = (id) => `/api/live?space=${id}`;
     const moeS = await watch(at(den.id), moeC);
     const nedS = await watch(at(den.id), nedC);

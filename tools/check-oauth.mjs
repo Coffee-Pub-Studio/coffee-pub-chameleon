@@ -227,7 +227,7 @@ try {
   const S1 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...them, mia.key, max.key] } })).json.space.id;
   const S2 = (await call(server, 'POST', '/api/spaces', { cookie: admin, body: { name: 'Elsewhere', members: [...them, mia.key] } })).json.space.id;
   // Max moderates Camp.
-  ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${S1}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
+  ok(await call(server, 'PATCH', `/api/users/${max.key}/spaces/${S1}`, { cookie: admin, body: { level: 'moderator' } }), 'Max moderates Camp');
   const olga = await signIn(server, 'olga', 'olga-password-1');
   const miaC = await signIn(server, 'mia', 'mia-password-1');
   const maxC = await signIn(server, 'max', 'max-password-1');

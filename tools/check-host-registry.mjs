@@ -658,7 +658,7 @@ try {
     assert.deepEqual((await call(server, 'acme', 'PATCH', '/api/settings', { cookie: owner.cookie, body: { words: { space: null } } })).json.settings.ownWords, {}, 'null clears it');
     assert.equal('words' in readJson(acmeFile).settings, false, 'and the stored key goes with the last word');
     const roles = (await call(server, 'acme', 'GET', '/api/roles', { cookie: owner.cookie })).json.roles;
-    assert.deepEqual(Object.keys(roles), ['owner', 'moderator', 'member', 'guest']);
+    assert.deepEqual(Object.keys(roles), ['owner', 'moderator', 'member', 'visitor', 'guest']);
     assert.equal(roles.guest.react, false);
     assert.deepEqual((await call(server, 'acme', 'PATCH', '/api/roles/member', { cookie: owner.cookie, body: { canInvite: true } })).json.roles.member.canInvite, true);
     assert.deepEqual(await call(server, 'acme', 'PATCH', '/api/roles/user', { cookie: owner.cookie, body: { canInvite: true } }).then((r) => [r.status, r.json]), [404, { error: 'no such role' }]);

@@ -227,7 +227,7 @@ try {
   const space = async (name, members) => ok(await as('admin', 'POST', '/api/spaces', { name, members }), name).space.id;
   const camp = await space('Camp', [K.mia, K.max, K.tom]);
   const cove = await space('Cove', [K.tom]);
-  ok(await as('admin', 'PATCH', `/api/users/${K.max}/spaces/${camp}`, { permissions: { moderator: true } }), 'Max moderates Camp');
+  ok(await as('admin', 'PATCH', `/api/users/${K.max}/spaces/${camp}`, { level: 'moderator' }), 'Max moderates Camp');
   const add = (who, displayName, extra = {}) => as(who, 'POST', '/api/users', { agent: true, ...(displayName ? { displayName } : {}), ...extra });
   const tokenOf = async (who, key, body) => ok(await as(who, 'POST', `/api/users/${key}/token`, body), `${who}'s token`, 201).token;
   const members = async (id) => ok(await as('admin', 'GET', `/api/spaces/${id}`), 'the space').space.members;
@@ -447,7 +447,7 @@ try {
     refused(await as('mia', 'PATCH', url, { kind: 'setup' }), 403, null, 'its kind');
     for (const [m, u, b] of [['GET', '/asks'], ['GET', '/changes'], ['POST', '/asks/abc', { decision: 'approve' }], ['POST', '/changes/abc/undo', {}]]) refused(await as('mia', m, `${url}${u}`, b), m === 'GET' ? 200 : 404, null, `${m} ${u}: her own agent's, with nothing in it`);
     refused(await as('mia', 'POST', `${url}/link`), 403, 'owners only', 'a personal link');
-    refused(await as('mia', 'PATCH', `${url}/spaces/${camp}`, { permissions: { moderator: true } }), 403, 'owners only', 'a moderator tick');
+    refused(await as('mia', 'PATCH', `${url}/spaces/${camp}`, { level: 'moderator' }), 403, 'owners only', 'a moderator tick');
     assert.equal(ok(await as('mia', 'GET', url), 'read').user.displayName, 'Claude', 'nothing changed');
   });
 
@@ -488,7 +488,7 @@ try {
     const at = (id, body = { member: true }) => as('mia', 'PATCH', `/api/users/${mine.key}/spaces/${id}`, body);
     refused(await at(cove), 403, NOT_IN, 'a space she is not in');
     refused(await at('zzzz9999'), 403, NOT_IN, 'no such space: the same');
-    for (const body of [{ member: false }, { member: 1 }, { member: true, permissions: { moderator: true } }]) refused(await at(camp, body), 400, 'This only adds an agent. Send nothing else with it.', JSON.stringify(body));
+    for (const body of [{ member: false }, { member: 1 }, { member: true, level: 'moderator' }]) refused(await at(camp, body), 400, 'This only adds an agent. Send nothing else with it.', JSON.stringify(body));
     ok(await at(camp), 'Camp');
     ok(await at(camp), 'twice');
     assert.equal((await members(camp)).filter((k) => k === mine.key).length, 1, 'once');
@@ -746,7 +746,7 @@ try {
     const make = async (name) => ok(await by('admin', 'POST', '/api/spaces', { name, members: everyone }), name).space.id;
     const camp = await make('Camp');
     const cove = await make('Cove');
-    ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { permissions: { moderator: true } }), 'Max moderates Camp');
+    ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { level: 'moderator' }), 'Max moderates Camp');
     const column = async (role, body) => ok(await by('admin', 'PATCH', `/api/roles/${role}`, body), `${role}'s column`);
     const ALL = { chatRead: true, chat: true, agentMembers: true, agentDelete: true, comment: true, agentFiles: true, manageTags: true, 'module.todo.view': true, 'module.todo.edit': true, 'module.todo.agentDeleteDirect': true, 'module.polls.view': true, 'module.polls.vote': true, 'module.polls.create': true, 'module.vault.view': true, 'module.vault.add': true };
     await column('agent', ALL);
@@ -785,10 +785,10 @@ try {
       const maxs = (await me('max')).permissions;
       assert.ok(['chat', 'manageTags', 'agentFiles', 'module.todo.agentDeleteDirect'].every((k) => maxs.includes(k)), `a moderator's has each in one of its spaces: ${maxs}`);
       // The moderator's tick taken away counts at the next call.
-      ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { permissions: { moderator: false } }), 'no longer a moderator');
+      ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { level: 'member' }), 'no longer a moderator');
       refused(await post('max'), 403, CANT, 'at once');
       refused(await act('max', 'todo:deleteTask', input), 403, null, 'nor a delete of what it made');
-      ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { permissions: { moderator: true } }), 'a moderator again');
+      ok(await by('admin', 'PATCH', `/api/users/${P.max}/spaces/${camp}`, { level: 'moderator' }), 'a moderator again');
       ok(await act('max', 'todo:deleteTask', input), 'deletes what it made');
       // Reading, too.
       await column('member', { chatRead: false });
@@ -1044,7 +1044,7 @@ try {
     const make = async (name, members) => ok(await by('admin', 'POST', '/api/spaces', { name, members }), name).space.id;
     const camp = await make('Camp', [P.ana, P.mod]);
     const den = await make('Den', [P.bob]);
-    ok(await by('admin', 'PATCH', `/api/users/${P.mod}/spaces/${camp}`, { permissions: { moderator: true } }), 'Mod moderates');
+    ok(await by('admin', 'PATCH', `/api/users/${P.mod}/spaces/${camp}`, { level: 'moderator' }), 'Mod moderates');
     const agentOf = async (who, id, displayName) => {
       const { key } = ok(await by(who, 'POST', '/api/users', { agent: true, ...(displayName ? { displayName } : {}) }), 'an agent', 201).user;
       const { token } = ok(await by(who, 'POST', `/api/users/${key}/token`, {}), 'its token', 201);

@@ -462,8 +462,8 @@ try {
   const setup = await agentOf({ kind: 'setup' });
   const space = ok(await owner('POST', '/api/spaces', { name: 'Rome', members: [mia.key, mo.key, max.key, agent.key], starter: false }), 'the space').space;
   const other = ok(await owner('POST', '/api/spaces', { name: 'Oslo', members: [mia.key, max.key], starter: false }), 'another').space;
-  ok(await owner('PATCH', `/api/users/${mo.key}/spaces/${space.id}`, { permissions: { moderator: true } }), 'Mo moderates it');
-  ok(await owner('PATCH', `/api/users/${max.key}/spaces/${other.id}`, { permissions: { moderator: true } }), 'Max moderates the other');
+  ok(await owner('PATCH', `/api/users/${mo.key}/spaces/${space.id}`, { level: 'moderator' }), 'Mo moderates it');
+  ok(await owner('PATCH', `/api/users/${max.key}/spaces/${other.id}`, { level: 'moderator' }), 'Max moderates the other');
   const installed = await owner('POST', '/api/modules/bundled/todo/install', {});
   assert.ok([201, 409].includes(installed.status), installed.text);
   ok(await owner('PATCH', '/api/modules/todo', { enabled: true }), 'To-do on');

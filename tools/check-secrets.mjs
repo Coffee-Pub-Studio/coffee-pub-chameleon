@@ -142,7 +142,7 @@ try {
   const carol = await mk('carol'); // in the second space only
   const one = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'One', members: [alice.key, bob.key] } })).json.space;
   const two = (await call('POST', '/api/spaces', { cookie: owner, body: { name: 'Two', members: [alice.key, bob.key, carol.key] } })).json.space;
-  const r1 = await call('PATCH', `/api/users/${alice.key}/spaces/${one.id}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  const r1 = await call('PATCH', `/api/users/${alice.key}/spaces/${one.id}`, { cookie: owner, body: { level: 'moderator' } });
   assert.equal(r1.status, 200, r1.text);
   const tokenOne = (await call('POST', `/api/spaces/${one.id}/guest-link`, { cookie: owner, body: {} })).json.space.guestToken;
   const tokenTwo = (await call('POST', `/api/spaces/${two.id}/guest-link`, { cookie: owner, body: {} })).json.space.guestToken;

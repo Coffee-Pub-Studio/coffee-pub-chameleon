@@ -169,18 +169,19 @@ const ASSIGNABLE_ROLES = ['owner', 'member'];
 // Who has every right in the environment: its owners, and the admin.
 const OWNER_RIGHTS = ['owner', 'admin'];
 const hasOwnerRights = (user) => Boolean(user) && OWNER_RIGHTS.includes(user.role);
-// Per-space grants on a member (user.spaces[spaceId].permissions). Just one:
-// Moderator, which gives them the whole Moderator role (Settings > Roles)
-// in that space only -- anything else is a role-level permission, not a
-// per-space one.
-const SPACE_PERMISSIONS = ['moderator'];
+// An account's level in one space (user.spaces[spaceId].level; documentation/plans/plan-space-roles.md): a moderator has the
+// whole Moderator column (Manage > Roles) over the member's there, a visitor the Visitor column alone. Absent reads as member.
+const SPACE_LEVELS = ['moderator', 'member', 'visitor'];
+// Marks a visitor's set of rights (spacePermissions), and that of a visitor's agent: whoever reads the set can tell that it
+// never writes in a module, one that names no write permission included. A symbol, so it is no row and never leaves as JSON.
+const VISITOR = Symbol('visitor');
 // An agent account (documentation/plans/plan-agent-access.md): a member that is not a person and can never sign in. What it
 // can't be (an owner, the admin, a moderator) or have (a password, a personal link, two-step sign-in) is refused with this.
 const AGENT_CANT_BE = "An agent can't be that.";
 const AGENT_CLIENT = /^[A-Za-z0-9_-]{8,64}$/; // an app's client id (server/tokens.js, CLIENT_RE)
 const AGENT_ADDRESS = /^[a-z2-9]{6}$/; // the id of an agent's own connector address (server/oauth.js)
-// The four roles (Settings > Roles): no custom roles yet. Owner always has
-// every permission and can't be edited; the other three are a grid of
+// The five roles (Settings > Roles): no custom roles yet. Owner always has
+// every permission and can't be edited; the other four are a grid of
 // on/off per permission, defaults below. The last group are enforced by
 // the server (kick/mute/invite, asides and private calls); the in-call ones
 // are enforced by the page itself, since chat, reactions and screen share
@@ -222,10 +223,12 @@ deepFreeze(ROLE_PERMISSIONS);
 // call background; the OBS pictures are the owner's until a role is given them.
 const IMAGE_KEYS = ROLE_PERMISSIONS.filter((p) => p.group === 'Images').map((p) => p.key);
 const imageDefaults = (own) => Object.fromEntries(IMAGE_KEYS.map((k) => [k, own && (k === 'image_profile' || k === 'image_background')]));
-const EDITABLE_ROLES = ['moderator', 'member', 'guest'];
+const EDITABLE_ROLES = ['moderator', 'member', 'visitor', 'guest'];
 const ROLE_DEFAULTS = {
   moderator: { ...Object.fromEntries(ROLE_PERMISSIONS.map((p) => [p.key, true])), useAi: true, ...imageDefaults(true) },
   member: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: true, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, comment: true, manageComments: false, useAi: true, ...imageDefaults(true) },
+  // A visitor reads, posts text in Chat, joins the call and comments (plan-space-roles.md, decision 11), and nothing else.
+  visitor: { conference: true, chatRead: true, chat: true, sendPictures: false, react: true, shareScreen: false, privateCall: false, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, comment: true, manageComments: false, useAi: false, ...imageDefaults(true) },
   guest: { conference: true, chatRead: true, chat: true, sendPictures: true, react: true, shareScreen: true, privateCall: false, startAside: false, canMute: false, canKick: false, canInvite: false, manageTags: false, comment: false, manageComments: false, useAi: false, ...imageDefaults(false) },
 };
 deepFreeze(ROLE_DEFAULTS);
@@ -247,8 +250,11 @@ function cleanWelcomeSpaces(raw) {
   return out;
 }
 
-function cleanSpacePermissions(p) {
-  return Object.fromEntries(SPACE_PERMISSIONS.map((k) => [k, Boolean(p?.[k])]));
+// The level a stored space record gives, or null for a member's. A record written before levels were stored has the old
+// moderator tick instead: it reads as that level, so nobody who moderates loses it, and the next save keeps only `level`.
+function storedLevel(r) {
+  if (SPACE_LEVELS.includes(r.level)) return r.level === 'member' ? null : r.level;
+  return r.permissions?.moderator === true ? 'moderator' : null;
 }
 // A user's own second factor (documentation/plans/plan-mfa.md), or null. `secret` and `pending.secret` are
 // already encrypted by the time they reach here -- this only checks the shape, never the plaintext, which
@@ -1176,7 +1182,7 @@ class Store {
         spaces[spaceId] = {
           images: spaceImages,
           useDefaultImages: typeof r.useDefaultImages === 'boolean' ? r.useDefaultImages : Object.keys(spaceImages).length === 0,
-          permissions: cleanSpacePermissions(agent ? null : r.permissions), // an agent is never a moderator
+          ...(!agent && storedLevel(r) ? { level: storedLevel(r) } : {}), // an agent has no level of its own
           // How they came in, when they came in on their own through a space's "anyone" setting.
           ...(r.joined && (r.joined.by === 'self' || r.joined.by === 'request') && typeof r.joined.at === 'string' ? { joined: { by: r.joined.by, at: r.joined.at } } : {}),
           // Their address for this one space (plan-space-calendars.md, section 1): the SHA-256 of its token, never the
@@ -3634,7 +3640,7 @@ class Store {
   }
 
   spaceEntry(user, spaceId) {
-    return (user.spaces[spaceId] ??= { images: {}, useDefaultImages: true, permissions: cleanSpacePermissions() });
+    return (user.spaces[spaceId] ??= { images: {}, useDefaultImages: true });
   }
 
   // Whether this space's own pictures (if any) stand in for the account's
@@ -3653,6 +3659,8 @@ class Store {
   // The permission keys a guest never has and Roles can't turn on for guests: a library module's (server/vault-types.js,
   // GUEST_LOCKED); the server sets this once modules are loaded.
   guestLocked = () => [];
+  // The same for visitors: every module's write permission, and what a guest never has of a module; the server sets this too.
+  visitorLocked = () => [];
   // The ids the modules declare as workspaces here, and the word a refusal calls one: set by server/index.js, which reads the
   // modules (this file knows no module). With none set, there are none.
   workspaceIds = () => [];
@@ -3699,12 +3707,13 @@ class Store {
     return [...AGENT_BUILT_IN, ...this.agentModuleKeys(), ...this.agentDeleteRows().map((p) => p.key)];
   }
 
-  // The rows each column can never have (GET /api/roles, `never`): a guest's locked ones, and, while the Agent column is
+  // The rows each column can never have (GET /api/roles, `never`): a visitor's and a guest's locked ones, and, while the Agent column is
   // shown, every row it may not tick.
   neverRows() {
     const keys = this.allPermissions().map((p) => p.key);
     const guestLocked = new Set(this.guestLocked());
-    const out = { guest: keys.filter((k) => guestLocked.has(k)) };
+    const visitorLocked = new Set(this.visitorLocked());
+    const out = { visitor: keys.filter((k) => visitorLocked.has(k)), guest: keys.filter((k) => guestLocked.has(k)) };
     if (this.agentColumn) {
       const tickable = new Set(this.agentTickable());
       out.agent = keys.filter((k) => !tickable.has(k));
@@ -3716,7 +3725,7 @@ class Store {
     return out;
   }
 
-  // The columns of the Roles grid, in order: the four, then the agent's while AGENT_TOKENS is on, then the set-up agent's
+  // The columns of the Roles grid, in order: the five, then the agent's while AGENT_TOKENS is on, then the set-up agent's
   // while AGENT_SETUP is on too.
   roleColumns() {
     return ['owner', ...EDITABLE_ROLES, ...(this.agentColumn ? ['agent'] : []), ...(this.setupColumn ? ['setup'] : [])];
@@ -3738,6 +3747,7 @@ class Store {
     const set = { ...base };
     for (const [k, v] of Object.entries(this.data.settings.roles?.[role] || {})) if (k in base) set[k] = Boolean(v);
     if (role === 'guest') for (const k of this.guestLocked()) if (k in set) set[k] = false;
+    if (role === 'visitor') for (const k of this.visitorLocked()) if (k in set) set[k] = false;
     return set;
   }
 
@@ -3780,10 +3790,10 @@ class Store {
       const agentOnly = [...AGENT_ONLY_PERMISSIONS, ...this.agentDeleteRows()].find((p) => patch?.[p.key] !== undefined);
       if (agentOnly) throw new StoreError(`Only an agent can have "${words.fill(agentOnly.label, resolved)}".`);
     }
-    if (role === 'guest') {
-      const locked = new Set(this.guestLocked());
+    if (role === 'guest' || role === 'visitor') {
+      const locked = new Set(role === 'guest' ? this.guestLocked() : this.visitorLocked());
       const asked = this.allPermissions().find((p) => locked.has(p.key) && patch?.[p.key] === true);
-      if (asked) throw new StoreError(`${this.word('guest', { many: true, cap: true })} can never have "${words.fill(asked.label, this.sharedWords())}".`);
+      if (asked) throw new StoreError(`${this.word(role, { many: true, cap: true })} can never have "${words.fill(asked.label, this.sharedWords())}".`);
     }
     const mine = (this.data.settings.roles[role] ??= {});
     for (const p of this.allPermissions()) if (patch?.[p.key] !== undefined) mine[p.key] = Boolean(patch[p.key]);
@@ -3807,18 +3817,19 @@ class Store {
     return carried;
   }
 
-  // What someone can actually do in one space: their role's permissions,
-  // plus the whole Moderator role if they're marked Moderator there.
+  // What someone can actually do in one space: their role's permissions, plus the whole Moderator role if they're a moderator
+  // there; a visitor there has the Visitor role alone, none of a member's.
   spacePermissions(key, spaceId) {
     const user = this.userByKey(key);
     if (!user) return this.roleSet('guest');
     if (hasOwnerRights(user)) return this.roleSet('owner');
     // The set-up agent reads its own column. An ordinary agent has what the Agent column ticks and its person has there too, their
-    // moderator's tick in that space included (plan-agent-owners.md, decision 2), worked out each time and never stored.
+    // level in that space included (plan-agent-owners.md, decision 2), worked out each time and never stored.
     if (user.agent) return user.kind === 'setup' ? this.roleSet('setup') : this.agentPermissionsFor(user, spaceId);
-    const set = this.roleSet(user.role);
-    const flags = cleanSpacePermissions(user.spaces?.[spaceId]?.permissions);
-    if (flags.moderator) Object.assign(set, Object.fromEntries(Object.entries(this.roleSet('moderator')).filter(([, v]) => v)));
+    const level = this.spaceLevel(key, spaceId);
+    const set = this.roleSet(level === 'visitor' ? 'visitor' : user.role);
+    if (level === 'visitor') set[VISITOR] = true;
+    if (level === 'moderator') Object.assign(set, Object.fromEntries(Object.entries(this.roleSet('moderator')).filter(([, v]) => v)));
     const space = this.data.spaces.find((r) => r.id === spaceId);
     if (space && this.guestLinkBarred(space)) set.canInvite = false;
     return set;
@@ -3835,16 +3846,17 @@ class Store {
     const matching = new Map([['agentMembers', null], ['agentDelete', null], ['agentFiles', 'module.vault.add'], ...this.agentDeleteRows().map((p) => [p.key, p.write || null])]);
     const held = (k) => { const right = matching.has(k) ? matching.get(k) : k; return right === null || theirs[right] === true; };
     for (const k of Object.keys(set)) set[k] = set[k] && Boolean(theirs) && held(k);
+    if (theirs?.[VISITOR]) set[VISITOR] = true;
     return set;
   }
 
-  // The stored per-space ticks themselves, for editing (owners read as all on).
-  spaceFlags(key, spaceId) {
+  // An account's level in a space: 'moderator', 'member' or 'visitor' (owners and the admin read as moderators everywhere).
+  spaceLevel(key, spaceId) {
     const user = this.userByKey(key);
-    if (!user) return cleanSpacePermissions();
-    if (hasOwnerRights(user)) return Object.fromEntries(SPACE_PERMISSIONS.map((k) => [k, true]));
-    if (user.agent) return cleanSpacePermissions(); // never a moderator, whatever is stored
-    return cleanSpacePermissions(user.spaces?.[spaceId]?.permissions);
+    if (!user) return 'member';
+    if (hasOwnerRights(user)) return 'moderator';
+    if (user.agent) return 'member'; // never another, whatever is stored
+    return user.spaces?.[spaceId]?.level || 'member';
   }
 
   setSpacePrefs(key, spaceId, patch) {
@@ -3853,12 +3865,12 @@ class Store {
     const space = this.spaceById(spaceId);
     if (!space) throw new StoreError(`no such ${this.word('space')}`, 404);
     if (!space.members.includes(key)) throw new StoreError(`not ${this.word('member', { a: true })} of that ${this.word('space')}`);
-    if (user.agent && patch.permissions && typeof patch.permissions === 'object' && patch.permissions.moderator) throw new StoreError(AGENT_CANT_BE);
+    if (patch.level !== undefined && !SPACE_LEVELS.includes(patch.level)) throw new StoreError(`level must be one of ${SPACE_LEVELS.join(', ')}.`);
+    if (user.agent && patch.level !== undefined && patch.level !== 'member') throw new StoreError(AGENT_CANT_BE);
     const entry = this.spaceEntry(user, spaceId);
     if (patch.useDefaultImages !== undefined) entry.useDefaultImages = Boolean(patch.useDefaultImages);
-    if (patch.permissions && typeof patch.permissions === 'object') {
-      for (const k of SPACE_PERMISSIONS) if (patch.permissions[k] !== undefined) entry.permissions[k] = Boolean(patch.permissions[k]);
-    }
+    if (patch.level === 'member') delete entry.level;
+    else if (patch.level !== undefined) entry.level = patch.level;
     this.save();
     return entry;
   }
@@ -3869,20 +3881,20 @@ class Store {
     if (!space.members.includes(key)) throw new StoreError(`not in that ${this.word('space')}`, 404);
     const before = space.members;
     space.members = this.withAgentsPeople(space.members.filter((k) => k !== key), { had: before }); // their agents there go with them
-    // Their address for this space and how they came in and their ticks there end with their membership; their pictures there stay.
+    // Their address for this space and how they came in and their level there end with their membership; their pictures there stay.
     for (const k of before) if (!space.members.includes(k) && this.userByKey(k)) this.endMembership(this.userByKey(k), spaceId);
     this.save();
     return this.spaceById(spaceId);
   }
 
   // What ends with a person's membership of a space, without saving: their address for it, `joined` (so someone an owner
-  // adds later is not still marked as having come in on their own) and their ticks (so a moderator who left or was taken
+  // adds later is not still marked as having come in on their own) and their level (so a moderator who left or was taken
   // off is not one again by joining).
   endMembership(user, spaceId) {
     this.dropSpaceCalendarFeed(user, spaceId);
     const entry = user.spaces?.[spaceId];
     if (entry?.joined) delete entry.joined;
-    if (entry?.permissions) entry.permissions = cleanSpacePermissions();
+    if (entry?.level) delete entry.level;
   }
 
   // How a member came into a space on their own: { by: 'self' | 'request', at }, or null (an owner added them).
@@ -4205,7 +4217,7 @@ class StoreError extends Error {
 module.exports = {
   SPACE_NAME_MAX, NOTICE_KINDS, NOTICE_WAYS, cleanNotices,
   Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS,
-  LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
+  VISITOR, LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
   sanitizeMfa, CURRENCIES, QUALITY_OPTIONS, SCREEN_QUALITY_OPTIONS, LANGUAGES, BUILTIN_THEME_IDS: BUILTIN_THEMES.map((t) => t.id), displayNameProblem,
   THEME_BASE, THEME_OPTIONAL, DEFAULT_THEME, cleanColor, colorGridProblem, MAX_COLOR_GRID, colorRecentProblem, MAX_COLOR_RECENT, MAX_PINNED, cleanAuthor, cleanReactions, cleanThemeName, MAX_THEMES,
   DEFAULT_HOME_ICON, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, DEFAULT_SETTINGS,

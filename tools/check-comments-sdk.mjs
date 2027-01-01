@@ -477,7 +477,7 @@ else {
     const mkSpace = async (name) => {
       const sp = (await call('POST', '/api/spaces', { cookie: admin, body: { name, members: [people.ann.key, people.bob.key, people.mod.key], allowGuests: true } })).json.space;
       await call('PATCH', `/api/spaces/${sp.id}`, { cookie: admin, body: { allowGuests: true } });
-      await call('PATCH', `/api/users/${people.mod.key}/spaces/${sp.id}`, { cookie: admin, body: { permissions: { moderator: true } } });
+      await call('PATCH', `/api/users/${people.mod.key}/spaces/${sp.id}`, { cookie: admin, body: { level: 'moderator' } });
       const put = await call('PUT', `/api/modules/${MODULE_ID}/data/${encodeURIComponent(OBJECT)}?scope=space&space=${sp.id}`, { cookie: people.ann.token, body: { value: { title: 'Session notes' } } });
       assert.equal(put.status, 200, put.text);
       const guest = (await call('POST', `/api/spaces/${sp.id}/guest-link`, { cookie: admin, body: {} })).json.space.guestToken;

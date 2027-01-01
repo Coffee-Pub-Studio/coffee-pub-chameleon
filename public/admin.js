@@ -666,7 +666,7 @@ async function loadUsers() {
 // A grid: one row per permission, one column per role. Owner is always all
 // on and disabled; the others save the moment a box is clicked.
 
-// The columns are the server's (GET /api/roles, `columns`): the four, then the agent's while AGENT_TOKENS is on. A cell the
+// The columns are the server's (GET /api/roles, `columns`): the five, then the agent's while AGENT_TOKENS is on. A cell the
 // column can never have shows no box (plan-agent-matrix.md, decision 6), and an agent-only row ("Agents") has a box only in
 // the agent column.
 // The set-up agent's column (plan-agent-matrix.md, decision 3) follows the Agent column while the server's AGENT_SETUP is on.
@@ -675,7 +675,7 @@ const SETUP_COLUMN = 'setup';
 const AGENT_COLUMNS = [AGENT_COLUMN, SETUP_COLUMN];
 const roleHeading = (role) => (role === AGENT_COLUMN ? 'Agent' : role === SETUP_COLUMN ? 'Set-up agent' : word(role, { cap: true }));
 
-function renderRoles({ permissions, roles, columns = ['owner', 'moderator', 'member', 'guest'], never = {} }) {
+function renderRoles({ permissions, roles, columns = ['owner', 'moderator', 'member', 'visitor', 'guest'], never = {} }) {
   const label = roleHeading;
   const neverOf = (role) => new Set(never[role] || []);
   const nevers = Object.fromEntries(columns.map((role) => [role, neverOf(role)]));
@@ -695,6 +695,7 @@ function renderRoles({ permissions, roles, columns = ['owner', 'moderator', 'mem
     rows.push(`<tr><th scope="row">${escapeHtml(p.label)}${about ? `<span class="sdk-table-sub">${escapeHtml(about)}</span>` : ''}</th>` + columns.map((role) => {
       if (p.agentOnly && role !== rowColumn(p)) return '<td class="is-center"></td>'; // an agent-only row: a box only in its own agent column
       if (AGENT_COLUMNS.includes(role) && nevers[role].has(p.key)) return '<td class="is-center"></td>'; // never this agent column's: nothing drawn, the cell kept
+      if (role === 'visitor' && nevers.visitor.has(p.key)) return '<td class="is-center"></td>'; // a visitor never writes in a module: no box
       const guestLocked = role === 'guest' && nevers.guest.has(p.key); // the server refuses guests whatever the box says
       const locked = role === 'owner' || guestLocked;
       const why = guestLocked ? `${word('guest', { many: true, cap: true })} can never do this` : `${word('owner', { many: true, cap: true })} can always do this`;

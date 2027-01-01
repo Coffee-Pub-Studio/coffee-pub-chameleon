@@ -172,7 +172,7 @@ try {
   const agent = ok(await call('POST', '/api/users', { cookie: admin, body: { agent: true } }), 'an agent', 201).user;
   const inS = ['ana', 'ben', 'mod', 'eve', 'fay'];
   const S = ok(await call('POST', '/api/spaces', { cookie: admin, body: { name: 'Camp', members: [...inS.map((k) => key[k]), agent.key] } }), 'Camp').space.id;
-  ok(await call('PATCH', `/api/users/${key.mod}/spaces/${S}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Mod is a moderator');
+  ok(await call('PATCH', `/api/users/${key.mod}/spaces/${S}`, { cookie: admin, body: { level: 'moderator' } }), 'Mod is a moderator');
   const membersRead = async (chatRead) => ok(await call('PATCH', '/api/roles/member', { cookie: admin, body: { chatRead } }), `members read: ${chatRead}`);
   const token = ok(await call('POST', `/api/users/${agent.key}/token`, { cookie: admin }), 'its token', 201).token;
   ok(await call('PATCH', '/api/roles/agent', { cookie: admin, body: { chat: true, chatRead: true } }), 'an agent that may post');

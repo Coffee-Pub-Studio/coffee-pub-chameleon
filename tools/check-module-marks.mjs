@@ -380,7 +380,7 @@ try {
   assert.deepEqual([hostileEdit.status, hostileEdit.json?.error], [400, 'modules.marks.settings: "own" is not a setting the Marks module lets a template set.'], 'an own setting is no template\'s');
   const h = (await admin('POST', '/api/spaces', { name: 'Ledger', members: [mo.key, mia.key], template: 'hours' })).json.space;
   const plain = (await admin('POST', '/api/spaces', { name: 'Plain', members: [mo.key, mia.key] })).json.space;
-  assert.equal((await admin('PATCH', `/api/users/${mo.key}/spaces/${h.id}`, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await admin('PATCH', `/api/users/${mo.key}/spaces/${h.id}`, { level: 'moderator' })).status, 200);
   const valuesOf = async (who, sp) => (await who('GET', `/api/modules/marks/settings/values?scope=space&space=${sp}`)).json.values;
   const form = async (who, scope, sp) => {
     const r = await who('GET', `/api/module-settings/${scope}${sp ? `?space=${sp}` : ''}`);

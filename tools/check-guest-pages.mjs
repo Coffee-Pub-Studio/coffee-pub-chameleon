@@ -61,10 +61,10 @@ ok(/guestDoorHost !== true|const on = settings\.guestDoorHost === true/.test(adm
 const hostHtml = read('public/host.html');
 ok(/Allow \{guest\} sign-in on this \{environment\}\. \{Owners\} then choose which \{spaces\} are open to \{guests\}\./.test(hostHtml), 'host console: the environment box says it only makes the door available');
 const setupSrc = read('public/space-setup.js');
-ok(/switchRow\('setup-allow-guests', esc\(`Invited \$\{guestsMany\}`\)\)/.test(setupSrc) && /switchRow\('setup-entry-guests', esc\(`Visiting \$\{guestsMany\}`\)\)/.test(setupSrc) && !/Lets you make a link that brings someone/.test(setupSrc), 'set up: Invited guests (the guest link) and Visiting guests are two of the four Who can enter switches');
+ok(/switchRow\('setup-allow-guests', esc\(`Invited \$\{guestsMany\}`\)\)/.test(setupSrc) && /switchRow\('setup-entry-guests', esc\(`\$\{word\('guest', \{ many: true, cap: true \}\)\} from the sign-in page`\)\)/.test(setupSrc) && !/Lets you make a link that brings someone/.test(setupSrc), 'set up: Invited guests (the guest link) and Guests from the sign-in page are two of the four Who can enter switches');
 ok(/guests can see costs and booking codes|can see costs and booking codes/.test(setupSrc), 'set up: Guests can see costs and booking codes stays');
 // The long hint sits behind More (setup-entry-more) and the door line is one short helper (settings plan, step 1, #1671; a helper is at most 60 characters).
-ok(/setup-entry-more/.test(read('public/space-setup.js')) && /come in from the sign-in page with just a name/.test(read('public/space-setup.js')) && /sign-in off, so this does nothing yet/.test(read('public/space-setup.js')) && /'setup-door-note'/.test(read('public/space-setup.js')), 'set up: the hint (behind More) names visiting guests, and one line says the host has guest sign-in off');
+ok(/setup-entry-more/.test(read('public/space-setup.js')) && /from the sign-in page come in with just a name/.test(read('public/space-setup.js')) && /sign-in off, so this does nothing yet/.test(read('public/space-setup.js')) && /'setup-door-note'/.test(read('public/space-setup.js')), 'set up: the hint (behind More) names guests from the sign-in page, and one line says the host has guest sign-in off');
 const html = read('public/space.html');
 ok(/id="guest-banner"/.test(html) && /id="guest-banner-leave"/.test(html) && /fa-solid fa-right-from-bracket/.test(html), 'space.html: banner with Leave, solid icon');
 
@@ -79,6 +79,6 @@ ok(/import '\/agreement-redirect\.js'/.test(read('public/shared.js')), 'shared.j
 ok(/import '\/agreement-redirect\.js'/.test(read('public/brand.js')), 'brand.js: every page that loads it redirects on agreementRequired');
 
 const setup = read('public/space-setup.js');
-ok(/api\('GET', '\/api\/branding'\)/.test(setup) && /state\.door = Boolean\(branding\.guestDoor\)/.test(setup) && /closed \|\| state\.door === false/.test(setup), 'set up: Visiting guests is dimmed while the host\'s guest sign-in is off');
+ok(/api\('GET', '\/api\/branding'\)/.test(setup) && /state\.door = Boolean\(branding\.guestDoor\)/.test(setup) && /closed \|\| state\.door === false/.test(setup), 'set up: Guests from the sign-in page is dimmed while the host\'s guest sign-in is off');
 
 console.log(`check-guest-pages: ${n} assertions passed`);

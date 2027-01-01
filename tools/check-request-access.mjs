@@ -246,7 +246,7 @@ async function world(srv) {
     closed: await space('Hidden Trip', 'Nobody knows'),
     open: await space('Open Trip', 'For guests', { entry: 'guests' }),
   };
-  assert.equal((await srv.call('PATCH', `/api/users/${keys.mod}/spaces/${ids.req}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
+  assert.equal((await srv.call('PATCH', `/api/users/${keys.mod}/spaces/${ids.req}`, { token: admin, body: { level: 'moderator' } })).status, 200);
   return { admin, keys, tokens, ids };
 }
 

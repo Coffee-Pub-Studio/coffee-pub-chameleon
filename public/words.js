@@ -27,7 +27,7 @@
 // the environment's for every other key. The scoped set is never written to localStorage: the kept set stays the
 // environment's. envWord() always reads the environment's (the switcher, the bell, Home).
 
-export const KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'guest'];
+export const KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest'];
 // The two the host keeps: neither an owner nor a template changes them.
 export const FIXED = ['host', 'admin'];
 // The words an owner or a template may change (plan-templates-redesign.md, decision 6): Space, Member and the Home page's
@@ -59,6 +59,7 @@ export const DEFAULTS = Object.freeze({
   owner: { one: 'owner', many: 'owners' },
   moderator: { one: 'moderator', many: 'moderators' },
   member: { one: 'member', many: 'members' },
+  visitor: { one: 'visitor', many: 'visitors' },
   guest: { one: 'guest', many: 'guests' },
 });
 
@@ -91,7 +92,7 @@ try {
 // --- one space's own words (plan-space-templates.md, decisions 1 and 2b) ---------------------------------------------------
 // The keys a space's template changes. `environment`, `owner`, `home` and the `enter` verb name things above a space and
 // stay the environment's. Held in memory only.
-export const SPACE_WORDS = ['space', 'aside', 'canvas', 'module', 'object', 'moderator', 'member', 'guest'];
+export const SPACE_WORDS = ['space', 'aside', 'canvas', 'module', 'object', 'moderator', 'member', 'visitor', 'guest'];
 export const SPACE_VERBS = ['layout'];
 let scoped = null; // { words: { <key>: { one, many, a } }, verbs: { layout } } while inside a space whose look was read
 let mixed = null; // `current` with the scoped keys over it, kept until either changes

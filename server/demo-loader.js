@@ -258,15 +258,15 @@ async function clearTwoStep(ok, found) {
   if (found.mfaEnrolled) await ok('caller', 'DELETE', `/api/users/${found.key}/mfa`);
 }
 // The real space a demo person is or was a moderator of ({ name, member }), or null. A space made by a demo load is one whose
-// description starts with MARKER; any other space is a real one. Read two ways: the moderator tick per space in GET /api/users
-// (users[].spaces[<space id>].permissions.moderator, the spaces a person belongs to now), and the stored ticks by the caller's
-// own `moderatesOf` (inside the server: the store's), which also has a tick on a
-// space they are not in now (data stored before a tick ended with the membership).
+// description starts with MARKER; any other space is a real one. Read two ways: the level per space in GET /api/users
+// (users[].spaces[<space id>].level, the spaces a person belongs to now), and the stored levels by the caller's
+// own `moderatesOf` (inside the server: the store's), which also has a level on a
+// space they are not in now (data stored before a level ended with the membership).
 async function realModeratorOf(p, found, allSpaces, isDemoSpace, moderatesOf) {
   if (found && isObject(found.spaces)) {
     for (const sp of allSpaces) {
       const entry = Object.prototype.hasOwnProperty.call(found.spaces, sp.id) ? found.spaces[sp.id] : null;
-      if (!entry || !isObject(entry.permissions) || entry.permissions.moderator !== true) continue;
+      if (!entry || entry.level !== 'moderator') continue;
       if (!(await isDemoSpace(sp.id))) return { name: sp.name, member: true };
     }
   }
@@ -474,7 +474,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   const moderator = (file.people.find((p) => p.moderator) || file.people[0]).login;
 
   // --- reset only the demo space, then make it ---
-  // Who may enter (Visiting guests: `entry`) and Request access are read from the space about to go and set on the new one, so a
+  // Who may enter (Guests from the sign-in page: `entry`) and Request access are read from the space about to go and set on the new one, so a
   // reset never closes a demo to guests (plan-guest-today.md, step 1). A read that fails is said in `skipped`, not hidden.
   let carried = null;
   for (const id of old) {
@@ -503,7 +503,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
     const r = await call('caller', 'PATCH', `/api/spaces/${space.id}`, carried);
     if (r.status >= 300) skipped.push({ module: 'guests', why: `The new demo ${word('space')} could not take who can enter and Request access from the old one (${(r.json && r.json.error) || `answered ${r.status}`}), so they are as a new ${word('space')} has them.` });
   }
-  for (const p of file.people.filter((x) => x.moderator)) await ok('caller', 'PATCH', `/api/users/${keys[p.login]}/spaces/${space.id}`, { permissions: { moderator: true } });
+  for (const p of file.people.filter((x) => x.moderator)) await ok('caller', 'PATCH', `/api/users/${keys[p.login]}/spaces/${space.id}`, { level: 'moderator' });
   const ctx = { today, start, keys, space: space.id, base: shown, now };
 
   // What this space reads: its phases (its template's) and the modules on in it (those enabled for the environment).

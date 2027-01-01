@@ -562,7 +562,7 @@ try {
   for (const id of ['todo', 'schedule', 'calendar']) ok(await call('POST', `/api/modules/bundled/${id}/install`, { cookie: admin, body: {} }), `${id} installs`, 201);
   ok(await call('POST', '/api/modules', { cookie: admin, zip: mapsUploadZip() }), 'Maps uploads', 201);
   for (const id of ['todo', 'schedule', 'calendar', 'maps']) ok(await call('PATCH', `/api/modules/${id}`, { cookie: admin, body: { enabled: true, allSpaces: true } }), `${id} on`);
-  ok(await call('PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { permissions: { moderator: true } } }), 'Max moderates Camp');
+  ok(await call('PATCH', `/api/users/${max.key}/spaces/${camp}`, { cookie: admin, body: { level: 'moderator' } }), 'Max moderates Camp');
   const token = (await call('POST', `/api/users/${agent.key}/token`, { cookie: admin })).json.token;
   const T = { token };
   const miaC = await signIn('mia', 'mia-password-1');

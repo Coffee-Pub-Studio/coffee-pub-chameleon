@@ -270,10 +270,10 @@ function wordsCheck() {
   };
   const { Store } = require('../server/store.js');
   test('the vocabulary: three changeable keys, the rest locked, the host\'s two among them, in the Names\' order, home after space', () => {
-    assert.deepEqual(WORDS.KEYS, ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'guest']);
+    assert.deepEqual(WORDS.KEYS, ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest']);
     assert.deepEqual(WORDS.FIXED, ['host', 'admin']);
     assert.deepEqual(WORDS.CHANGEABLE, ['space', 'home', 'member']);
-    assert.deepEqual(WORDS.LOCKED, ['host', 'environment', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'guest']);
+    assert.deepEqual(WORDS.LOCKED, ['host', 'environment', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'visitor', 'guest']);
     assert.deepEqual(WORDS.SPACE_KEYS, ['space', 'member']);
   });
   // plan-primary-nav.md, decision 13: the home page's word, by default the space word's plural with a capital.
@@ -1519,7 +1519,7 @@ function migrationCheck() {
       assert.equal(store.spacePermissions('memberkey1', null).canKick, false, 'but only there');
       assert.ok(Object.values(store.spacePermissions('ownerkey01', null)).every(Boolean), 'the owner has every permission');
       assert.ok(Object.values(store.spacePermissions('hostkey001', null)).every(Boolean), 'and the stand-in');
-      assert.deepEqual(Object.keys(store.roles()), ['owner', 'moderator', 'member', 'guest']);
+      assert.deepEqual(Object.keys(store.roles()), ['owner', 'moderator', 'member', 'visitor', 'guest']);
       assert.equal(store.ownerCount(), 1, 'the stand-in is not an owner');
       store.save();
       const app = appOf(dir);

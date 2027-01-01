@@ -63,7 +63,7 @@ async function live(bin) {
       const space = (await call('admin', 'POST', '/api/spaces', { name: `Camp ${size}`, description: '', members: keys })).json.space;
       const chat = `/api/spaces/${space.id}/chat`;
       const post = async (as, text, mentions = [], more = {}) => (await call(as, 'POST', chat, { text, mentions, ...more })).json.message;
-      await call('admin', 'PATCH', `/api/users/${sam}/spaces/${space.id}`, { permissions: { moderator: true } });
+      await call('admin', 'PATCH', `/api/users/${sam}/spaces/${space.id}`, { level: 'moderator' });
       await post('lee', 'Morning, everyone. The tickets are on my phone.');
       for (let i = 0; i < 9; i += 1) await post(i % 3 ? 'mia' : 'lee', `Line ${i} of the talk before it.`);
       const tab = new Tab(browser.cdp, { trip: space.id });

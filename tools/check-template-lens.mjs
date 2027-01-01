@@ -449,7 +449,7 @@ try {
   const camp = (await admin('POST', '/api/spaces', { name: 'Dragon', members: [mia.key, mo.key], template: 'games' })).json.space;
   const plain = (await admin('POST', '/api/spaces', { name: 'Plain', members: [mia.key] })).json.space;
   const leanSpace = (await admin('POST', '/api/spaces', { name: 'Lean', members: [mia.key], template: 'lean' })).json.space;
-  assert.equal((await admin('PATCH', `/api/users/${mo.key}/spaces/${bridge.id}`, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await admin('PATCH', `/api/users/${mo.key}/spaces/${bridge.id}`, { level: 'moderator' })).status, 200);
   const forSpace = (who, id) => who('GET', `/api/modules/for-space?space=${id}`);
 
   await test('two spaces on two templates list the same modules (every one enabled, whatever each lists), with different names and icons', async () => {

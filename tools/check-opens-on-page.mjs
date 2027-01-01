@@ -101,7 +101,7 @@ try {
 
   const G = (await done('admin', 'POST', '/api/spaces', { name: 'Tomb of Embers', template: 'games', members: [ctx.mia, ctx.sam] })).space.id;
   const P = (await done('admin', 'POST', '/api/spaces', { name: 'Website relaunch', template: 'project', members: [ctx.mia, ctx.sam] })).space.id;
-  await done('admin', 'PATCH', `/api/users/${ctx.mia}/spaces/${G}`, { permissions: { moderator: true } });
+  await done('admin', 'PATCH', `/api/users/${ctx.mia}/spaces/${G}`, { level: 'moderator' });
   const patch = (id, body) => done('admin', 'PATCH', `/api/spaces/${id}`, body);
   const layouts = (as, id) => done(as, 'GET', `/api/spaces/${id}/layouts`);
 

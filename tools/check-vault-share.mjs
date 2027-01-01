@@ -116,7 +116,7 @@ try {
   const other = (await json('POST', '/api/spaces', admin, { name: 'Oslo', members: [people.lou.key, people.mo.key] })).json.space;
   await json('PATCH', `/api/spaces/${trip.id}`, admin, { members });
   await json('PATCH', `/api/spaces/${other.id}`, admin, { members: [people.lou.key, people.mo.key] });
-  for (const w of ['mo', 'max']) same((await json('PATCH', `/api/users/${people[w].key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200, `${w} moderates the trip`);
+  for (const w of ['mo', 'max']) same((await json('PATCH', `/api/users/${people[w].key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200, `${w} moderates the trip`);
   same((await json('POST', '/api/modules/bundled/vault/install', admin, {})).status < 300, true, 'the bundled Vault installs');
   same((await json('PATCH', '/api/modules/vault', admin, { enabled: true, allSpaces: true })).status, 200, 'the Vault turns on');
   const roles = (await send(S, 'GET', '/api/roles', { cookie: admin })).json.roles;
@@ -485,7 +485,7 @@ try {
   // The maker ends it: a link opens only while its maker exists, is in the space, and may share (and download, for a download link).
   const kim = (await json('POST', '/api/users', admin, { login: 'kim', displayName: '\u202Egpj.exe Kim', role: 'member', password: 'memberpass1234' })).json.user;
   await json('PATCH', `/api/spaces/${trip.id}`, admin, { members: [...members, kim.key] });
-  same((await json('PATCH', `/api/users/${kim.key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200, 'kim moderates the trip');
+  same((await json('PATCH', `/api/users/${kim.key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200, 'kim moderates the trip');
   const kimToken = await login('kim', 'memberpass1234');
   const kimLink = await make(kimToken, { name: 'Kim\'s', files: [md.id], days: 7 });
   same(kimLink.status, 201, 'kim makes a link');
@@ -496,7 +496,7 @@ try {
   same((await pub(kimLink.json.token, `/files/${md.id}/content`, { ip: '10.0.10.1' })).json, ENDED, 'and its files');
   await json('PATCH', `/api/spaces/${trip.id}`, admin, { members: [...members, kim.key] });
   // Taking a person off a space ends their moderator tick there (the security read of the leave-a-space step), so the owner ticks it again.
-  same((await json('PATCH', `/api/users/${kim.key}/spaces/${trip.id}`, admin, { permissions: { moderator: true } })).status, 200, 'kim is ticked as moderator again after being added back');
+  same((await json('PATCH', `/api/users/${kim.key}/spaces/${trip.id}`, admin, { level: 'moderator' })).status, 200, 'kim is ticked as moderator again after being added back');
   same((await pub(kimLink.json.token, '', { ip: '10.0.10.1' })).status, 200, 'back in the space, it opens again');
   same((await send(S, 'DELETE', `/api/users/${kim.key}`, { cookie: admin })).status, 200, 'kim is deleted');
   same((await pub(kimLink.json.token, '', { ip: '10.0.10.1' })).json, ENDED, 'a maker who no longer exists: the link has ended');

@@ -648,7 +648,7 @@ try {
     };
     const memb = await mk('offer-member');
     const mod = await mk('offer-moderator');
-    assert.equal((await as('PATCH', `/api/users/${mod.key}/spaces/${side}`, { permissions: { moderator: true } })).status, 200);
+    assert.equal((await as('PATCH', `/api/users/${mod.key}/spaces/${side}`, { level: 'moderator' })).status, 200);
 
     const before = (await named()).length;
     const sw = await as('PATCH', '/api/settings', { template: 'five' });

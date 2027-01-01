@@ -74,7 +74,7 @@ await test('enterable drops a closed space for a member and keeps it for a moder
 });
 
 // --- the four switches' logic (Set up) -------------------------------------------------------------------------------
-await test('the nesting: Visiting guests on turns All members on; All members off turns Visiting guests off', () => {
+await test('the nesting: Guests from the sign-in page on turns All members on; All members off turns Guests from the sign-in page off', () => {
   let d = { entry: 'invited', allowGuests: true };
   assert.deepEqual(entrySwitches(d), { open: true, accounts: false, invited: true, visiting: false });
   d = withEntrySwitch(d, 'visiting', true);
@@ -86,7 +86,7 @@ await test('the nesting: Visiting guests on turns All members on; All members of
   d = withEntrySwitch(d, 'accounts', true);
   assert.equal(d.entry, 'accounts');
   d = withEntrySwitch(withEntrySwitch(d, 'visiting', true), 'visiting', false);
-  assert.equal(d.entry, 'accounts', 'Visiting guests off leaves All members on');
+  assert.equal(d.entry, 'accounts', 'Guests from the sign-in page off leaves All members on');
   assert.equal(withEntrySwitch({ entry: 'guests' }, 'accounts', true).entry, 'guests', 'on again changes nothing');
   assert.equal(withEntrySwitch({}, 'invited', false).allowGuests, false);
 });
@@ -127,7 +127,7 @@ await test('server/index.js: no bare members.includes gates a route unless it is
   const ALLOWED = [
     ['if (!space.members.includes(u.key)) continue;', 'a person\'s own pictures per space, in their own profile answer; reveals nothing of the space'],
     ['return Boolean(user && space && space.members.includes(user.key)', 'isIn, what userIsIn asks: the member test, then mayEnter'],
-    ['return Boolean(user && space && space.members.includes(user.key) && store.spaceFlags(user.key, space.id).moderator);', 'moderates(): the flag; mayEnter asks it only together with the closed test'],
+    ['return Boolean(user && space && space.members.includes(user.key) && store.spaceLevel(user.key, space.id) === \'moderator\');', 'moderates(): the level; mayEnter asks it only together with the closed test'],
     ["if (!theSpace.members.includes(user.key) && !isOwner(req)) {", 'POST /api/call/join: after closedFor; an outsider is answered as an unknown id by mayEnter'],
     ["return spaces.some((r) => (r.members || []).includes(user.key));", 'guestMaySeePerson: spaces is already only the ones the guest may enter (mayEnter)'],
     ["if (!space.members.includes(currentUser(req).key) && !isOwner(req)) return res.status(403)", 'requireSpaceMember (the space address routes): right after its spaceAccess.mayEnter refusal'],
@@ -248,7 +248,7 @@ async function seed(srv) {
     I: await make('Invited', null, [keys.mod, keys.member]), // invited people only
     C: await make('Other', null, [keys.modB]),
   };
-  for (const [k, id] of [['mod', ids.A], ['mod', ids.I], ['modB', ids.C]]) assert.equal((await srv.call('PATCH', `/api/users/${keys[k]}/spaces/${id}`, { token: admin, body: { permissions: { moderator: true } } })).status, 200);
+  for (const [k, id] of [['mod', ids.A], ['mod', ids.I], ['modB', ids.C]]) assert.equal((await srv.call('PATCH', `/api/users/${keys[k]}/spaces/${id}`, { token: admin, body: { level: 'moderator' } })).status, 200);
   const T = { admin };
   for (const [who, login] of [['owner', 'olive'], ['mod', 'mona'], ['member', 'mia'], ['other', 'otto'], ['modB', 'mox']]) T[who] = (await srv.call('POST', '/api/login', { body: { login, password: 'memberpass1234' } })).json.token;
   const me = (await srv.call('GET', '/api/me', { token: admin })).json;

@@ -160,13 +160,13 @@ try {
   assert.ok(emptyChat.json.clearedAt > 0, emptyChat.text);
   const missing = await call('DELETE', `/api/spaces/${space.id}/chat/abcdefabcdef`, { cookie: pat });
   assert.equal(missing.status, 404, missing.text);
-  await call('PATCH', `/api/users/${member.key}/spaces/${space.id}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  await call('PATCH', `/api/users/${member.key}/spaces/${space.id}`, { cookie: owner, body: { level: 'moderator' } });
   await call('POST', `/api/spaces/${space.id}/chat`, { cookie: sam, body: { text: 'still here' } });
   const modClear = await call('DELETE', `/api/spaces/${space.id}/chat`, { cookie: pat });
   assert.equal(modClear.status, 200, modClear.text);
   const gone = await call('GET', `/api/spaces/${space.id}/chat`, { cookie: sam });
   assert.equal(gone.json.messages.length, 0, gone.text);
-  await call('PATCH', `/api/users/${member.key}/spaces/${space.id}`, { cookie: owner, body: { permissions: { moderator: false } } });
+  await call('PATCH', `/api/users/${member.key}/spaces/${space.id}`, { cookie: owner, body: { level: 'member' } });
   n += 1;
 
   const asked = await call('POST', `/api/spaces/${space.id}/ai`, { cookie: pat, body: { question: 'What is Faro?' } });

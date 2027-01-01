@@ -148,7 +148,7 @@ try {
   const keyOf = Object.fromEntries(addB.json.people.map((p) => [p.login, p.key]));
   const realB = (await call('POST', 'beta', '/api/spaces', { name: 'Real B', description: 'Ours.', members: [keyOf.sam, keyOf.lee] }, betaOwner)).json.space;
   assert.ok(realB && realB.id, realB);
-  assert.equal((await call('PATCH', 'beta', `/api/users/${keyOf.lee}/spaces/${realB.id}`, { permissions: { moderator: true } }, betaOwner)).status, 200, 'lee is a real space\'s moderator');
+  assert.equal((await call('PATCH', 'beta', `/api/users/${keyOf.lee}/spaces/${realB.id}`, { level: 'moderator' }, betaOwner)).status, 200, 'lee is a real space\'s moderator');
   const clash = (await call('POST', 'beta', '/api/spaces', { name: travel.name, description: 'Mine, not a demo.' }, betaOwner)).json.space;
   const refused = await call('DELETE', 'admin', url('beta'), { demo: 'travel' }, admin);
   assert.equal(refused.status, 409, refused.text);
@@ -183,7 +183,7 @@ try {
   assert.equal(reset.json.start, dayPlus(today, travel.anchor), 'the story starts from today');
   assert.notEqual(reset.json.space.id, addG.json.space.id, 'a new space');
   const kept = (await call('GET', 'gamma', `/api/spaces/${reset.json.space.id}`, undefined, await ownerOf('gamma'))).json.space;
-  assert.equal(kept.entry, 'guests', 'the reset keeps Visiting guests');
+  assert.equal(kept.entry, 'guests', 'the reset keeps Guests from the sign-in page');
   assert.equal(kept.requestAccess, true, 'and Request access');
   assert.ok(!(reset.json.skipped || []).some((x) => x.module === 'guests'), 'with nothing said to be lost');
   const gammaSpaces = await spacesOf('gamma');

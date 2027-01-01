@@ -228,15 +228,15 @@ try {
   });
 
   await test('live: a moderator tick tells the person, and the next one replaces it', async () => {
-    let res = await call(server, 'PATCH', `/api/users/${keys.maria}/spaces/${space.id}`, { cookie: admin, body: { permissions: { moderator: true } } });
+    let res = await call(server, 'PATCH', `/api/users/${keys.maria}/spaces/${space.id}`, { cookie: admin, body: { level: 'moderator' } });
     assert.equal(res.status, 200, res.text);
     let list = await bell('maria');
     assert.deepEqual(titles(list).filter((t) => /moderator/.test(t)), ['You are now a moderator in Camp']);
     assert.equal(host(list).find((x) => /moderator/.test(x.title)).icon, 'user-shield');
     // the same tick again changes nothing and tells nobody
-    await call(server, 'PATCH', `/api/users/${keys.maria}/spaces/${space.id}`, { cookie: admin, body: { permissions: { moderator: true } } });
+    await call(server, 'PATCH', `/api/users/${keys.maria}/spaces/${space.id}`, { cookie: admin, body: { level: 'moderator' } });
     assert.equal(titles(await bell('maria')).filter((t) => /moderator/.test(t)).length, 1);
-    res = await call(server, 'PATCH', `/api/users/${keys.maria}/spaces/${space.id}`, { cookie: admin, body: { permissions: { moderator: false } } });
+    res = await call(server, 'PATCH', `/api/users/${keys.maria}/spaces/${space.id}`, { cookie: admin, body: { level: 'member' } });
     assert.equal(res.status, 200, res.text);
     list = await bell('maria');
     assert.deepEqual(titles(list).filter((t) => /moderator/.test(t)), ['You are no longer a moderator in Camp'], 'replaced, not added');

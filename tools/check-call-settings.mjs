@@ -194,7 +194,7 @@ try {
   const out = await makeUser('ola');
   const trip = (await asAdmin('POST', '/api/spaces', { name: 'Lisbon', members: [mia.key, mo.key] })).json.space;
   const other = (await asAdmin('POST', '/api/spaces', { name: 'Porto', members: [mia.key, mo.key] })).json.space;
-  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${trip.id}`, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${trip.id}`, { level: 'moderator' })).status, 200);
   const stored = (id) => JSON.parse(fs.readFileSync(path.join(dataDir, 'app.json'), 'utf8')).spaces.find((s) => s.id === id);
   const lookOf = async (who, id) => (await who('GET', `/api/spaces/${id}/look`)).json.look;
   const DEFAULTS = { joinOnEntry: false, position: 'top', layout: 'grid' };

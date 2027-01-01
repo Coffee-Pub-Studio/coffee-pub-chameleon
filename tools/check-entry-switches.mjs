@@ -4,8 +4,8 @@
  * browser against a throwaway seeded server (tools/shots.mjs; no LiveKit). Covers:
  *   - the first switch reads "<Members> of <the space's name>", set as text: a name with markup or quotes injects nothing,
  *     a long name is cut with an ellipsis and held whole in the tooltip (data-tip); the second names the environment
- *   - the nesting by real clicks (All members off turns Visiting guests off; Visiting guests on turns All members on)
- *   - Visiting guests is dimmed with one line while the host's guest sign-in is off, and works while it is on
+ *   - the nesting by real clicks (All members off turns Guests from the sign-in page off; Guests from the sign-in page on turns All members on)
+ *   - Guests from the sign-in page is dimmed with one line while the host's guest sign-in is off, and works while it is on
  *   - closing dims the other three without changing them, and Save closes the space; a member then sees it listed as
  *     Closed for set up with nothing to open; the admin still enters; reopening restores the three
  * With no Chromium it says SKIPPED (set CHROME_PATH); that is not a pass. ENTRY_SHOTS=<dir> keeps screenshots.
@@ -90,17 +90,17 @@ async function round(door) {
       let s = await state(tab);
       assert.deepEqual([s.open.on, s.accounts.on, s.invited.on, s.visiting.on], [true, false, true, false]);
       assert.equal(s.doorNote, !door);
-      assert.equal(s.visiting.off, !door, 'Visiting guests is dimmed only while the host has not turned guest sign-in on');
+      assert.equal(s.visiting.off, !door, 'Guests from the sign-in page is dimmed only while the host has not turned guest sign-in on');
       assert.equal(s.closedNote, false);
       await shot(tab, '2-default');
       if (door) {
         await tab.click('#setup-entry-guests');
         s = await state(tab);
-        assert.deepEqual([s.accounts.on, s.visiting.on], [true, true], 'Visiting guests on turns All members on');
+        assert.deepEqual([s.accounts.on, s.visiting.on], [true, true], 'Guests from the sign-in page on turns All members on');
         await shot(tab, '3-visiting-on');
         await tab.click('#setup-entry-accounts');
         s = await state(tab);
-        assert.deepEqual([s.accounts.on, s.visiting.on], [false, false], 'All members off turns Visiting guests off');
+        assert.deepEqual([s.accounts.on, s.visiting.on], [false, false], 'All members off turns Guests from the sign-in page off');
       } else {
         await tab.click('#setup-entry-guests');
         s = await state(tab);

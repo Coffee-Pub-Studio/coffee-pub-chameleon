@@ -2807,9 +2807,9 @@
   // order): each { one, many, a }, `a` the singular with its article. These are the defaults; an environment's own come
   // in host.locale().words. host.util.word applies them. `home` (the home page, the list of spaces) is the space word's
   // plural with a capital by default, "Spaces".
-  const WORD_KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'guest'];
+  const WORD_KEYS = ['host', 'environment', 'space', 'home', 'aside', 'canvas', 'module', 'object', 'admin', 'owner', 'moderator', 'member', 'visitor', 'guest'];
   const DEFAULT_WORDS = (() => {
-    const plural = { host: 'hosts', environment: 'environments', space: 'spaces', aside: 'asides', canvas: 'canvases', module: 'modules', object: 'objects', admin: 'admins', owner: 'owners', moderator: 'moderators', member: 'members', guest: 'guests' };
+    const plural = { host: 'hosts', environment: 'environments', space: 'spaces', aside: 'asides', canvas: 'canvases', module: 'modules', object: 'objects', admin: 'admins', owner: 'owners', moderator: 'moderators', member: 'members', visitor: 'visitors', guest: 'guests' };
     const article = (one) => `${/^[aeiou]/i.test(one) ? 'an' : 'a'} ${one}`;
     const out = {};
     for (const key of WORD_KEYS) {

@@ -56,7 +56,7 @@ export async function seedServer(call) {
   const trip = (await ok('POST', '/api/spaces', { name: 'Lisbon in autumn', starter: false, description: 'Ten days of trams, tiles and custard tarts.', members: [users.mia, users.sam] })).space;
   const second = (await ok('POST', '/api/spaces', { name: 'Kyoto in spring', starter: false, description: 'Blossom season, if we are lucky.', members: [users.mia] })).space;
   await ok('POST', '/api/spaces', { name: 'Weekend in the Algarve', starter: false, members: [users.sam] });
-  await ok('PATCH', `/api/users/${users.mia}/spaces/${trip.id}`, { permissions: { moderator: true } });
+  await ok('PATCH', `/api/users/${users.mia}/spaces/${trip.id}`, { level: 'moderator' });
   // The phases, on fixed days, whatever phases the template holds: the first starts a month before today, the ones before the main
   // phase follow at even steps, the main phase runs from day 10 to day 19 and the next phase starts the day after.
   const phaseList = (await ok('GET', '/api/branding')).phases || [];
@@ -233,7 +233,7 @@ export async function seedGames(call) {
   }
   const campaign = (await ok('POST', '/api/spaces', { name: 'The Ashen Crown', starter: false, description: 'A long campaign of ruined gates, quiet oaths and one stolen crown.', members: [users.mia, users.sam, users.lee] })).space;
   const oneShot = (await ok('POST', '/api/spaces', { name: 'The Lantern Fair', starter: false, description: 'A one-shot for a single evening.', members: [users.mia, users.sam] })).space;
-  await ok('PATCH', `/api/users/${users.mia}/spaces/${campaign.id}`, { permissions: { moderator: true } });
+  await ok('PATCH', `/api/users/${users.mia}/spaces/${campaign.id}`, { level: 'moderator' });
 
   const put = (module, key, value, space = campaign.id, as = 'admin') => ok('PUT', `/api/modules/${module}/data/${encodeURIComponent(key)}?scope=space&space=${space}`, { value }, as);
   const by = 'Admin';

@@ -893,16 +893,16 @@ try {
   ok(true, 'given back, at once');
 
   // The moderator tick: Pat may send in live-p as a moderator, and not once it is taken away.
-  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { level: 'moderator' } });
   same((await send('live-p', keep.id, { topic: 'mod' }, patC)).status, 200, 'a moderator of the Keep may send in live-p');
-  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { permissions: { moderator: false } } });
+  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { level: 'member' } });
   await refusal(await send('live-p', keep.id, { topic: 'mod' }, patC), 403, 'your role can\'t send live messages in this module', 'the tick taken away: refused');
 
   // Read only by moderators (live-m): Pat ticked hears it; the tick taken away, the very next message does not reach him.
-  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { permissions: { moderator: true } } });
+  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { level: 'moderator' } });
   same((await send('live-m', keep.id, { topic: 'mod.read' }, owner)).status, 200, 'the owner sends in live-m, read by moderators');
   await pat4.until((e) => e.event === 'live' && e.data.topic === 'mod.read', 1000);
-  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { permissions: { moderator: false } } });
+  await call('PATCH', `/api/users/${pat.key}/spaces/${keep.id}`, { cookie: owner, body: { level: 'member' } });
   same((await send('live-m', keep.id, { topic: 'mod.gone' }, owner)).status, 200, 'and again, at once after the tick is taken away');
   await quiet(400);
   ok(!pat4.lives().some((e) => e.data.topic === 'mod.gone'), 'Pat, no longer a moderator, gets nothing at once (well under the 2-second recheck)');

@@ -692,7 +692,7 @@ try {
       ['moderator', 'member', null, async (user) => {
         const space = await call(null, 'PATCH', `/api/spaces/${spaceId}`, { cookie: people.admin.cookie, body: { members: [user.key] } });
         assert.equal(space.status, 200, space.text);
-        const tick = await call(null, 'PATCH', `/api/users/${user.key}/spaces/${spaceId}`, { cookie: people.admin.cookie, body: { permissions: { moderator: true } } });
+        const tick = await call(null, 'PATCH', `/api/users/${user.key}/spaces/${spaceId}`, { cookie: people.admin.cookie, body: { level: 'moderator' } });
         assert.equal(tick.status, 200, tick.text);
       }],
       ['owner', 'owner', '/api/users', async () => {}],

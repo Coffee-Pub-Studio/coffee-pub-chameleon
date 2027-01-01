@@ -550,7 +550,7 @@ async function main() {
       expect(!now.includes(own.key) && now.includes(lou.key) && now.includes(builder.key), 'Take off did not take the agent, and only the agent, off');
       await close(s, 'Take off');
       // A moderator: the switch, on Layout, and the list of who works here from the space itself, without Take off.
-      await must(200, 'admin', 'PATCH', `/api/users/${mia.key}/spaces/${camp.id}`, { permissions: { moderator: true } });
+      await must(200, 'admin', 'PATCH', `/api/users/${mia.key}/spaces/${camp.id}`, { level: 'moderator' });
       const m = await open(1280, 'light', 'mia', `${server.base}/?setup=${encodeURIComponent(camp.id)}#layout`);
       await until(m, `document.querySelector('#setup-agents-on') && document.querySelector('#setup-agents-on').getClientRects().length > 0`, 'a moderator has no Let agents work here');
       await until(m, `document.querySelectorAll('#setup-agents [data-agent]').length > 0`, 'a moderator is not shown who works here');

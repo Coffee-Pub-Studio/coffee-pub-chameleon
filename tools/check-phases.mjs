@@ -1018,7 +1018,7 @@ try {
   const made = await asAdmin('POST', '/api/spaces', { name: 'Lisbon', members: [mia.key, mo.key] });
   assert.equal(made.status, 200, made.text);
   const trip = made.json.space;
-  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${trip.id}`, { permissions: { moderator: true } })).status, 200);
+  assert.equal((await asAdmin('PATCH', `/api/users/${mo.key}/spaces/${trip.id}`, { level: 'moderator' })).status, 200);
   const stored = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'app.json'), 'utf8')).spaces.find((s) => s.id === trip.id);
   const ownersOnly = { error: 'owners only' };
 
@@ -1200,9 +1200,9 @@ try {
     // The admin, unchanged: anything at once.
     const own = await asAdmin('PATCH', url, { description: 'May' });
     assert.deepEqual([own.status, own.json.space.description], [200, 'May'], own.text);
-    // What tells the page the caller's rights: /api/me's user.spaces[<id>].permissions.moderator (and hasOwnerRights for the rest).
-    assert.equal((await asModerator('GET', '/api/me')).json.user.spaces[trip.id].permissions.moderator, true);
-    assert.equal(Boolean((await asMember('GET', '/api/me')).json.user.spaces[trip.id].permissions.moderator), false);
+    // What tells the page the caller's rights: /api/me's user.spaces[<id>].level (and hasOwnerRights for the rest).
+    assert.equal((await asModerator('GET', '/api/me')).json.user.spaces[trip.id].level, 'moderator');
+    assert.equal((await asMember('GET', '/api/me')).json.user.spaces[trip.id].level, 'member');
   });
 
   await test('the module context\'s space carries phases, for a member too', async () => {

@@ -332,9 +332,9 @@ try {
     refused(await call(server, 'PATCH', `/api/users/${agent.key}`, { cookie: admin, body: { password: 'agent-password-1' } }), 400, CANT_BE, 'a password');
     refused(await call(server, 'POST', `/api/users/${agent.key}/link`, { cookie: admin }), 400, CANT_BE, 'a personal link');
     refused(await call(server, 'PATCH', `/api/users/${agent.key}`, { cookie: admin, body: { login: 'admin2' } }), 400, CANT_BE, 'another login');
-    refused(await call(server, 'PATCH', `/api/users/${agent.key}/spaces/${S1}`, { cookie: admin, body: { permissions: { moderator: true } } }), 400, CANT_BE, 'a moderator');
+    refused(await call(server, 'PATCH', `/api/users/${agent.key}/spaces/${S1}`, { cookie: admin, body: { level: 'moderator' } }), 400, CANT_BE, 'a moderator');
     const after = (await call(server, 'GET', `/api/users/${agent.key}`, { cookie: admin })).json.user;
-    assert.deepEqual([after.role, after.hasPassword, after.link, after.spaces[S1].permissions.moderator], ['member', false, null, false]);
+    assert.deepEqual([after.role, after.hasPassword, after.link, after.spaces[S1].level], ['member', false, null, 'member']);
     ok(await call(server, 'PATCH', `/api/users/${agent.key}`, { cookie: admin, body: { displayName: 'Claude' } }), 'its name can change');
     refused(await call(server, 'PATCH', `/api/users/${mia.key}`, { cookie: admin, body: { off: true } }), 400, 'Only an agent can be turned off.', 'a person can\'t be turned off');
   });
