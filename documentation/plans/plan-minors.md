@@ -5,9 +5,9 @@ sign-up step, the parent's pages, the progress page), and the To-do, Calendar an
 object is for). quality-assurance reads steps 1 to 6 as a security change whatever the build kind. A lawyer reads
 "For the lawyer" before any of it is turned on.
 
-**Status:** Draft, 2027-01-01, for issues #2346 and #2347. Thomas has decided the shape (see "Decisions"); the open
-questions at the end are his. Nothing is built. Facts about the product were read as code on `main` at `bf32f318`;
-nothing was run.
+**Status:** Draft, 2027-01-01, for issues #2346 and #2347. Thomas has decided the shape and answered four of the
+questions the same day (decisions 8 to 11); the open questions at the end are his. Nothing is built. Facts about the
+product were read as code on `main` at `bf32f318` (who may add people to a space, at `75de75a0`); nothing was run.
 
 **This is not legal advice.** The planner is not a lawyer. Nothing here says what a law requires, or that a way of
 asking is enough. Where the answer depends on the law, it is in "For the lawyer" and the plan waits for it.
@@ -34,11 +34,23 @@ Thomas, 2027-01-01:
    next steps drawn from all of that.
 7. **A parent opens it by a private link emailed to them.** It is live and can be turned off (#2347).
 
+His answers to questions 1, 2, 4 and 5 of this plan, the same day:
+
+8. **One tutor and one student may be alone on a call in an ordinary space only if a parent agrees.** Reason: that is
+   how one-to-one tutoring works.
+9. **Two students may have a private call with each other, as part of the parent's agreement.** The planner's lean was
+   no private calls for minors at all. *The risk:* someone who signs up with a false age counts as a student, so an
+   adult could be alone with a child in a call nobody can look into. What lowers it is under "Private calls between
+   students"; nothing here removes it.
+10. **Owners and moderators may add a student to a space.** A member who is neither may not.
+11. **No guests with students.** A space with a student takes no guests, and nobody under 18 comes in as a guest.
+
 Earlier decisions this plan meets:
 
 - **Friends, private calls and their chat** ([plan-members](plan-members.md)): a private call may be asked of a friend
-  or someone in a shared space, and its chat is read by nobody else, owners included, and never saved. Decision 4 here
-  is why minors are kept out of private calls: nobody could ever look.
+  or someone in a shared space, and its chat is read by nobody else, owners included, and never saved. So an adult and
+  a minor never share one (decision 4). Between students it is allowed (decision 9), which leaves its chat as question
+  15.
 - **Agreements** ([plan-legal-signup](plan-legal-signup.md)): a changed text asks everyone again at once; agents wait
   for their person. Its question for the lawyer on what age to ask is taken up here by decisions 1 and 2.
 - **Study Guide** ([plan-study-guide](plan-study-guide.md), decision 4): everyone in the space sees every learner's
@@ -58,6 +70,9 @@ Earlier decisions this plan meets:
 - **A member can make a space and add people** they are friends with or share a space with (`mayAddPerson`). So any
   adult in a class can make a space holding only themselves and one student. That space has its own chat, call and
   modules, and nothing marks it as private.
+- **Whoever makes a space is its moderator.** They pick its first people as they make it; after that only an owner
+  changes who is in it. So decision 10 gives moderators a right they do not have today, and read with the line above it
+  reaches every member who makes a space. "Who adds a student" says what stops that being a way to be alone with one.
 - **The product records nothing of a call:** no video, no sound, and no lasting note of who was on it or when. OBS can
   record it, through the view links and the access key.
 - **Email goes out** only where an owner has set up a mail account, and only to a person's own address.
@@ -69,15 +84,15 @@ moderator and the host admin are refused like anyone else.
 
 | Way | Today | In this plan |
 |---|---|---|
-| A private call from Members (`POST /api/asides/invite`) | friends and shared spaces | Closed, in `callRefusal` |
-| A private conversation from a call (`POST /api/asides`, `private: true`), of two or more | the same rule | Closed for any group with a minor in it: others can leave, and two are left |
+| A private call from Members (`POST /api/asides/invite`) | friends and shared spaces | Closed between an adult and a minor, in `callRefusal`. Open between two minors who share a space (decision 9) |
+| A private conversation from a call (`POST /api/asides`, `private: true`), of two or more | the same rule | Closed for any group that holds both an adult and a minor: others can leave, and two are left. Open when all are minors |
 | An aside that is not private, started by an owner or moderator | allowed | Closed for a minor: same reason, and it has its own chat and call that no parent sees |
-| **The call in an ordinary space where only the two are on it** | allowed | **Question 1.** This is what a tutoring session is |
-| **A space holding only the two,** made that way or left that way when others go | any member can make one | Only an owner puts a minor in a space (question 4). Becoming one adult and one minor is told to the parent |
+| **The call in an ordinary space where only the two are on it** | allowed | Only with a parent's yes for that adult in that space (decision 8). An owner needs it too |
+| **A space holding only the two,** made that way or left that way when others go | any member can make one | Owners and moderators add students (decision 10), but the student is not let into a space of two until the parent says yes. See "Who adds a student" |
 | An adult joins a space by its "anyone with an account" entry, or is let in by request | allowed | A space with a minor is by invitation only; its entry cannot be opened |
 | Friend requests, either way, and friendships made before | allowed | Closed; older ones are removed when the person is found to be a minor |
-| A guest, by link or at the door: an adult nobody knows | allowed | Closed (question 5): a space with a minor takes no guests, and a guest link there stops working |
-| Members page: finding a minor, seeing them online | everyone, where the owner shows everyone | A minor is shown only to people in a space they share, with no Call or Add friend |
+| A guest, by link or at the door: an adult nobody knows | allowed | Closed (decision 11): a space with a minor takes no guests, and a guest link there stops working |
+| Members page: finding a minor, seeing them online | everyone, where the owner shows everyone | A minor is shown only to people in a space they share, with no Add friend; Call shows only from one minor to another |
 | Booking pages ([plan-booking-pages](plan-booking-pages.md)) | a person publishes times a stranger can book | A minor cannot publish one. A tutor's page can still be booked by anyone with a typed name, and the meeting is then wherever it says |
 | Share links and calendar addresses made by a minor | with the module's permission | Closed for a minor: they put a child's first name and words outside |
 | Writing to each other in Documents, comments, the Whiteboard, a To-do's notes | open to all in the space | Stays, like chat, but is **not** in the parent's messages. The parent's page says so |
@@ -85,21 +100,19 @@ moderator and the host admin are refused like anyone else.
 
 **What no build can stop,** to be said plainly in the texts: two people swapping a phone number in chat and talking
 somewhere else; an adult signing up with a false birth date, as a child or not; a child giving their own second email
-address as the parent's; someone filming a screen. That a stated "minor" could be an adult is the reason the lean is no
-private calls for minors at all, not only with adults (question 2).
+address as the parent's; someone filming a screen. A stated "minor" could be an adult, and two students may call each other
+privately (decision 9), so this is the one place where the product itself leaves that open.
 
 ## Options on the real choices
 
-### 1. One tutor and one student in an ordinary space
+### 1. One tutor and one student in an ordinary space (decided: C)
 
-- **A. Allow it.** An ordinary space is not private: owners can enter it and the parent can see its messages. *Costs:*
+- **A. Allow it.** *Not chosen.* An ordinary space is not private: owners can enter it and the parent can see its messages. *Costs:*
   nothing. *But* a call between two is seen and kept by nobody, which is hard to tell apart from what decision 4 stops.
-- **B. Never one adult and one minor on a call.** The second to join is refused, and a call left with just the two ends
+- **B. Never one adult and one minor on a call.** *Not chosen.* The second to join is refused, and a call left with just the two ends
   after a minute. *Rules out* one-to-one tutoring unless a parent or another adult sits in every time.
-- **C. Allowed once the parent says yes for that space (the lean).** When a space is down to one adult and one minor,
-  its call and chat stay closed until the parent ticks "One-to-one sessions with Ana in Algebra". The parent is emailed
-  once for each such space, can take it back at any time, and their page lists each session: who, when, how long. In a
-  bigger space, a call with only the two of them on it needs the same yes. *Costs:* a small record of calls a minor is
+- **C. Allowed once the parent agrees (chosen, decision 8).** The yes names the adult and the space. How it works is in
+  the contract, "One tutor and one student". *Costs:* a small record of calls a minor is
   on, which the progress page needs for past sessions anyway.
 
 ### 2. How the parent sees spaces and messages
@@ -159,7 +172,7 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
   confirmation, is written to the activity list, and is emailed to the parent.
 - **An account an owner makes** asks for nothing then; the person is asked at first sign-in. The host admin's stand-in,
   agents and demo people are never asked and read as adults. An owner must be an adult.
-- **Guests** (Q5): asked the same date, and nothing but the answer "18 or over" is kept. Under 18 reads "Ask for an
+- **Guests** (decision 11): asked the same date, and nothing but the answer "18 or over" is kept. Under 18 reads "Ask for an
   account to join." because a guest cannot wait for a parent.
 
 ### Consent
@@ -173,7 +186,12 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
 4. **The parent's page** shows one text at a time: the parent's consent text, then the terms and privacy notice. Then
    the parent types their full name, says what they are to the child, sets the choices below, and agrees.
 5. **Choices,** each its own switch, off until ticked, changeable later: AI may be used and may read my child's work
-   (Q7); my child may be shown on a stream or recording (Q8). One-to-one sessions are asked for each space when needed.
+   (Q7); my child may be shown on a stream or recording (Q8). One-to-one sessions are asked for each adult and space
+   when needed.
+   **Private calls between students are not a switch:** they are part of what the parent agrees to (decision 9), so the
+   page says them on their own line above the button, never only inside the long text. Words for the lawyer to rework:
+   "Your child can have private calls with other students in their spaces. Nobody else can see or hear these calls, us
+   included. We ask each student's age but do not check it."
 6. **The record,** per environment, added to and never rewritten: the child's key, the text and its version, the time,
    the typed name, the relation, the address, each choice and each change of one. The exact text of each version is
    kept too, or the record names words nobody can show.
@@ -184,6 +202,53 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
 10. **A changed consent text** (Q9): the parent is emailed. The teen is not stopped for 14 days, then held.
 11. **Turning 18:** worked out from the date, in the environment's time zone. That day the limits lift, every parent
     link stops and the person is told. They agree to the terms again in their own right. A week before, both are told.
+
+### One tutor and one student
+
+Decision 8. "One-to-one" below is exactly one adult and one minor; an agent is not counted as either.
+
+- **The yes** is the parent's, for one adult in one space: "One-to-one sessions with Ana in Algebra". Another adult or
+  another space is a new yes. The parent is emailed when it is first needed and can take it back on their page.
+- **In a space of two without it,** the student is **waiting**, not in: they see nothing of it, and nobody there can
+  write to them, in chat or any module. The tutor reads "Waiting for a parent to agree to one-to-one sessions."
+- **In a bigger space without it,** the call never holds just those two. The second to join is refused: "Wait for
+  someone else, or ask a parent to agree to one-to-one sessions." When a third person leaves, both are told, and the
+  call ends after a minute unless someone joins.
+- **No role gets round it.** An owner, a moderator and the host admin need the same yes for themselves. None of them can
+  give it, see the parent's link or change the parent's address to their own; an owner's **New link** goes only to the
+  address the parent agreed with.
+- **The parent's page lists each session:** who, when, how long.
+
+### Who adds a student
+
+Decision 10: owners anywhere, and a moderator in a space they moderate.
+
+- **A moderator gains the right to add a student,** and only one they share a space with already, as `mayAddPerson` asks
+  today. A student never makes a space or adds anyone.
+- **What stops a moderator being alone with one.** Any member becomes a moderator by making a space, so the role itself
+  is no protection. The parent's yes is:
+  1. Adding a student to a space where they would be the only other person leaves them waiting until the
+     parent agrees.
+  2. Adding two people and then removing one brings the space down to two: the student is waiting again until
+     the parent agrees, and is told why.
+  3. A third account that never shows up does not help on a call, since the call counts who is on it. It does keep the
+     space's chat and modules open, which is why the next point is there.
+  4. The parent is told of **every** space their child is added to, with the adults in it by name, and the environment's
+     owners get a notice when a moderator who is not an owner does it.
+- **What it does not stop:** writing to a student in Documents, comments or the Whiteboard of a space with a third
+  person in it who never looks. The parent sees that space's chat, not those modules.
+
+### Private calls between students
+
+Decision 9. A private call, or a private conversation from a call, may hold minors only.
+
+- **Who:** students who share a space, both with a parent's agreement in force. There are no friends to call (decision
+  4). No adult can be asked in or look in. On the day one of them turns 18, or a date is corrected, the call ends.
+- **What lowers the risk** of an adult with a false age: an account reaches another student only after an owner or a
+  moderator adds it to their space, where it is marked **Under 18** for them to question; its own parent's address had to
+  agree; there are no friend requests to get near a child outside that space; and each parent's page lists every private
+  call, with whom and how long. None of these is proof of age.
+- **Its chat** is question 15.
 
 ### Limits
 
@@ -232,8 +297,8 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
     another learner's score or a class average.
   - **Notes from the tutor:** written on this page for the parent, dated. A new small record in core; notes elsewhere
     (Goals, Documents, comments) are never pulled in, because they were not written for a parent.
-  - **Sessions:** coming ones from the Calendar; past ones from the record of calls if Q1 is C, otherwise "planned",
-    never "attended".
+  - **Sessions:** coming ones from the Calendar; past ones from the record of calls, with their
+    length; one with no call behind it reads "planned", never "attended".
   - **Next steps:** up to five short lines, approved by a tutor, with who and when. A draft is never in what a link
     answers.
 - **The link:** a new kind on core's public door, held by the person, live and never a stored copy. The server builds it
@@ -283,11 +348,12 @@ None of these has an answer here, and nothing goes on for real people before the
 6. How long the consent record, the parent's address and the birth date are kept, after withdrawal, deletion and 18.
 7. What must be deleted on withdrawal, including words in shared chat and documents; and for an account found to be
    under 13.
-8. Showing a minor's messages to a parent: what the teen must be told, and the words of others in the same chat.
-9. A minor's work going to an AI provider, and each provider's own terms.
-10. A minor on a stream or recording, including when the recording is made by the owner's own software.
-11. Who answers for it on a server someone else runs; and any duty to act or report when harm is seen or reported.
-12. Tutors: whether checks on adults are needed. The product does none and must not seem to.
+8. Private calls between students, and whether the line on the consent page covers them, given that ages are not checked.
+9. Showing a minor's messages to a parent: what the teen must be told, and the words of others in the same chat.
+10. A minor's work going to an AI provider, and each provider's own terms.
+11. A minor on a stream or recording, including when the recording is made by the owner's own software.
+12. Who answers for it on a server someone else runs; and any duty to act or report when harm is seen or reported.
+13. Tutors: whether checks on adults are needed. The product does none and must not seem to.
 
 ## Existing accounts
 
@@ -305,14 +371,15 @@ None of these has an answer here, and nothing goes on for real people before the
 Sizes: **S** one file or page and its check; **M** a few files in one layer; **L** server and pages together with new
 stored data. Each step leaves `main` green. Steps 1 to 6 sit behind one switch that stays off until the lawyer has
 answered and step 6 is in, because a half-built set would either lock teenagers out or let them in without limits.
+Until step 4 is in, step 2 refuses every one-to-one and only owners add a student.
 
 | Step | What | Who | Size | Needs |
 |---|---|---|---|---|
-| 0 | The option pages and mocks below | experience-design | M | Q1 to Q4 |
-| 1 | The birth date, the one gate, the switch, existing accounts, the owner's correction | server-development, then experience-design | L | Q5, Q10 |
-| 2 | The limits: `server/minors.js` and every row of the table | server-development, then experience-design for the refusals | L | 1, Q1, Q2, Q4, Q5 |
+| 0 | The option pages and mocks below | experience-design | M | Q3 |
+| 1 | The birth date, the one gate, the switch, existing accounts, the owner's correction | server-development, then experience-design | L | Q10 |
+| 2 | The limits: `server/minors.js` and every row of the table | server-development, then experience-design for the refusals | L | 1, Q15 |
 | 3 | The parent: text, email, link, record, choices, withdraw, 18 | server-development, then experience-design | L | 1, mocks, Q9, Q11 |
-| 4 | The record of calls, and the one-to-one yes for a space | server-development | M | 2, 3, Q1 |
+| 4 | The record of calls, the one-to-one yes, and a moderator adding a student | server-development, then experience-design | L | 2, 3 |
 | 5 | The parent's **Spaces and messages**, with the code | both | M | 3, Q3, Q6 |
 | 6 | AI, agents and streams | server-development | M | 3, Q7, Q8 |
 | 7 | `people` in the summary, the **For** picker, results by person | server-development, experience-design | M | Q12 |
@@ -333,12 +400,15 @@ Each shows the live version beside it where one exists, at desktop and phone wid
 3. **The parent's consent page,** one text at a time, the switches, the typed name. Two or three layouts.
 4. **The parent's page after:** Progress, Spaces and messages, Consent. Two or three layouts; the one that matters most.
 5. **The progress page** as the tutor sees it, with a draft of next steps to approve, for one learner and for a class.
-6. **Small ones:** the **Under 18** mark, the one-to-one yes, the owner's list of who is waiting.
+6. **Small ones:** the **Under 18** mark, the one-to-one yes, a student waiting to enter a space, the owner's list
+   of who is waiting.
 
 ## Verify
 
 - **Checked by a tool:** every row of "Every way an adult and a minor could be alone", tried as a member, moderator,
-  owner, host admin, guest and agent, by route and not by page; each birthday edge (the day before 13 and 18, 29
+  owner, host admin, guest and agent, by route and not by page; a space brought down to two by removing people; a yes
+  for one adult or space not counting for another;
+  two students allowed a private call and an adult refused it; each birthday edge (the day before 13 and 18, 29
   February, time zones); a held account refused on every route in the route table but the named few; a GET of the
   consent link agreeing to nothing; withdrawal ending sessions and streams; the mail cap; a second learner's name,
   score or message never in a first learner's answer; a draft never in a link's answer; the birth date in no answer but
@@ -351,15 +421,12 @@ Each shows the live version beside it where one exists, at desktop and phone wid
 
 The planner's lean is given with each. "Blocks" names the steps that cannot start without the answer.
 
-1. **One tutor and one student on a call in an ordinary space** (blocks 2 and 4): allowed, never, or once the parent
-   says yes for that space? *Lean: once the parent says yes,* with each session listed for them.
-2. **Two minors in a private call** (blocks 2): decision 4 names adults only. *Lean: no private calls for minors at
-   all,* because an adult can sign up as 15.
+1. Answered: one tutor and one student on a call (decision 8).
+2. Answered: two students in a private call (decision 9).
 3. **Whose messages a parent reads in a shared space** (blocks 5). *Lean: their child's and the adults';* other
    minors' are hidden. And a code by email before messages open? *Lean: yes.*
-4. **Who may put a minor in a space** (blocks 2). *Lean: owners only;* a minor does not make spaces.
-5. **Guests** (blocks 1 and 2). *Lean: a guest under 18 is turned away and told to ask for an account;* and no guests
-   in a space that has a minor.
+4. Answered: who may add a student to a space (decision 10).
+5. Answered: guests (decision 11).
 6. **A message an adult deletes** (blocks 5). *Lean: the parent can still read it, marked deleted,* until its 30 days
    are up.
 7. **AI where a minor is** (blocks 6). *Lean: off for that space, agents too, until each minor's parent ticks it.*
@@ -378,6 +445,9 @@ The planner's lean is given with each. "Blocks" names the steps that cannot star
 14. **Telling someone something is wrong** (blocks turning it on): there is no way to report a person today, and
     [Report a problem](plan-report-a-problem.md) is about the product. *Lean: a small "Tell the owner" for a minor and
     a parent, planned on its own.* If the worry is about the owner, it needs to reach the host.
+15. **The chat in a private call between two students** (blocks 2). A private call's chat is read by nobody else and never
+    saved, but a parent can see their child's messages (decision 4). *Lean: no chat in these calls,* so what the parent
+    was told stays true. The other way is to keep it and say in the consent that it cannot be seen.
 
 Small choices taken on the lean unless Thomas says otherwise: code says `guardian`, because `parent` already means
 other things there, and people read "parent or guardian"; the mark reads **Under 18**; a minor cannot be an owner or
