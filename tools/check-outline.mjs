@@ -210,7 +210,7 @@ const ICON = '<svg viewBox="0 0 10 10" width="1em" height="1em" fill="currentCol
 // The stand-in for the host's answers: enough for the SDK to start and for the pieces to ask for icons and people.
 const STUB = `
   const locale = { language: 'en', clock: '12', currency: 'USD', currencies: ['USD'] };
-  const answer = async (m) => (m === 'hello' ? { locale } : m === 'icons.svg' ? ${JSON.stringify(ICON)} : m === 'people' ? [{ key: 'mia', name: 'Mia' }, { key: 'sam', name: 'Sam <b>S</b>' }] : {});`;
+  const answer = async (m) => (m === 'hello' ? { locale, space: { id: 's1', name: 'Trip', phases: {}, flags: [{ key: 'traveler', one: 'traveler', many: 'travelers' }] } } : m === 'icons.svg' ? ${JSON.stringify(ICON)} : m === 'people' ? [{ key: 'mia', name: 'Mia' }, { key: 'sam', name: 'Sam <b>S</b>' }] : {});`;
 
 const DATA = `[{ id: 'e', order: 'k', title: 'Send the invites' }, { id: 'd', parent: 'b', order: 'V', title: 'Lunch' }, { id: 'b', order: 'V', title: 'Plan the day' }, { id: 'a', order: 'G', title: 'Book the venue' }, { id: 'c', parent: 'b', order: 'G', title: 'Morning walk' }]`;
 
@@ -243,6 +243,16 @@ window.__ready = (async () => {
   T.pg = host.ui.progress(document.getElementById('pg'), { done: 2, total: 4 });
   T.changes = [];
   T.who = host.ui.peoplePicker(document.getElementById('who'), { value: ['mia', 'gone1', 'gone1', 'mia'], onChange: (k) => T.changes.push(k), name: 'Owners' });
+  // flag (plan-space-roles.md): only the people with it and whoever is chosen; everyone where the space declares no such flag.
+  const flagged = [{ key: 'mia', name: 'Mia', flags: ['traveler'] }, { key: 'sam', name: 'Sam', flags: [] }, { key: 'lee', name: 'Lee' }];
+  T.flag = (flag, value) => {
+    const el = document.createElement('div');
+    const pick = host.ui.peoplePicker(el, { people: flagged, flag, value });
+    const names = () => [...el.querySelectorAll('label')].map((l) => l.textContent + (l.firstChild.checked ? '*' : ''));
+    const first = names();
+    pick.setPeople(flagged.map((p) => ({ ...p, flags: p.key === 'lee' ? ['traveler'] : [] })));
+    return [first, names()];
+  };
   T.who1 = host.ui.peoplePicker(document.getElementById('who1'), { value: 'sam', multiple: false, none: 'Nobody', onChange: (k) => T.changes.push(['one'].concat(k)), name: 'Owner' });
   await T.who.ready; await T.who1.ready;
   await new Promise((r) => setTimeout(r, 300)); // the icons arrive
@@ -588,6 +598,8 @@ async function chromium() {
         // --- people ---
         same(await page.ev(`[...document.querySelectorAll('#who label')].map((l) => l.textContent + (l.firstChild.checked ? '*' : ''))`), ['Mia*', 'Sam <b>S</b>', 'No longer here*'], `${tag}: people: the chosen are ticked, a name is text, a key no longer in the space reads "No longer here"`);
         same(await page.ev(`document.querySelectorAll('#who b').length`), 0, `${tag}: a name with HTML is not HTML`);
+        same(await page.ev(`T.flag('traveler', ['sam'])`), [['Mia', 'Sam*'], ['Sam*', 'Lee']], `${tag}: a flag lists the people who have it, and the chosen`);
+        same(await page.ev(`T.flag('player', [])`), [['Mia', 'Sam', 'Lee'], ['Mia', 'Sam', 'Lee']], `${tag}: a flag the space does not declare lists everyone`);
         const sam = await page.ev(J.center(`document.querySelectorAll('#who label')[1]`));
         await page.clickAt(sam.x, sam.y);
         same(await page.ev('T.changes.pop()'), ['mia', 'sam', 'gone1'], `${tag}: ticking a person reports every key chosen`);

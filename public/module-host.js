@@ -2854,8 +2854,8 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     async 'preview.image'({ url: page }) {
       return url('/link-image', scopeOf(), { url: String(page ?? '').slice(0, 2000) });
     },
-    // The people of the space this module is in: [{ key, name, level }], for a module that lets a person be chosen ("whose is it").
-    // `level` is theirs in this space: moderator (owners and the admin too), member or visitor.
+    // The people of the space this module is in: [{ key, name, level, flags }], for a module that lets a person be chosen ("whose is it").
+    // `level` is theirs in this space: moderator (owners and the admin too), member or visitor; `flags` the keys of the flags they have on.
     // Empty on a module's environment page, which is not in one space.
     async people() {
       if (scope !== 'space' || !spaceId) return [];
@@ -2863,7 +2863,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       const { users, spaces } = await api('GET', `/api/presence${q}`);
       const here = (spaces || []).find((r) => r.id === spaceId);
       const members = new Set(here?.members || []);
-      return (users || []).filter((u) => members.has(u.key)).map((u) => ({ key: u.key, name: u.displayName, level: here.levels?.[u.key] }));
+      return (users || []).filter((u) => members.has(u.key)).map((u) => ({ key: u.key, name: u.displayName, level: here.levels?.[u.key], flags: here.flags?.[u.key] || [] }));
     },
     async schedule(spec) {
       return api('POST', url('/schedule', scopeOf(spec?.scope, spec?.space)), { ...spec, scope: undefined, space: undefined });

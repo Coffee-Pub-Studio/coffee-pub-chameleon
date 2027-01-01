@@ -389,7 +389,7 @@ try {
   });
 
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
-    const fields = 'id, name, description, version, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene';
+    const fields = 'id, name, description, version, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene, flags';
     for (const key of ['verbs', 'theme', 'moduleNames', 'moduleIcons', 'access', 'permissions']) {
       assert.deepEqual(problems(minimal({ [key]: {} })), [`"${key}" is not a template field; the fields are ${fields}.`], key);
     }
@@ -927,7 +927,7 @@ try {
       for (const [body, error] of [
         [{ words: { owner: { one: 'boss', many: 'bosses' } } }, 'words: "owner" reads the same everywhere, so a template can\'t change it.'],
         [{ modules: { chat: {}, travel: { permissions: { view: ['guest'] } } } }, 'modules.travel: a template sets only name, icon, settings, labels and starter.'],
-        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene.'],
+        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene, flags.'],
         [{ version: 9 }, 'A template\'s version is the server\'s to set.'],
         [{ id: 'other' }, 'A template\'s id can\'t be changed; copy it to make one with another id.'],
         [{ home: { one: 'x', constructor: { prototype: 1 } } }, 'A template can\'t hold a key called "constructor".'],

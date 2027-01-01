@@ -9,6 +9,9 @@
       "many": "trips"
     }
   },
+  "flags": [
+    { "key": "traveler", "one": "traveler", "many": "travelers", "on": "joining" }
+  ],
   "icons": {
     "home": "suitcase-rolling"
   },

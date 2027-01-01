@@ -44,10 +44,17 @@ const { PHASE_MEASURES, phaseProblems, cleanPhases } = require('./phase-set');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn', 'scene'];
+const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn', 'scene', 'flags'];
 // The picture Get started draws in an environment on this template (GitHub #2298; public/get-started-scenes.js draws each). Live, like the
 // words. A template that names none gets the first.
 const SCENES = Object.freeze(['shopfront', 'castle', 'library', 'mountain', 'building-site', 'schoolhouse', 'lounge', 'camper-van']);
+// The flags a person in a space on this template can carry (plan-space-roles.md, "Flags"): each { key, one, many, on }, `one` and
+// `many` its words, `on` who has it with nobody having said: 'joining' (everyone in the space) or 'none'. They say who something is
+// for and never what someone may do. Live, like the words (Store#flagsOf).
+const MAX_FLAGS = 8;
+const FLAG_FIELDS = ['key', 'one', 'many', 'on'];
+const FLAG_KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
+const FLAG_ON = ['joining', 'none'];
 // What a module entry may hold (decision 15): nothing else, ever.
 const MODULE_KEYS = ['name', 'icon', 'settings', 'labels', 'starter'];
 const MODULE_KEYS_SENTENCE = 'a template sets only name, icon, settings, labels and starter.';
@@ -404,6 +411,21 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
     if (!ok) say('"opensOn" must be "dashboard" or a workspace in this template.');
   }
   if (raw.scene !== undefined && !SCENES.includes(raw.scene)) say(`"scene" must be one of ${SCENES.join(', ')}.`);
+  if (raw.flags !== undefined) {
+    if (!Array.isArray(raw.flags) || raw.flags.length > MAX_FLAGS) say(`"flags" must be a list of at most ${MAX_FLAGS} flags.`);
+    else {
+      const seen = new Set();
+      raw.flags.forEach((f, i) => {
+        if (!isObject(f) || Object.keys(f).some((k) => !FLAG_FIELDS.includes(k))) { say(`flags[${i}]: a flag takes only key, one, many and on.`); return; }
+        if (typeof f.key !== 'string' || !FLAG_KEY_RE.test(f.key) || FORBIDDEN_KEYS.includes(f.key)) { say(`flags[${i}]: a key is 1 to 24 lowercase letters, digits and underscores, starting with a letter.`); return; }
+        if (seen.has(f.key)) say(`flags[${i}]: the key "${f.key}" is listed twice.`);
+        seen.add(f.key);
+        const { error } = words.cleanWord(f.key, { one: f.one, many: f.many });
+        if (error) say(`flags[${i}]: ${error}`);
+        if (!FLAG_ON.includes(f.on)) say(`flags[${i}]: on must be ${FLAG_ON.join(' or ')}.`);
+      });
+    }
+  }
   if (raw.phases !== undefined) for (const wrong of phaseProblems(raw.phases, { drawable: (icon) => drawable(icon, faDir) })) say(wrong.template);
   if (raw.phaseMeasure !== undefined && !PHASE_MEASURES.includes(raw.phaseMeasure)) say(`"phaseMeasure" must be one of ${PHASE_MEASURES.join(', ')}.`);
   if (raw.reactions !== undefined) {
@@ -564,6 +586,7 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     workspace,
     ...(raw.opensOn !== undefined ? { opensOn: isObject(raw.opensOn) ? { shared: raw.opensOn.shared } : raw.opensOn } : {}),
     ...(raw.scene !== undefined ? { scene: raw.scene } : {}),
+    ...(raw.flags?.length ? { flags: raw.flags.map((f) => ({ key: f.key, ...words.cleanWord(f.key, { one: f.one, many: f.many }).word, on: f.on })) } : {}),
     phases: cleanPhases(raw.phases),
     phaseMeasure: raw.phaseMeasure || 'dates',
     reactions: (raw.reactions || []).map((r) => ({ id: r.id, glyph: r.glyph.trim(), label: (r.label || r.glyph).trim() })),
