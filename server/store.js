@@ -35,6 +35,7 @@ const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
 const welcomeNoteLib = require('./welcome-note');
+const { cleanGetStarted } = require('./get-started');
 const { pickedColor, tonesOf } = require('./tints');
 const { endsWithGuestMark, endsWithAgentMark, hasPersonsAgentMark, endsWithSetupMark, hasCarriedWords, nameSkeleton, stripHidden } = require('./guest-door');
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
@@ -393,6 +394,8 @@ const DEFAULT_SETTINGS = {
   // the light or the dark set of whichever theme is live.
   themes: [],
   activeThemeId: null,
+  // Whether an owner has saved the name, the home icon or the theme once (markLookSaved): Get started's own mark (server/get-started.js).
+  lookSaved: false,
   themeMode: 'dark',
   // Overrides to ROLE_DEFAULTS per editable role -- only what an admin has
   // actually changed, so a permission added later starts at its default.
@@ -1229,6 +1232,8 @@ class Store {
       ...(cleanAgreed(u.agreed).length ? { agreed: cleanAgreed(u.agreed) } : {}),
       // When they marked the welcome note read (GitHub #870): an ISO time; left off until they have.
       ...(typeof u.welcomeSeen === 'string' && !Number.isNaN(Date.parse(u.welcomeSeen)) ? { welcomeSeen: new Date(u.welcomeSeen).toISOString() } : {}),
+      // What they did with Get started on Today (server/get-started.js): { hidden, skipped, app }, only what is set. Never on an agent.
+      ...(!agent && cleanGetStarted(u.getStarted) ? { getStarted: cleanGetStarted(u.getStarted) } : {}),
       // What they have read of each space's own welcome note and how many visits were counted (cleanWelcomeSpaces); left off
       // until there is one. A deleted space's entry goes with the space (removeSpace).
       ...(Object.keys(cleanWelcomeSpaces(u.welcomeSpaces)).length ? { welcomeSpaces: cleanWelcomeSpaces(u.welcomeSpaces) } : {}),
@@ -2568,6 +2573,23 @@ class Store {
     if (!user) throw new StoreError('no such user', 404);
     if (!user.welcomeSeen) { user.welcomeSeen = at; this.save(); }
     return user.welcomeSeen;
+  }
+
+  // What this person did with Get started on Today, in place of what was kept (server/get-started.js). Answers the user.
+  setGetStarted(key, value) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    const clean = cleanGetStarted(value);
+    if (clean) user.getStarted = clean; else delete user.getStarted;
+    this.save();
+    return user;
+  }
+
+  // An owner saved the name, the home icon or the theme once: Get started's "Name it and choose its look" is done.
+  markLookSaved() {
+    if (this.data.settings.lookSaved === true) return;
+    this.data.settings.lookSaved = true;
+    this.save();
   }
 
   // --- a space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01") ---------------------------------

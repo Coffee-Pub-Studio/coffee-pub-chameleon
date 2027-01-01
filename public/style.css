@@ -7023,6 +7023,50 @@ body.chat-window {
   }
 }
 
+/* Get started (public/get-started.js, GitHub #2270): the shared panel with a joined list of rows, or two lists side by side for an owner,
+   one under the other where there is no room. A done or skipped row is one quiet line. */
+.get-started {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.get-started-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.get-started-head > .sdk-card-title {
+  flex: 1;
+}
+
+.get-started-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}
+
+/* The groups stand beside each other: no space above the second as in a list of groups. */
+.get-started-groups > .sdk-list-group + .sdk-list-group {
+  margin-top: 0;
+}
+
+.get-started .sdk-row:not([data-state="open"]) .sdk-row-title {
+  color: var(--text-muted);
+}
+
+.get-started .sdk-row-sub {
+  white-space: normal;
+}
+
+.get-started .sdk-row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* The focus, with its context (plan-home-vision.md, phase 2). The next step's sentence, then Why now under it, in the banner's own
    text column: a hairline, a small caps head and a short list, each line words with its shape (the lateness line, a status label,
    a quiet icon). With a Why now the icon and the button keep to the top. */

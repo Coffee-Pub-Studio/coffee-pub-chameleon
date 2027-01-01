@@ -497,7 +497,9 @@ async function loadAccount() {
   const me = await loadMe();
   if (me === null) account = null;
   else if (me && me.user) account = { key: me.user.key, role: me.user.role, hostAdmin: Boolean(me.environment?.hostAdmin || me.user.hostAdmin), hosted: Boolean(me.environment?.hosted), slug: me.environment?.slug || '' };
+  if (account && startLeft === undefined) startLeft = me.getStartedLeft ?? null; // Today's read says it later (setGetStartedLeft)
   nav.draw(); // both bars: a page's heading's Manage link waits on the role too
+  relabelGetStarted();
   if (account) loadWelcome().then((v) => { if (v) nav.draw(); }); // the Welcome entry waits on there being a note
   if (account && seesUpdates(account.role)) loadUpdateBadge();
   if (asksWaiting) paintManageBadge(); // the asks came before the role
@@ -593,6 +595,7 @@ function registerSystemTools(header) {
   // entry below, as Set up is.
   nav.register({ id: 'manage-tool', bar: 'primary', zone: 'right', group: 'space', groupOrder: 85, order: 0, place: 'end', icon: 'gear', label: 'Manage', href: keepingQuery(bar.adminHref), visible: () => !onPhone() && signedInHere() && offers('manage'), onClick: (event) => { event.preventDefault(); openManage(); } });
   nav.register({ id: 'admin-link', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'gear', label: 'Manage', href: keepingQuery(bar.adminHref), visible: () => inMenu() && offers('manage'), onClick: (event) => { event.preventDefault(); openManage(); } });
+  nav.register({ id: 'account-get-started', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'signs-post', label: getStartedLabel(), visible: () => inMenu() && hasGetStarted(), onClick: showGetStarted });
   nav.register({ id: 'account-welcome', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'hand', label: 'Welcome', visible: () => inMenu() && hasWelcome(), onClick: showWelcome });
   nav.register({ id: 'account-host-console', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'server', label: 'Host console', visible: () => inMenu() && offers('host-console'), onClick: openHostConsole });
   nav.register({ id: 'account-install', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'download', label: 'Install as an app', visible: () => inMenu() && Boolean(installPromptEvent) && !installBarred, onClick: installFromPrompt });
@@ -875,6 +878,28 @@ function viewProfile() {
   location.href = `/profile${keep}`;
 }
 
+// Get started (public/get-started.js): how many rows of the list are open, from /api/me and then from Today's own read; null for who
+// has no list (a guest, an agent), undefined before either has answered. The entry opens the list on Today: the space page takes the
+// app:get-started event; any other page goes Home, which opens it (GET_STARTED_ASKED).
+export const GET_STARTED_ASKED = 'get-started-asked';
+let startLeft;
+const hasGetStarted = () => Number.isInteger(startLeft);
+const getStartedLabel = () => (startLeft > 0 ? `Get started (${startLeft} left)` : 'Get started');
+function relabelGetStarted() {
+  const entry = nav.get('account-get-started');
+  if (entry && entry.label !== getStartedLabel()) nav.register({ ...entry, label: getStartedLabel() });
+}
+export function setGetStartedLeft(left) {
+  startLeft = left;
+  relabelGetStarted();
+  nav.draw('primary');
+}
+function showGetStarted() {
+  if (!document.dispatchEvent(new CustomEvent('app:get-started', { cancelable: true }))) return;
+  try { sessionStorage.setItem(GET_STARTED_ASKED, '1'); } catch { /* no storage: Home shows it unless it is hidden */ }
+  location.href = '/';
+}
+
 // Sign out forgets this browser's light or dark choice first, so the next person here starts from the default, and
 // signs the whole window out (from a page opened over a call too, not only that page).
 function signOut() {
@@ -901,6 +926,7 @@ function accountMenuItems() {
   const has = new Set(profileFor());
   return [
     { icon: 'user', label: 'View profile', onPick: viewProfile },
+    ...(hasGetStarted() ? [{ icon: 'signs-post', label: getStartedLabel(), onPick: () => setTimeout(showGetStarted, 0) }] : []),
     ...(hasWelcome() ? [{ icon: 'hand', label: 'Welcome', onPick: () => setTimeout(showWelcome, 0) }] : []),
     ...(has.has('host-console') ? [{ icon: 'server', label: 'Host console', onPick: openHostConsole }] : []),
     ...(installPromptEvent && !installBarred ? [{ icon: 'download', label: 'Install as an app', onPick: installFromPrompt }] : []),
@@ -1902,13 +1928,17 @@ if (isGuestPage()) barInstall();
 function wireInstall() {
   nav.draw('primary');
 }
+const installOffered = () => Boolean(installPromptEvent) && !installBarred;
+// Answers whether the person said yes to the browser.
 async function installFromPrompt() {
-  if (!installPromptEvent || installBarred) return;
+  if (!installPromptEvent || installBarred) return false;
   installPromptEvent.prompt();
-  await installPromptEvent.userChoice.catch(() => {});
+  const choice = await installPromptEvent.userChoice.catch(() => null);
   installPromptEvent = null;
   nav.draw('primary');
+  return choice?.outcome === 'accepted';
 }
+export { openPage, viewProfile, installOffered, installFromPrompt }; // Get started's rows (get-started.js) open the same way
 
 // A page opened with the server's access key instead of a sign-in (a module's keyed page, /view/<key>?s=...):
 // every call the page makes carries the key, so nothing here needs a session.

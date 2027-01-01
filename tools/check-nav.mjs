@@ -1868,6 +1868,7 @@ function homeHarness({ present = true, inSpace = true, home = false, overlayOpen
     function goingTo(title, go) { state.asked = title; go(); } // the question itself: check-call-move.mjs
     function showSpaceList() { setAway(true); viewingHome = true; document.body.classList.remove('in-space'); }
     function refreshNotices() {}
+    function refreshToday() {}
     ${fn('closeOverlay')}
     ${fn('hidePlace')}
     ${fn('goHome')}

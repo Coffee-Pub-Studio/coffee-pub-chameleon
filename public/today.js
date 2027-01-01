@@ -48,9 +48,14 @@
 // of day with the person's first name, and one or two sentences of the read's own counts. The first answer rises in once; a later read
 // is drawn in place, and nothing moves with prefers-reduced-motion.
 //
+// Get started (public/get-started.js, GitHub #2270): what this person still has to set up, from the read's `getStarted`, comes first.
+// While its card is drawn its Start is the page's one Primary button and the loudest thing: the lines that say nothing needs you wait,
+// and the next step under it says "Next up".
+//
 // Shared with the Dashboard (public/space-dashboard-pieces.js, one copy each): what a row says at its end (rowWhen) and a space's pace as
 // a status (paceStatus).
-import { api, escapeHtml, iconClasses, word, verb, openAsk } from '/brand.js';
+import { api, escapeHtml, iconClasses, word, verb, openAsk, GET_STARTED_ASKED } from '/brand.js';
+import { takeGetStarted, getStartedShown, getStartedHtml, openGetStarted, onGetStarted, wireGetStarted } from '/get-started.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
 import { rowWhen as dashRowWhen, paceStatus } from '/space-dashboard-pieces.js';
@@ -517,6 +522,7 @@ function draw(data) {
   nextRow = data.next && data.next.row ? data.next.row : null;
   readDay = typeof data.day === 'string' ? data.day : '';
   spacesById = new Map((Array.isArray(data.spaces) ? data.spaces : []).filter((x) => x && x.id).map((x) => [x.id, x]));
+  const starting = getStartedShown(); // Get started's card is drawn first
   let html = '';
   // Brief me: only where the server offers it. Inside the next step's card, at its foot after Open (so Open stays the first stop), so
   // the card and Then beside it start and end level (Thomas, 2026-12-18: no giant empty spaces); alone when there is no next step.
@@ -537,8 +543,8 @@ function draw(data) {
     const label = toObject ? (where ? `Open in ${where}` : 'Open') : verb('enter');
     html += `<div class="sdk-banner sdk-banner-lead today-next" id="today-next" data-kind="${kind}" data-why="${escapeHtml(data.next.why)}"${why ? ' data-context' : ''}>`
       + `<span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-${glyph}"></i></span>`
-      + `<div class="sdk-banner-text today-next-main"><span class="today-next-kicker">${data.next.why === 'now' ? 'Happening now' : 'Start here'}</span><span class="today-next-text" id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
-      + `<button class="btn btn-primary sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text"${toObject && where ? ` title="${escapeHtml(label)}"` : ''}><span class="today-next-go-label">${escapeHtml(label)}</span></button>`
+      + `<div class="sdk-banner-text today-next-main"><span class="today-next-kicker">${data.next.why === 'now' ? 'Happening now' : starting ? 'Next up' : 'Start here'}</span><span class="today-next-text" id="today-next-text">${escapeHtml(data.next.text)}</span>${why}</div>`
+      + `<button class="btn${starting ? '' : ' btn-primary'} sdk-banner-action" type="button" id="today-next-go" aria-describedby="today-next-text"${toObject && where ? ` title="${escapeHtml(label)}"` : ''}><span class="today-next-go-label">${escapeHtml(label)}</span></button>`
       + `${briefOn ? briefHtml() : ''}</div>`;
   } else if (briefOn) html = briefHtml();
   // Then: what comes after the next step, beside it (under it on a narrow screen); the opened "All N" list under both.
@@ -550,8 +556,8 @@ function draw(data) {
   // space cards come straight after the week.
   html += weekHtml(data.week, needs);
   if (!needs.length && !on.length && !data.start && !(data.next && data.next.text)) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
-  body.innerHTML = html;
-  paintHead({ summary: data.start && data.start.reason === 'no-spaces' ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : []) });
+  body.innerHTML = getStartedHtml() + html;
+  paintHead({ summary: (data.start && data.start.reason === 'no-spaces') || (starting && !needs.length && !on.length) ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : []) });
   // The first answer rises in once (style.css, .today-body[data-enter]); a later read is drawn in place, still.
   if (!entered) {
     entered = true;
@@ -559,7 +565,7 @@ function draw(data) {
     setTimeout(() => body.removeAttribute('data-enter'), 1200);
   }
   // The start slot (onboarding's seam): no spaces, or spaces with nothing in them yet.
-  if (data.start) {
+  if (data.start && !starting) {
     const none = data.start.reason === 'no-spaces';
     start.innerHTML = `<p class="sdk-empty-line" data-reason="${escapeHtml(data.start.reason)}"><i class="fa-solid fa-${none ? 'door-open' : 'mug-hot'}" aria-hidden="true"></i> ${none ? `You're not in any ${escapeHtml(word('space', { many: true }))} yet.` : 'Nothing needs you today.'}</p>`;
     start.hidden = false;
@@ -595,9 +601,9 @@ function drawError() {
   if (hooks.spaces) hooks.spaces(null); // the space cards fall back to their names, so every space can still be entered
 }
 
-// Read Today again. The first read shows the skeleton; later ones keep what is drawn until the answer comes.
-export async function refreshToday() {
-  if (refused || !started || !$('today')) return;
+// Read Today again (`onlyHome`: only while Home shows). The first read shows the skeleton; later ones keep what is drawn until the answer comes.
+export async function refreshToday({ onlyHome = false } = {}) {
+  if (refused || !started || !$('today') || (onlyHome && !homeShown())) return;
   const n = ++asking;
   if (!loaded) drawLoading();
   try {
@@ -605,7 +611,10 @@ export async function refreshToday() {
     const data = await api('GET', `/api/today${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`);
     if (n !== asking) return;
     loaded = true;
+    takeGetStarted(data.getStarted);
     draw(data);
+    // Asked for on a page that is not this one (brand.js): shown once.
+    try { if (sessionStorage.getItem(GET_STARTED_ASKED)) { sessionStorage.removeItem(GET_STARTED_ASKED); openGetStarted(); } } catch { /* no storage */ }
   } catch (err) {
     if (n !== asking) return;
     if (err.status === 401 || err.status === 403) { // not for this person: nothing at all
@@ -624,6 +633,7 @@ const homeShown = () => Boolean($('join')) && !$('join').hidden && !document.bod
 
 function onClick(event) {
   if (event.target.closest('#today-retry')) { refreshToday(); return; }
+  if (onGetStarted(event)) return;
   if (event.target.closest('#today-brief-go, #today-brief-retry')) { askBrief(); return; }
   if (event.target.closest('#today-brief-close')) {
     brief = { state: 'idle', text: '', error: '' };
@@ -694,6 +704,7 @@ export function initToday(h = {}) {
   if (started || !$('today')) return;
   started = true;
   $('today').addEventListener('click', onClick);
+  wireGetStarted(() => { if (loaded && lastData) draw(lastData); });
   let was = homeShown();
   const look = () => {
     const now = homeShown();
