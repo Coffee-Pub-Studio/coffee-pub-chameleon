@@ -139,6 +139,7 @@ const welcomeNote = require('./welcome-note');
 const guestDoorLib = require('./guest-door');
 const mailLib = require('./mail');
 const { MailSettings } = require('./mail-settings');
+const gmailLib = require('./gmail');
 const noticeMail = require('./notice-mail');
 const { endsWithAgentMark, hasCarriedWords } = guestDoorLib;
 
@@ -429,19 +430,24 @@ const setupOn = agentTokensOn && agentSetupAsked;
 if (!agentSetupAsked && !['', 'false'].includes(String(AGENT_SETUP).trim())) { console.warn(`AGENT_SETUP=${String(AGENT_SETUP).trim().slice(0, 40)} is not true or false: set-up agents stay off.`); startLine('warn', START_SAY.agentSetupBad); }
 if (agentSetupAsked && !agentTokensOn) { console.warn('AGENT_SETUP=true needs AGENT_TOKENS=true too: set-up agents stay off.'); startLine('warn', START_SAY.agentSetupAlone); }
 // Email (plan-added-notices.md; server/mail.js): each environment's own mail account, which its owner enters in Manage
-// (server/mail-settings.js). With none, nothing is ever sent there and everything else works as before.
+// (server/mail-settings.js). With none, nothing is ever sent there and everything else works as before. With the host's Google
+// app set (server/gmail.js) an owner may connect a Gmail account instead.
+const googleApp = gmailLib.readConfig(process.env);
+if (googleApp.problem) { console.warn(googleApp.problem); startLine('warn', googleApp.problem); } // names variables only, never a value
+const gmail = gmailLib.createGmail(googleApp);
 const mailAccounts = new WeakMap(); // environment -> its MailSettings
 function mailSettingsOf(env) {
   let held = mailAccounts.get(env);
   if (!held) {
     const dir = env.slug ? path.join(DATA_DIR, 'environments', env.slug) : DATA_DIR;
-    held = new MailSettings(dir, env.moduleSettings.secrets, BASE_DOMAIN && env.slug ? `${env.slug}.${BASE_DOMAIN}`.toLowerCase() : '');
+    held = new MailSettings(dir, env.moduleSettings.secrets, BASE_DOMAIN && env.slug ? `${env.slug}.${BASE_DOMAIN}`.toLowerCase() : '', { gmailOffered: gmail.offered, environmentName: () => env.store.settings.environmentName });
     mailAccounts.set(env, held);
   }
   return held;
 }
 const mail = mailLib.createMail({
   configFor: (slug) => { const env = environments.get(slug || DEFAULT_SLUG); return env ? mailSettingsOf(env).config() : null; },
+  connect: (account) => (account.gmail ? gmail.transport(account.gmail.refreshToken) : mailLib.connectTo(account)),
   onLine: ({ level, reason, detail, env, person }) => {
     const target = environments.get(env || DEFAULT_SLUG);
     environmentLine({ area: 'server', level, reason, detail, who: person }, target);
@@ -4496,7 +4502,7 @@ function designSystemFolder(req, res, next) {
   if (!DESIGN_SYSTEM_FOLDER.test(req.path)) return next();
   res.sendFile(path.join(publicDir, req.path, 'index.html'), { dotfiles: 'allow' }, (err) => { if (err) res.status(404).type('text').send('not found'); });
 }
-const PRODUCT_HOST_PATHS = ['/start.css', '/start.js', '/theme-head.js', '/style.css', '/theme.css', '/img/site/icon', '/favicon.ico', '/api/product', '/api/product/environment', '/api/product/address', '/api/product/signup', '/api/issues-link/back'];
+const PRODUCT_HOST_PATHS = ['/start.css', '/start.js', '/theme-head.js', '/style.css', '/theme.css', '/img/site/icon', '/favicon.ico', '/api/product', '/api/product/environment', '/api/product/address', '/api/product/signup', '/api/issues-link/back', '/api/google/callback'];
 if (BASE_DOMAIN) {
   app.use((req, res, next) => {
     const host = (req.hostname || '').toLowerCase();
@@ -5758,9 +5764,10 @@ function mailPerson(req, res, next) {
   if (user.demo) return res.status(403).json({ error: mailLib.SAY.demo });
   next();
 }
-const MAIL_REFUSAL_SAY = { off: mailLib.SAY.mailOff, confirmHour: mailLib.SAY.confirmHour, personDay: mailLib.SAY.personDay, environmentDay: mailLib.SAY.environmentDay };
+const MAIL_REFUSAL_SAY = { off: mailLib.SAY.mailOff, stopped: mailLib.SAY.stopped, confirmHour: mailLib.SAY.confirmHour, personDay: mailLib.SAY.personDay, environmentDay: mailLib.SAY.environmentDay };
+const mailRefusalStatus = (why) => (['off', 'stopped'].includes(why) ? 409 : 429);
 const mailEnvKey = () => currentEnvironment().slug || '';
-const mailFromName = () => mailLib.fromNameOf(store.settings.environmentName, PRODUCT_NAME);
+const mailFromName = () => mailLib.fromNameOf(mailSettingsHere().sender(), PRODUCT_NAME);
 app.put('/api/me/email', mailPerson, async (req, res) => {
   if (!mail.onFor(mailEnvKey())) return res.status(409).json({ error: mailLib.SAY.mailOff });
   const body = req.body;
@@ -5772,13 +5779,13 @@ app.put('/api/me/email', mailPerson, async (req, res) => {
   if (user.email && user.emailConfirmed && user.email.toLowerCase() === address.toLowerCase()) return res.json({ email: mailEmailView(user) });
   const env = mailEnvKey();
   const why = mail.refusal({ env, person: user.key, kind: 'confirm' });
-  if (why) return res.status(why === 'off' ? 409 : 429).json({ error: MAIL_REFUSAL_SAY[why] });
+  if (why) return res.status(mailRefusalStatus(why)).json({ error: MAIL_REFUSAL_SAY[why] });
   const saved = store.setEmail(user.key, address);
   const token = mailLib.makeLinkToken(store.sessionSecret, { purpose: 'confirm', env, person: user.key, address: saved.email });
   const message = mailLib.confirmMessage({ environmentName: store.settings.environmentName, link: `${mailBaseUrl()}/email/confirm/${token}` });
   const sent = await mail.send({ env, person: user.key, kind: 'confirm', to: saved.email, fromName: mailFromName(), replyTo: mailLib.replyToOf(store.users), ...message });
   // The address's own daily cap ('address') answers as if it went: the answer never tells whether others used the address.
-  if (!sent.sent && MAIL_REFUSAL_SAY[sent.why]) return res.status(429).json({ error: MAIL_REFUSAL_SAY[sent.why] });
+  if (!sent.sent && MAIL_REFUSAL_SAY[sent.why]) return res.status(mailRefusalStatus(sent.why)).json({ error: MAIL_REFUSAL_SAY[sent.why] });
   if (!sent.sent && sent.why !== 'address') return res.status(502).json({ error: mailLib.SAY.sendFailed });
   res.json({ email: mailEmailView(store.userByKey(user.key)) });
 });
@@ -5803,9 +5810,11 @@ app.patch('/api/me/notices', mailPerson, (req, res) => {
 // --- the environment's mail account (plan-added-notices.md; server/mail-settings.js) ------------------------------------------
 // The owner's (and the admin's) alone: a moderator, a member, a guest, an agent and a demo account are refused. The password
 // is write-only: no answer, export or log line holds it.
-//   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, site, passwordSet, passwordUnreadable? } }
-//   PUT    /api/mail       { server, port, security, user?, password?, from, site? }  200 { mail }; 400, 429 (20 an hour)
-//   DELETE /api/mail       200 { mail }
+//   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, sender, site, passwordSet, passwordUnreadable?,
+//                              gmail?: { address, stopped } }, gmailOffered }; `stopped` '', 'ended', 'off', 'unreadable' or 'app'
+//   PUT    /api/mail       { server, port, security, user?, password?, from, sender?, site? }  200 as GET; 400, 429 (20 an hour)
+//                          with Gmail connected only { sender?, site? }; 409 for anything more
+//   DELETE /api/mail       200 as GET; with Gmail connected also `revoked`: did Google confirm the connection is ended
 //   POST   /api/mail/test  { to }  200 { sent: true }; 400, 409 no account, 429, 502
 function mailOwner(req, res, next) {
   requireOwner(req, res, () => {
@@ -5814,25 +5823,84 @@ function mailOwner(req, res, next) {
   });
 }
 const mailSettingsHere = () => mailSettingsOf(currentEnvironment());
-app.get('/api/mail', mailOwner, (_req, res) => res.set('Cache-Control', 'no-store').json({ mail: mailSettingsHere().view() }));
+const mailAnswer = () => ({ mail: mailSettingsHere().view(), gmailOffered: gmail.offered });
+app.get('/api/mail', mailOwner, (_req, res) => res.set('Cache-Control', 'no-store').json(mailAnswer()));
 // Saves per environment: each one looks up whatever server name it is given.
 const mailSaveLimiter = new auth.LoginLimiter(mailLib.LIMITS.saveHour, 3600000);
 app.put('/api/mail', mailOwner, async (req, res) => {
   if (mailSaveLimiter.blocked(mailEnvKey())) return res.status(429).json({ error: mailLib.SAY.saveHour });
   mailSaveLimiter.fail(mailEnvKey());
   try {
-    const view = await mailSettingsHere().set(req.body, { reachedAt: baseUrl(req) });
+    await mailSettingsHere().set(req.body, { reachedAt: baseUrl(req) });
     noteActivity('host', 'changed the mail account', currentUser(req)?.key, null);
-    res.json({ mail: view });
+    res.json(mailAnswer());
   } catch (err) {
     if (!err.status) return faultAnswer(req, res, 500, 'could not save the mail account; try again', SERVER_SAY.record, err);
     res.status(err.status).json({ error: err.message });
   }
 });
-app.delete('/api/mail', mailOwner, (req, res) => {
-  const view = mailSettingsHere().clear();
+app.delete('/api/mail', mailOwner, async (req, res) => {
+  const wasGmail = Boolean(mailSettingsHere().view().gmail);
+  const token = mailSettingsHere().gmailToken();
+  mailSettingsHere().clear(); // gone from here first, whatever Google answers
   noteActivity('host', 'removed the mail account', currentUser(req)?.key, null);
-  res.json({ mail: view });
+  if (!wasGmail) return res.json(mailAnswer());
+  const person = { who: currentUser(req).key, role: logRoleOf(currentUser(req)) };
+  const revoked = Boolean(token) && await gmail.revoke(token);
+  gmailLine(currentEnvironment().serverLog, req, { level: 'info', reason: mailLib.LOG_SAY.gmailGone, ...person });
+  if (!revoked) gmailLine(currentEnvironment().serverLog, req, { level: 'warn', reason: mailLib.LOG_SAY.gmailNotRevoked, ...person });
+  res.json({ ...mailAnswer(), revoked });
+});
+// --- connecting Gmail by signing in with Google (#2288; server/gmail.js) ---
+//   POST /api/mail/gmail           { sender?, site? }  200 { url }, Google's address to send the owner to; 400, 403, 409 no Google app, 429
+//   GET  /api/google/callback      where Google sends every browser back: the one address registered with it, on the product
+//                                  host of a host with environments. It uses the state up and sends the browser on to the
+//                                  environment the state was made for, never to an address from the request
+//   GET  /api/mail/gmail/finish    there, the same signed-in owner in the same browser (a cookie) finishes it: Manage > Email, or a plain page saying why not
+// The log's lines hold our own sentences and keys: never an address, a code, a state, a ticket or a token.
+const gmailLine = (log, req, fields) => log && log.write({ area: 'server', method: req.method, route: req.route.path, ip: req.ip, ...fields });
+app.post('/api/mail/gmail', mailOwner, (req, res) => {
+  if (!gmail.offered) return res.status(409).json({ error: mailLib.SAY.gmailOff });
+  const settings = mailSettingsHere();
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !['sender', 'site'].includes(k))) return res.status(400).json({ error: mailLib.SAY.gmailShape });
+  if (!settings.secrets.canKeep()) return res.status(409).json({ error: mailLib.SAY.noKey });
+  if (mailSaveLimiter.blocked(mailEnvKey())) return res.status(429).json({ error: mailLib.SAY.saveHour });
+  let site;
+  try { settings.senderFrom(body.sender); site = settings.siteFrom(body.site, baseUrl(req)); } catch (err) { return res.status(400).json({ error: err.message }); }
+  mailSaveLimiter.fail(mailEnvKey());
+  const user = currentUser(req);
+  const { url, browser } = gmail.begin({ slug: mailEnvKey(), person: user.key, sender: body.sender, site, redirectUri: signInBackAddress(req, '/api/google/callback') });
+  gmailLine(currentEnvironment().serverLog, req, { level: 'info', reason: mailLib.LOG_SAY.gmailBegun, who: user.key, role: logRoleOf(user) });
+  auth.setGmailCookie(req, res, browser, gmailLib.TRIP_MS);
+  res.set('Cache-Control', 'no-store').json({ url });
+});
+const gmailText = (v, max) => (typeof v === 'string' && v.length <= max ? v : '');
+app.get('/api/google/callback', (req, res) => {
+  const back = gmail.claim(gmailText(req.query.state, 100), req.query.error === undefined ? gmailText(req.query.code, 2000) : '');
+  if (!back) return signInPage(res, 400, mailLib.SAY.gmailSignIn, '/', null, 'Google');
+  const home = hostedAddress(req, back.slug);
+  if (!back.ticket) {
+    const ref = gmailLine(serverLogFor(back.slug), req, { level: 'warn', status: 400, reason: mailLib.LOG_SAY.gmailNot, detail: mailLib.SAY.gmailDenied, ...logPersonIn(back.slug, back.person) });
+    return signInPage(res, 400, mailLib.SAY.gmailDenied, `${home}/admin#email`, ref, 'Google');
+  }
+  res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, `${home}/api/mail/gmail/finish?ticket=${back.ticket}`);
+});
+app.get('/api/mail/gmail/finish', async (req, res) => {
+  const log = currentEnvironment().serverLog;
+  const user = currentUser(req);
+  const person = { who: user ? user.key : null, role: logRoleOf(user) };
+  const refuse = (status, sentence) => signInPage(res, status, sentence, '/admin#email', gmailLine(log, req, { level: 'warn', status, reason: mailLib.LOG_SAY.gmailNot, detail: sentence, ...person }), 'Google');
+  const trip = gmail.redeem(gmailText(req.query.ticket, 100), { slug: mailEnvKey(), person: user ? user.key : '', browser: auth.takeGmailCookie(req, res) }); // used up, signed in or not
+  if (!trip || !user || !isOwner(req) || user.agent || user.demo) return refuse(403, mailLib.SAY.gmailSignIn);
+  const got = await gmail.complete(trip);
+  if (got.why) return refuse(got.why === 'scope' ? 400 : 502, got.why === 'scope' ? mailLib.SAY.gmailScope : mailLib.SAY.gmailFailed);
+  let old;
+  try { old = mailSettingsHere().connectGmail({ ...got, sender: trip.sender, site: trip.site }); } catch { return refuse(500, mailLib.SAY.gmailFailed); }
+  noteActivity('host', 'connected Gmail for email', user.key, null);
+  gmailLine(log, req, { level: 'info', reason: mailLib.LOG_SAY.gmailConnected, ...person });
+  if (old && !(await gmail.revoke(old))) gmailLine(log, req, { level: 'warn', reason: mailLib.LOG_SAY.gmailNotRevoked, ...person });
+  res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, '/admin#email');
 });
 app.post('/api/mail/test', mailOwner, async (req, res) => {
   const env = mailEnvKey();
@@ -5840,9 +5908,9 @@ app.post('/api/mail/test', mailOwner, async (req, res) => {
   const to = mailLib.cleanAddress(req.body?.to);
   if (!to) return res.status(400).json({ error: mailLib.SAY.giveAddress });
   const why = mail.refusal({ env, person: user.key, kind: 'test' });
-  if (why) return res.status(why === 'off' ? 409 : 429).json({ error: why === 'off' ? mailLib.SAY.saveFirst : why === 'testHour' ? mailLib.SAY.testHour : MAIL_REFUSAL_SAY[why] });
+  if (why) return res.status(mailRefusalStatus(why)).json({ error: { off: mailLib.SAY.saveFirst, stopped: mailLib.SAY.gmailAgain, testHour: mailLib.SAY.testHour }[why] || MAIL_REFUSAL_SAY[why] });
   const sent = await mail.send({ env, person: user.key, kind: 'test', to, fromName: mailFromName(), replyTo: mailLib.replyToOf(store.users), ...mailLib.testMessage({ environmentName: store.settings.environmentName }) });
-  if (!sent.sent) return res.status(502).json({ error: sent.why === 'auth' ? mailLib.SAY.testAuth : mailLib.SAY.testFailed });
+  if (!sent.sent) return res.status(502).json({ error: { auth: mailLib.SAY.testAuth, ended: mailLib.SAY.gmailEnded, app: mailLib.SAY.gmailApp }[sent.why] || (mailSettingsHere().view().gmail ? mailLib.SAY.gmailTest : mailLib.SAY.testFailed) });
   res.json({ sent: true });
 });
 // The confirm and turn-off links' pages: one of our own sentences, never anything from the request. `form`: the address its
@@ -17835,17 +17903,23 @@ app.put('/api/spaces/:id/issues-pull', (req, res) => {
 // --- the link flow (documentation/plans/plan-github-app.md, sections 2 and 6) ------------------------------------------------
 // The address GitHub sends the person back to, registered on the app as its callback and setup URL: the server's own address, and on
 // a host with environments the product host's (one address for every environment, since an app has at most 10 and they match exactly).
-function issueLinkAddress(req) {
+const issueLinkAddress = (req) => signInBackAddress(req, '/api/issues-link/back');
+// The one address of this install another service's sign-in comes back to (GitHub here, Google for Gmail).
+function signInBackAddress(req, path) {
   const scheme = auth.isSecure(req) ? 'https' : 'http';
-  if (!PRODUCT_HOST) return `${baseUrl(req)}/api/issues-link/back`;
-  return `${scheme}://${PRODUCT_HOST}${PRODUCT_HOST.includes(':') ? '' : requestPort(req)}/api/issues-link/back`;
+  if (!PRODUCT_HOST) return `${baseUrl(req)}${path}`;
+  return `${scheme}://${PRODUCT_HOST}${PRODUCT_HOST.includes(':') ? '' : requestPort(req)}${path}`;
 }
-// A plain page for a person GitHub sent back to a link that cannot go on: one of our own sentences and a way back, and the reference
+// An environment's own address, for the way on from there; '' (this address) on a single install.
+function hostedAddress(req, slug) {
+  return BASE_DOMAIN && slug ? `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}` : '';
+}
+// A plain page for a person GitHub (or `service`) sent back to a link that cannot go on: one of our own sentences and a way back, and the reference
 // of the server log's line about it (plan-server-log.md, section 7) when one was written. Never the query.
-function issueLinkPage(res, status, sentence, href, ref = null) {
+function signInPage(res, status, sentence, href, ref = null, service = 'GitHub') {
   const reference = typeof ref === 'string' && serverLogLib.REF_RE.test(ref) ? `<p>Reference: ${ref}</p>` : '';
   res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', ...NOT_FRAMED })
-    .send(`<!doctype html><meta charset="utf-8"><title>GitHub</title><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${sentence}</p><p><a href="${href}">Back</a></p>${reference}`);
+    .send(`<!doctype html><meta charset="utf-8"><title>${service}</title><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${sentence}</p><p><a href="${href}">Back</a></p>${reference}`);
 }
 const issueLinkOwner = (who) => Boolean(who.user && !who.user.agent && hasOwnerRights(who.user));
 
@@ -17919,7 +17993,7 @@ const githubAnswered = (status, said) => (status ? `GitHub answered ${status}${s
 // A refusal of the link flow: its line (warn) and the plain page with the line's ref.
 function issueLinkRefuse(req, res, log, { status, sentence, href, reason, detail, who, role, space }) {
   const ref = githubLine(log, req, { level: 'warn', status, reason: reason || sentence, detail, who, role, space });
-  return issueLinkPage(res, status, sentence, href, ref);
+  return signInPage(res, status, sentence, href, ref);
 }
 // The line of a step that failed on GitHub's side (`got` as complete/completePerson answer it), and, when GitHub did not confirm
 // the token's revoke, a line of its own.
@@ -17959,7 +18033,7 @@ app.post('/api/spaces/:id/issues-link', (req, res) => {
 app.get('/api/issues-link/back', async (req, res) => {
   const str = (v) => (typeof v === 'string' && v.length <= 300 ? v : '');
   const state = str(req.query.state);
-  const slugAddress = (slug) => (BASE_DOMAIN && slug ? `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${requestPort(req)}` : '');
+  const slugAddress = (slug) => hostedAddress(req, slug);
   const signIn = req.query.code !== undefined || req.query.error !== undefined;
   if (!signIn) {
     const off = issueApp.refusal();
@@ -17982,14 +18056,14 @@ app.get('/api/issues-link/back', async (req, res) => {
     const profile = `${slugAddress(link.slug)}/profile`;
     if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkRefuse(req, res, log, refused(issuesLib.SAY.personDenied, profile)); }
     const read = await issueApp.completePerson(adapter, link, str(req.query.code));
-    if (!read.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, read.error, profile, githubStepLine(log, req, read, { status: 502, ...person })); }
+    if (!read.ok) { issueApp.drop(link.id); return signInPage(res, 502, read.error, profile, githubStepLine(log, req, read, { status: 502, ...person })); }
     if (read.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, ...person });
     githubStep(log, req, { status: 302, reason: GITHUB_SAY.personSentOn, ...person });
     return res.set('Referrer-Policy', 'no-referrer').redirect(302, `${slugAddress(link.slug)}/api/me/github/back?link=${encodeURIComponent(link.id)}&done=${encodeURIComponent(read.done)}`);
   }
   if (str(req.query.error) || !str(req.query.code) || !adapter) { issueApp.drop(link.id); return issueLinkRefuse(req, res, log, refused(issuesLib.SAY.linkDenied, home)); }
   const done = await issueApp.complete(adapter, link, str(req.query.code));
-  if (!done.ok) { issueApp.drop(link.id); return issueLinkPage(res, 502, done.error, home, githubStepLine(log, req, done, { status: 502, ...person })); }
+  if (!done.ok) { issueApp.drop(link.id); return signInPage(res, 502, done.error, home, githubStepLine(log, req, done, { status: 502, ...person })); }
   if (done.revoked === false) githubLine(log, req, { level: 'warn', reason: GITHUB_SAY.notRevoked, ...person });
   githubStep(log, req, { status: 302, reason: GITHUB_SAY.spaceListed, detail: `${done.count} ${done.count === 1 ? 'repository' : 'repositories'}`, ...person });
   res.set('Referrer-Policy', 'no-referrer').redirect(302, `${slugAddress(link.slug)}/?space=${encodeURIComponent(link.spaceId)}&link=${encodeURIComponent(link.id)}&done=${encodeURIComponent(done.done)}`);

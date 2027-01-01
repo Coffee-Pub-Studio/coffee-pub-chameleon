@@ -123,19 +123,26 @@
       </div>
 
       <!-- Email (plan-added-notices.md; Thomas, 2026-12-31): this environment's own mail account (mail-form.js). The
-           password is write-only. -->
+           password is write-only. data-smtp: the fields of an account with a password, hidden while Gmail is connected (#2288). -->
       <div data-part="email">
         <section class="sdk-section" aria-labelledby="mail-account-title">
           <h4 class="sdk-section-title" id="mail-account-title">Mail account</h4>
           <p class="sdk-hint" id="mail-state" role="status"></p>
-          <label class="sdk-field"><span class="sdk-label">Provider</span><select id="mail-provider"></select></label>
+          <div class="sdk-banner" data-kind="danger" role="status" id="mail-stopped" hidden><span class="sdk-banner-icon" aria-hidden="true"><i class="fa-solid fa-circle-exclamation"></i></span><span class="sdk-banner-text" id="mail-stopped-text"></span></div>
+          <div class="row" id="mail-gmail-row" hidden>
+            <button class="btn btn-small" id="mail-gmail" type="button">Sign in with Google</button>
+            <span class="status" id="mail-gmail-status" role="status"></span>
+          </div>
+          <p class="sdk-hint" id="mail-gmail-hint" hidden>Sends from your Gmail address, with no app password.</p>
+          <label class="sdk-field" data-smtp><span class="sdk-label">Provider</span><select id="mail-provider"></select></label>
           <details class="sdk-more" id="mail-help"><summary>More</summary><div class="sdk-more-body" id="mail-help-body"></div></details>
-          <label class="sdk-field"><span class="sdk-label">Server</span><input id="mail-server" type="text" maxlength="253" placeholder="smtp.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <label class="sdk-field"><span class="sdk-label">Security</span><select id="mail-security"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
-          <label class="sdk-field"><span class="sdk-label">Port</span><select id="mail-port"><option value="587">587</option><option value="465">465</option><option value="2525">2525</option><option value="25">25</option></select></label>
-          <label class="sdk-field"><span class="sdk-label">User name</span><input id="mail-user" type="text" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-          <label class="sdk-field"><span class="sdk-label">Password</span><input id="mail-password" type="password" maxlength="500" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore><span class="sdk-hint">Kept on the server and never shown again.</span></label>
-          <label class="sdk-field"><span class="sdk-label">From address</span><input id="mail-from" type="email" maxlength="254" placeholder="no-reply@example.com" autocomplete="off"></label>
+          <label class="sdk-field" data-smtp><span class="sdk-label">Server</span><input id="mail-server" type="text" maxlength="253" placeholder="smtp.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="sdk-field" data-smtp><span class="sdk-label">Security</span><select id="mail-security"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
+          <label class="sdk-field" data-smtp><span class="sdk-label">Port</span><select id="mail-port"><option value="587">587</option><option value="465">465</option><option value="2525">2525</option><option value="25">25</option></select></label>
+          <label class="sdk-field" data-smtp><span class="sdk-label">User name</span><input id="mail-user" type="text" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="sdk-field" data-smtp><span class="sdk-label">Password</span><input id="mail-password" type="password" maxlength="500" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore><span class="sdk-hint">Kept on the server and never shown again.</span></label>
+          <label class="sdk-field" data-smtp><span class="sdk-label">From address</span><input id="mail-from" type="email" maxlength="254" placeholder="no-reply@example.com" autocomplete="off"></label>
+          <label class="sdk-field"><span class="sdk-label">Sender name</span><input id="mail-sender" type="text" maxlength="60" autocomplete="off"><span class="sdk-hint">Leave it empty to use the name on Basics.</span></label>
           <label class="sdk-field"><span class="sdk-label">Site address</span><input id="mail-site" type="url" maxlength="300" placeholder="https://play.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="sdk-hint">The links in every email open here.</span></label>
           <div class="row">
             <button class="btn btn-primary btn-small" id="mail-save" type="button">Save</button>

@@ -9,7 +9,12 @@
 // is made to the address just checked, with the certificate still checked against the name. Only mail ports, and only TLS
 // (from the start, or STARTTLS, required).
 //
-// A message goes From "<Environment name> via <product name>" <the account's from address>, Reply-To an owner's confirmed
+// An account may be a connected Gmail account instead: its messages go over HTTPS through the Gmail API (server/gmail.js), and
+// `connect` (createMail) picks the way. One that Google ended, or that can't be used here now, is `stopped`: nothing is sent
+// and the notices wait in their queue until it works again.
+//
+// A message goes From "<sender name>" <the account's from address>, the sender name being the environment's name unless an
+// owner gave another (server/mail-settings.js), Reply-To an owner's confirmed
 // address when an owner has one (plan-environments.md, phase 1). Every header field is checked for line breaks before it is
 // used: a value with one is refused, never cleaned into another header.
 //
@@ -36,6 +41,10 @@ const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"
 const EMAIL_MAX = 254;
 // A line break, a NUL or any other control character: never in a header field.
 const HEADER_BAD = /[\u0000-\u001f\u007f]/;
+
+// What a sender name may not hold: an @ (it would read as an address), or a character that is hidden, reorders the text or
+// breaks the line. U+FE0F is let through: it only makes an emoji colourful.
+const SENDER_BAD = /[@\uFE6B\uFF20\u2800\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Zl}\p{Zp}]|(?!\uFE0F)\p{Default_Ignorable_Code_Point}/u;
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -67,12 +76,25 @@ const SAY = Object.freeze({
   user: 'The user name is one line of at most 254 characters.',
   password: 'Enter the password for this mail account.',
   from: 'Give the address messages are sent from, such as no-reply@example.com.',
+  sender: 'The sender name is one line of at most 60 characters, with no @ and no hidden characters.',
   site: 'Give this site\'s address, such as https://play.example.com.',
   siteHost: 'The site address must be this site\'s own.',
   saveHour: 'You saved the mail account 20 times in the last hour. Try again later.',
   noKey: 'This server has no key to keep a password with.',
-  accountShape: 'Send the mail account as JSON: server, port, security, user, password, from and site.',
+  accountShape: 'Send the mail account as JSON: server, port, security, user, password, from, sender and site.',
   saveFirst: 'Save the mail account first.',
+  stopped: 'Email is not working here right now. Try again later.',
+  gmailOff: 'This server has no Google app, so Gmail can\'t be connected.',
+  gmailShape: 'Send the sender name and the site address as JSON, such as {"sender":"Friday Pub","site":"https://play.example.com"}.',
+  gmailFirst: 'Disconnect Gmail first.',
+  gmailAgain: 'Connect Gmail again first.',
+  gmailEnded: 'Google ended the connection to Gmail. Connect Gmail again.',
+  gmailApp: 'Google refused this server\'s Google app. Ask the host to check its settings and that the Gmail API is on.',
+  gmailTest: 'Gmail did not take the test message. Try again later.',
+  gmailDenied: 'Gmail was not connected: Google did not give permission.',
+  gmailScope: 'Gmail was not connected: allow sending email on Google\'s page.',
+  gmailFailed: 'Gmail was not connected: the sign-in with Google could not be finished. Try again.',
+  gmailSignIn: 'This sign-in has ended, or it was started by someone else. Press Sign in with Google in Manage again.',
   testHour: 'You sent 5 test messages in the last hour. Try again later.',
   testAuth: 'The mail server did not accept the user name and password.',
   testFailed: 'The test message could not be sent. Check the server, port, security, user name and password.',
@@ -98,6 +120,12 @@ const LOG_SAY = Object.freeze({
   failed: 'An email could not be sent.',
   capped: 'An email was not sent: a sending limit was reached.',
   dropped: 'A notice email was given up on.',
+  ended: 'Google ended the connection to Gmail: email is stopped until it is connected again.',
+  gmailBegun: 'Connecting Gmail began: the person was sent to Google to sign in.',
+  gmailConnected: 'Gmail was connected for sending email.',
+  gmailNot: 'Gmail was not connected.',
+  gmailGone: 'Gmail was disconnected.',
+  gmailNotRevoked: 'Google did not confirm that the connection to Gmail was ended.',
 });
 
 // An address as typed, trimmed; null when it is not one.
@@ -110,12 +138,11 @@ function cleanAddress(v) {
 // The same address however its letters were typed (for the limits and the tokens).
 const addressKey = (address) => crypto.createHash('sha256').update(String(address).trim().toLowerCase()).digest('base64url');
 
-// "<Environment name> via <product name>", one line; the product's name alone when the environment has none.
-function fromNameOf(environmentName, productName) {
-  const one = (v) => String(v || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
-  const env = one(environmentName);
-  const product = one(productName) || one(configuredProductName());
-  return env && env !== product ? `${env} via ${product}` : product;
+// The sender name, one line, what SENDER_BAD names taken out (an environment's own name may hold it); the product's name when
+// there is none.
+function fromNameOf(senderName, productName) {
+  const one = (v) => String(v || '').replace(new RegExp(SENDER_BAD, 'gu'), ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
+  return one(senderName) || one(productName) || one(configuredProductName());
 }
 
 // The Reply-To for an environment's messages: the first owner (as the store lists them) with a confirmed address, else null.
@@ -237,10 +264,13 @@ async function connectTo(account) {
 }
 
 // The service, one for the whole server. `configFor(env)` answers that environment's mail account ({ server, port, security,
-// user, password, from }) or null; `transport` (tests) is anything with sendMail(message) -> Promise.
+// user, password, from }, or { from, gmail, stopped } for a connected Gmail account) or null; `connect(account)` answers
+// anything with sendMail(message) -> Promise, and `transport` (tests) stands in for it.
 // `onLine({ level, reason, detail, env, person })` is told of a failure or a limit (never an address).
-function createMail({ configFor = () => null, transport = null, now = Date.now, onLine = () => {} } = {}) {
+function createMail({ configFor = () => null, connect = connectTo, transport = null, now = Date.now, onLine = () => {} } = {}) {
   const onFor = (env) => Boolean(configFor(env || ''));
+  // Is there an account that can't send now?
+  const stopped = (env) => Boolean(configFor(env || '')?.stopped);
   // Times (ms) by key, kept for at most a day.
   const times = new Map();
   const recent = (key, within) => {
@@ -259,10 +289,12 @@ function createMail({ configFor = () => null, transport = null, now = Date.now, 
     address: `a|${env || ''}|${addressKey(address || '')}`,
   });
 
-  // Why a message of `kind` to `person` of `env` would not be sent now, or null. 'off', 'confirmHour', 'personDay',
+  // Why a message of `kind` to `person` of `env` would not be sent now, or null. 'off', 'stopped', 'confirmHour', 'personDay',
   // 'environmentDay', 'noticeGap'; never the address's own cap (that one is quiet: see send).
   function refusal({ env, person, kind }) {
     if (!onFor(env)) return 'off';
+    // A test may ask Google again at once whether the host has mended its app.
+    if (stopped(env) && !(kind === 'test' && configFor(env || '').stopped === 'app')) return 'stopped';
     const k = keys(env, person);
     if (kind === 'test' && recent(k.test, HOUR).length >= LIMITS.testHour) return 'testHour';
     if (kind === 'confirm' && recent(k.confirm, HOUR).length >= LIMITS.confirmHour) return 'confirmHour';
@@ -274,12 +306,12 @@ function createMail({ configFor = () => null, transport = null, now = Date.now, 
 
   // Sends one message. Answers { sent: true } or { sent: false, why }, `why` one of refusal()'s words, 'address' (the
   // address's own cap: the caller answers as if it went), 'bad' (a header refused), 'auth' (the mail server refused the
-  // account) or 'failed'. What the mail server said is never passed on. Never throws.
+  // account), 'ended' (Google ended a Gmail connection), 'app' (Google refused this server's app) or 'failed'. What the mail server said is never passed on. Never throws.
   async function send({ env = '', person, kind, to, fromName, replyTo = null, subject, text, unsubscribe = null }) {
     if (!KINDS.includes(kind)) return { sent: false, why: 'bad' };
     const why = refusal({ env, person, kind });
     if (why) {
-      if (why !== 'off') onLine({ level: 'warn', reason: LOG_SAY.capped, detail: why, env, person });
+      if (!['off', 'stopped'].includes(why)) onLine({ level: 'warn', reason: LOG_SAY.capped, detail: why, env, person });
       return { sent: false, why };
     }
     const account = configFor(env || '');
@@ -304,8 +336,9 @@ function createMail({ configFor = () => null, transport = null, now = Date.now, 
     mark(k.env);
     if (kind === 'notices') mark(k.notices);
     try {
-      const sender = transport || await connectTo(account);
+      const sender = transport || await connect(account);
       await sender.sendMail(message);
+      account.gmail?.refused(false);
       return { sent: true };
     } catch (err) {
       // A message that did not go does not count against the day's caps (the ask and the 10-minute gap still do).
@@ -313,15 +346,17 @@ function createMail({ configFor = () => null, transport = null, now = Date.now, 
       times.get(k.env)?.pop();
       // The error's code only (EAUTH, ECONNECTION, a reply code): its message may quote an address.
       const code = err && (typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code) ? err.code : Number.isInteger(err.responseCode) ? String(err.responseCode) : '');
-      onLine({ level: 'error', reason: LOG_SAY.failed, detail: code || 'no code', env, person });
-      return { sent: false, why: err && err.code === 'EAUTH' ? 'auth' : 'failed' };
+      if (code === 'EGMAILENDED') account.gmail?.ended();
+      if (code === 'EGOOGLEAPP') account.gmail?.refused(true);
+      onLine({ level: 'error', reason: code === 'EGMAILENDED' ? LOG_SAY.ended : LOG_SAY.failed, detail: code || 'no code', env, person });
+      return { sent: false, why: { EAUTH: 'auth', EGMAILENDED: 'ended', EGOOGLEAPP: 'app' }[code] || 'failed' };
     }
   }
 
-  return { onFor, refusal, send };
+  return { onFor, stopped, refusal, send };
 }
 
 module.exports = {
-  EMAIL_RE, EMAIL_MAX, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
+  EMAIL_RE, EMAIL_MAX, SENDER_BAD, LIMITS, PORTS, SECURITY, SAY, LOG_SAY, CONFIRM_DAYS, OFF_DAYS, MailError,
   cleanAddress, addressKey, fromNameOf, replyToOf, makeLinkToken, readLinkToken, confirmMessage, testMessage, buildMessage, connectTo, createMail,
 };

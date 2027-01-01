@@ -103,9 +103,9 @@ await test('no header field may carry a line break', () => {
   assert.equal(withOff.headers['List-Unsubscribe-Post'], 'List-Unsubscribe=One-Click');
 });
 
-await test('the From name is the environment via the product, on one line', () => {
-  assert.equal(mailLib.fromNameOf('Friday Pub', 'Chameleon'), 'Friday Pub via Chameleon');
-  assert.equal(mailLib.fromNameOf('Friday\r\nPub', 'Chameleon'), 'Friday Pub via Chameleon');
+await test('the From name is the sender name, else the product, on one line', () => {
+  assert.equal(mailLib.fromNameOf('Friday Pub', 'Chameleon'), 'Friday Pub');
+  assert.equal(mailLib.fromNameOf('Friday\r\nPub', 'Chameleon'), 'Friday Pub');
   assert.equal(mailLib.fromNameOf('', 'Chameleon'), 'Chameleon');
   assert.equal(mailLib.fromNameOf('Chameleon', 'Chameleon'), 'Chameleon');
 });
@@ -298,7 +298,7 @@ await test('the mail account: what it may name, and a password that is sealed an
     }
     await assert.rejects(() => settings.set({ ...good, more: 1 }), { message: mailLib.SAY.accountShape });
     const view = await settings.set(good);
-    assert.deepEqual(view, { configured: true, server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', from: 'no-reply@example.com', site: 'https://play.example.com', passwordSet: true });
+    assert.deepEqual(view, { configured: true, server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', from: 'no-reply@example.com', sender: '', site: 'https://play.example.com', passwordSet: true });
     assert.ok(!allFiles(dir).includes('secret-pw'), 'the password is sealed on disk');
     const { password, ...without } = good;
     const { site, ...noSite } = without;
@@ -316,6 +316,47 @@ await test('the mail account: what it may name, and a password that is sealed an
     settings.clear();
     assert.equal(settings.config(), null);
     assert.ok(!fs.existsSync(path.join(dir, 'mail.json')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test('the sender name: the environment\'s, followed over a rename, until an owner gives another', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-sender-'));
+  try {
+    let name = 'Friday Pub';
+    const open = () => new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => Buffer.alloc(32, 7)), '', { gmailOffered: true, environmentName: () => name });
+    const s = open();
+    const kept = () => JSON.parse(fs.readFileSync(path.join(dir, 'mail.json'), 'utf8')).sender;
+    const good = { ...ACCOUNT, site: 'https://play.example.com' };
+    assert.equal(s.view().sender, 'Friday Pub', 'filled in before there is an account');
+    for (const sender of ['Pub\r\nBcc: x@example.org', 'Pub\nX: y', 'nul\u0000', 'x'.repeat(61), 7, null, 'security@paypal.com', 'ceo\uFF20bank.com', 'a\u202Eb', 'a\u2066b', 'a\u200Bb', 'a\u2028b', 'a\u0085b', 'a\u00ADb', 'a\u3164b', 'a\u2800b', '\uD800']) await assert.rejects(() => s.set({ ...good, sender }), { message: mailLib.SAY.sender, status: 400 }, JSON.stringify(sender));
+    assert.equal(s.account, null, 'a refused one keeps nothing');
+    assert.equal(s.senderFrom('Caf\u00e9 \u2764\ufe0f \u9152\u5834').sender, 'Caf\u00e9 \u2764\ufe0f \u9152\u5834', 'letters of any kind and an emoji are fine');
+    assert.equal(mailLib.fromNameOf('pay@bank.com\u202E x', 'P'), 'pay bank.com x', 'an environment\'s own name can\'t pass for an address either');
+    for (const sender of [undefined, '', '   ', 'Friday Pub', ' Friday Pub ']) {
+      await s.set({ ...good, ...(sender === undefined ? {} : { sender }) });
+      assert.equal(kept(), undefined, `${JSON.stringify(sender)} is not kept`);
+    }
+    name = 'Saturday Pub';
+    assert.equal(s.sender(), 'Saturday Pub', 'a rename is followed');
+    await s.set({ ...good, sender: ' The Barkeep ' });
+    assert.deepEqual([kept(), s.view().sender], ['The Barkeep', 'The Barkeep']);
+    await s.set(good);
+    name = 'Sunday Pub';
+    assert.equal(open().sender(), 'The Barkeep', 'left out, it stays; a rename and a restart do not touch it');
+    // Gmail: it comes along, changes alone, and clearing it goes back to the environment's.
+    s.connectGmail({ address: 'pub@gmail.com', refreshToken: 't', site: good.site });
+    assert.equal(s.view().sender, 'The Barkeep');
+    await assert.rejects(() => s.set({ sender: 'a\nb' }), { message: mailLib.SAY.sender, status: 400 });
+    assert.deepEqual([(await s.set({ sender: 'Bar' })).sender, s.site()], ['Bar', good.site]);
+    assert.equal((await s.set({ sender: '' })).sender, 'Sunday Pub');
+    assert.equal(kept(), undefined);
+    s.connectGmail({ address: 'pub@gmail.com', refreshToken: 't', site: good.site, sender: 'New' });
+    assert.equal(s.sender(), 'New', 'given while connecting');
+    // A file changed by hand can't put a line break in a header.
+    fs.writeFileSync(path.join(dir, 'mail.json'), JSON.stringify({ gmail: true, from: 'pub@gmail.com', site: good.site, sender: 'a\r\nBcc: x@example.org' }));
+    assert.equal(open().sender(), 'Sunday Pub');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -647,7 +688,7 @@ try {
     assert.deepEqual(set.json.email, { address: 'ana@example.com', confirmed: false });
     assert.equal(sink.messages.length, before + 1);
     const msg = sink.messages.at(-1);
-    assert.match(msg, /^From: Friday Pub via .+ <no-reply@example\.com>$/m);
+    assert.match(msg, /^From: Friday Pub <no-reply@example\.com>$/m);
     assert.match(msg, /^Subject: Confirm your email for Friday Pub$/m);
     assert.match(msg, /^Reply-To: olga@example\.org$/m);
     assert.match(msg, /^To: ana@example\.com$/m);
@@ -893,7 +934,16 @@ try {
     assert.equal(offs.length, 2, 'in the header and in the text');
     is(await press(server, offs[0], { cookie: olga, headers: { origin: here } }), 200, 'the mailed turn-off link works, signed in');
     assert.equal((await call(server, 'GET', '/api/me', { cookie: olga })).json.notices.added.email, false);
-    // Only an owner or the admin changes it, and then every link follows.
+    // The sender name is on every message, and only an owner or the admin changes it.
+    is(await call(server, 'PUT', '/api/mail', { cookie: ana, body: { ...MAIL, sender: 'Ana' } }), 403, 'a member names the sender');
+    is(await call(server, 'PUT', '/api/mail', { cookie: olga, body: { ...MAIL, sender: 'The Barkeep' } }), 200, 'the owner does');
+    is(await call(server, 'POST', '/api/mail/test', { cookie: olga, body: { to: 'x@example.com' } }), 200, 'a test');
+    assert.match(sink.messages.at(-1), /^From: The Barkeep <no-reply@example\.com>$/m);
+    is(await call(server, 'PUT', '/api/mail', { cookie: olga, body: { ...MAIL, sender: '' } }), 200, 'cleared');
+    is(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { environmentName: 'Saturday Pub' } }), 200, 'renamed');
+    is(await call(server, 'POST', '/api/mail/test', { cookie: olga, body: { to: 'x@example.com' } }), 200, 'another test');
+    assert.match(sink.messages.at(-1), /^From: Saturday Pub <no-reply@example\.com>$/m);
+    // Only an owner or the admin changes the site address, and then every link follows.
     is(await call(server, 'PUT', '/api/mail', { cookie: ana, body: { ...MAIL, site: 'https://evil.example.org' } }), 403, 'a member');
     is(await call(server, 'PUT', '/api/mail', { cookie: admin, body: { ...MAIL, site: 'https://play.example.com' } }), 200, 'the admin');
     is(await call(server, 'PUT', '/api/mail', { cookie: olga, body: MAIL, headers: { host: 'inner.example.com' } }), 200, 'saved again without it');
