@@ -44,6 +44,7 @@ Thomas, 2027-01-01:
 11. **A visitor reads, posts in Chat, joins the call and comments** (question 6: "Call and comments"). They write
     nowhere else.
 12. **An owner who is not in a space sees it marked, with Join** (question 13).
+13. **A visitor sees a space's Vault files:** open and download only, no adding or changing.
 
 ## Leans taken by the project manager
 
@@ -207,8 +208,10 @@ plan is written for B; the remarks about A are kept only to show what was not ch
   key the manifest names as `access.read`, when the member's default is on; off for everything else. That makes every
   bundled module view-only for visitors with no manifest edit.
 - **A visitor writes nowhere but Chat and comments.** The key a manifest names as `access.write`, and the keys a guest
-  is locked out of for library, page-sharing and booking modules (`guestLocked` in `server/environment.js`), are
-  locked off for the visitor column (shown with no box), so an owner cannot turn a visitor into a member by ticks.
+  is locked out of for page-sharing and booking modules (`guestLocked` in `server/environment.js`), are locked off for
+  the visitor column (shown with no box), so an owner cannot turn a visitor into a member by ticks. A library module
+  differs from a guest's: a visitor sees the space's Vault files, to open and download only, and every other key of it
+  (adding, changing, sharing) is locked off (Thomas, 2027-01-01).
   The built-in `chat` and `comment` stay tickable and on. `sendPictures` and `shareScreen` stay tickable and off.
 - **Per-space overrides of the grid** are not part of this plan. The level is per space; the column it reads is the
   environment's.
