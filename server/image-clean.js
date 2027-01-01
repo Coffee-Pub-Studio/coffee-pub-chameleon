@@ -4,10 +4,13 @@
 // untouched, so this is fast, adds no dependency and cannot make a picture worse. Resizing and a thumbnail are made by the page
 // before it sends (see the SDK guide); this is the server's check on what arrives.
 //
-// JPEG: every segment is dropped except the ones that draw the picture, and the orientation is kept as a tiny EXIF of its own so a
-// phone photo does not turn on its side. PNG: only the chunks that draw the picture. WebP: only the chunks that draw the picture.
+// JPEG: every segment is dropped except the ones that draw the picture, and whatever follows its end (a second picture, a clip).
+// PNG and WebP: only the chunks that draw the picture. In all three the orientation is kept as a tiny EXIF of its own, so a phone
+// photo does not turn on its side, and its colour profile is kept, so its colours stay as they were.
 // GIF (only for a caller that allows it): its frames, their timing and the loop count.
 'use strict';
+
+const zlib = require('zlib');
 
 const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
@@ -73,7 +76,7 @@ function readTiff(t) {
 }
 
 // An EXIF block holding only the orientation (big-endian): what is left of a photo's EXIF once the rest is taken out.
-function orientationExif(o) {
+function orientationTiff(o) {
   const t = Buffer.alloc(8 + 2 + 12 + 4);
   t.write('MM', 0, 'latin1');
   t.writeUInt16BE(42, 2);
@@ -83,6 +86,12 @@ function orientationExif(o) {
   t.writeUInt16BE(3, 12); // SHORT
   t.writeUInt32BE(1, 14);
   t.writeUInt16BE(o, 18);
+  return t;
+}
+const turned = (o) => Number.isInteger(o) && o > 1 && o <= 8;
+// The same as a JPEG segment.
+function orientationExif(o) {
+  const t = orientationTiff(o);
   const head = Buffer.from('Exif\0\0', 'latin1');
   const body = Buffer.concat([head, t]);
   const seg = Buffer.alloc(4);
@@ -91,89 +100,195 @@ function orientationExif(o) {
   return Buffer.concat([seg, body]);
 }
 
+// What is kept of a picture, written into one buffer as it is read, so a file made of millions of tiny parts costs no more
+// memory than its own size (an array of them cost many times that). One with more than MAX_PARTS parts is refused: a real
+// picture has a few thousand at most, and each costs whoever opens it time too.
+const MAX_PARTS = 100000;
+class Kept {
+  constructor(b) {
+    this.b = b;
+    this.out = Buffer.allocUnsafeSlow(b.length + 64); // never more than it was, but for a turn and an end of our own
+    this.at = 0;
+    this.from = 0;
+    this.to = 0; // the run of the picture's bytes not yet copied: parts next to each other go as one
+    this.parts = 0;
+  }
+
+  // One more part was read, kept or not.
+  part() {
+    this.parts += 1;
+    if (this.parts > MAX_PARTS) throw new Error('that picture is made of too many parts');
+  }
+
+  flush() {
+    this.at += this.b.copy(this.out, this.at, this.from, this.to);
+    this.from = this.to;
+  }
+
+  // The picture's own bytes from `from` to `to`. Answers where they start in what is kept.
+  range(from, to) {
+    if (from !== this.to) { this.flush(); this.from = from; }
+    const at = this.at + from - this.from;
+    this.to = to;
+    return at;
+  }
+
+  // Bytes of ours.
+  add(bytes) {
+    this.flush();
+    this.at += bytes.copy(this.out, this.at);
+  }
+
+  // All of it, in a buffer of just its size (what is held is counted by its length).
+  done() {
+    this.flush();
+    return Buffer.from(this.out.buffer.slice(0, this.at));
+  }
+}
+
 // --- JPEG ------------------------------------------------------------------------------------------------------------------
+// Where a scan's own data ends: the offset of the next marker that is not part of it (a stuffed 0, a restart or a fill byte is).
+function scanEnd(b, from) {
+  let i = b.indexOf(0xff, from);
+  while (i !== -1 && i + 1 < b.length) {
+    const m = b[i + 1];
+    if (m !== 0 && m !== 0xff && !(m >= 0xd0 && m <= 0xd7)) return i;
+    i = b.indexOf(0xff, m === 0xff ? i + 1 : i + 2);
+  }
+  return b.length;
+}
 function cleanJpeg(b, keepPosition) {
-  const out = [b.subarray(0, 2)];
+  const out = new Kept(b);
+  out.range(0, 2);
   const facts = {};
   let i = 2;
   let wroteOrientation = false;
+  let scans = 0;
   while (i + 4 <= b.length) {
-    if (b[i] !== 0xff) throw new Error('this is not a whole JPEG picture');
+    if (b[i] !== 0xff) {
+      if (scans) break; // damaged after its picture began: what was read of it is kept, as a browser shows it
+      throw new Error('this is not a whole JPEG picture');
+    }
     const marker = b[i + 1];
     if (marker === 0xff) { i += 1; continue; }
     if (marker === 0xd9) break;
-    if (marker >= 0xd0 && marker <= 0xd7) { out.push(b.subarray(i, i + 2)); i += 2; continue; }
+    out.part();
+    if (marker >= 0xd0 && marker <= 0xd7) { i += 2; continue; } // a restart outside a scan says nothing
     const len = b.readUInt16BE(i + 2);
-    if (len < 2 || i + 2 + len > b.length) throw new Error('this is not a whole JPEG picture');
-    const seg = b.subarray(i, i + 2 + len);
-    if (marker === 0xda) { out.push(b.subarray(i)); i = b.length; break; } // the picture itself: everything to the end
-    if (marker === 0xe1 && seg.toString('latin1', 4, 10) === 'Exif\0\0') {
-      const info = readTiff(seg.subarray(10));
+    if (len < 2 || i + 2 + len > b.length) {
+      if (scans) break; // as above
+      throw new Error('this is not a whole JPEG picture');
+    }
+    const next = i + 2 + len;
+    const app = (name) => b.toString('latin1', i + 4, Math.min(next, i + 4 + name.length)) === name;
+    if (marker === 0xda) { // the picture itself, up to the next marker (a progressive picture has several scans)
+      const end = scanEnd(b, next);
+      out.range(i, end);
+      scans += 1;
+      i = end;
+      continue;
+    }
+    if (marker === 0xe1 && app('Exif\0\0')) {
+      const info = readTiff(b.subarray(i + 10, next));
       Object.assign(facts, info);
-      if (keepPosition) { out.push(seg); wroteOrientation = true; } // the person chose to keep the whole EXIF
-      else if (info.orientation && info.orientation > 1 && !wroteOrientation) { out.push(orientationExif(info.orientation)); wroteOrientation = true; }
-    } else if (marker === 0xe0 || (marker >= 0xc0 && marker <= 0xcf) || marker === 0xdb || marker === 0xc4 || marker === 0xdd || marker === 0xee) {
-      out.push(seg); // JFIF, the frame, the tables, the restart interval, Adobe's colour flag
-    } // everything else (other application data, comments, ICC profiles, XMP) is not kept
-    i += 2 + len;
+      if (keepPosition) { out.range(i, next); wroteOrientation = true; } // the person chose to keep the whole EXIF
+      else if (turned(info.orientation) && !wroteOrientation) { out.add(orientationExif(info.orientation)); wroteOrientation = true; }
+    } else if (marker === 0xe0 || (marker >= 0xc0 && marker <= 0xcf) || marker === 0xdb || marker === 0xdc || marker === 0xdd || marker === 0xee || (marker === 0xe2 && app('ICC_PROFILE\0'))) {
+      out.range(i, next); // JFIF, the frame, the tables, its height when it comes late, the restart interval, Adobe's colour flag, the colour profile
+    } // everything else (other application data, comments, XMP) is not kept
+    i = next;
   }
-  if (!out.some((p) => p[1] === 0xda)) throw new Error('this is not a whole JPEG picture');
-  return { bytes: Buffer.concat(out), facts };
+  if (!scans) throw new Error('this is not a whole JPEG picture');
+  out.add(Buffer.from([0xff, 0xd9])); // nothing after the picture's end is kept
+  return { bytes: out.done(), facts };
 }
 
 // --- PNG -------------------------------------------------------------------------------------------------------------------
-const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'pHYs', 'acTL', 'fcTL', 'fdAT']);
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'pHYs', 'acTL', 'fcTL', 'fdAT']);
+// The orientation alone, as PNG's own EXIF chunk.
+function orientationChunk(o) {
+  const body = Buffer.concat([Buffer.from('eXIf', 'latin1'), orientationTiff(o)]);
+  const out = Buffer.alloc(body.length + 8);
+  out.writeUInt32BE(body.length - 4, 0);
+  body.copy(out, 4);
+  out.writeUInt32BE(zlib.crc32(body) >>> 0, body.length + 4);
+  return out;
+}
 function cleanPng(b) {
-  const out = [b.subarray(0, 8)];
+  const out = new Kept(b);
+  out.range(0, 8);
   let i = 8;
+  let exif = false;
   let ended = false;
   while (i + 12 <= b.length) {
+    out.part();
     const len = b.readUInt32BE(i);
     const type = b.toString('latin1', i + 4, i + 8);
     if (len > b.length || i + 12 + len > b.length) throw new Error('this is not a whole PNG picture');
-    if (PNG_KEEP.has(type)) out.push(b.subarray(i, i + 12 + len));
+    if (PNG_KEEP.has(type)) out.range(i, i + 12 + len);
+    else if (type === 'eXIf' && !exif) {
+      exif = true;
+      const { orientation } = readTiff(b.subarray(i + 8, i + 8 + len));
+      if (turned(orientation)) out.add(orientationChunk(orientation));
+    }
     i += 12 + len;
     if (type === 'IEND') { ended = true; break; }
   }
   if (!ended) throw new Error('this is not a whole PNG picture');
-  return { bytes: Buffer.concat(out), facts: {} };
+  return { bytes: out.done(), facts: {} };
 }
 
 // --- WebP ------------------------------------------------------------------------------------------------------------------
-const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF']);
+const WEBP_KEEP = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP']);
 function cleanWebp(b, keepPosition) {
   const size = b.readUInt32LE(4) + 8;
   if (size > b.length + 1) throw new Error('this is not a whole WebP picture');
-  const parts = [];
+  const out = new Kept(b);
+  out.range(0, 12); // the size is set once it is known
   const facts = {};
+  let flags = 0; // where the VP8X chunk's flags are in what is kept: they say what else the file holds
+  let exif = false;
+  let profile = false;
   let i = 12;
   while (i + 8 <= Math.min(size, b.length)) {
+    out.part();
     const type = b.toString('latin1', i, i + 4);
     const len = b.readUInt32LE(i + 4);
     const total = 8 + len + (len % 2);
     if (i + 8 + len > b.length) throw new Error('this is not a whole WebP picture');
-    let chunk = b.subarray(i, Math.min(i + total, b.length));
+    const next = Math.min(i + total, b.length);
     if (type === 'EXIF') {
       const t = b.subarray(i + 8, i + 8 + len);
-      Object.assign(facts, readTiff(t.toString('latin1', 0, 6) === 'Exif\0\0' ? t.subarray(6) : t));
-      if (keepPosition) parts.push(chunk);
+      const info = readTiff(t.toString('latin1', 0, 6) === 'Exif\0\0' ? t.subarray(6) : t);
+      Object.assign(facts, info);
+      if (keepPosition) { out.range(i, next); exif = true; } // the person chose to keep the whole EXIF
+      else if (turned(info.orientation) && !exif) {
+        const o = orientationTiff(info.orientation);
+        const head = Buffer.alloc(8);
+        head.write('EXIF', 0, 'latin1');
+        head.writeUInt32LE(o.length, 4);
+        out.add(head);
+        out.add(o);
+        exif = true;
+      }
     } else if (WEBP_KEEP.has(type)) {
-      if (type === 'VP8X') { chunk = Buffer.from(chunk); chunk[8] &= keepPosition ? 0xdb : 0xd3; } // clear the flags for ICC (0x20) and XMP (0x04), and EXIF (0x08) unless it is kept
-      parts.push(chunk);
+      const at = out.range(i, next);
+      if (type === 'VP8X' && len >= 10 && !flags) flags = at + 8;
+      if (type === 'ICCP') profile = true;
     }
     i += total;
   }
-  const body = Buffer.concat([Buffer.from('WEBP', 'latin1'), ...parts]);
-  const head = Buffer.alloc(8);
-  head.write('RIFF', 0, 'latin1');
-  head.writeUInt32LE(body.length, 4);
-  return { bytes: Buffer.concat([head, body]), facts };
+  const bytes = out.done();
+  // Clear the flag for XMP (0x04), and those for EXIF (0x08) and a colour profile (0x20) unless there is one.
+  if (flags) bytes[flags] &= 0xd3 | (exif ? 0x08 : 0) | (profile ? 0x20 : 0);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  return { bytes, facts };
 }
 
 // --- GIF -------------------------------------------------------------------------------------------------------------------
 // Kept: the header, the screen and its colours, every frame (its timing and transparency, its colours, its picture data) and the
 // loop count (the NETSCAPE2.0 or ANIMEXTS1.0 block). Not kept: comments, plain-text blocks, every other application block (XMP,
-// colour profiles, an editor's own) unless it is XMP and the person chose to keep where it was taken, and anything after the end.
+// an editor's own) unless it is XMP and the person chose to keep where it was taken, and anything after the end.
 const isGif = (b) => b.length >= 13 && (b.toString('latin1', 0, 6) === 'GIF87a' || b.toString('latin1', 0, 6) === 'GIF89a');
 function cleanGif(b, keepPosition) {
   const damaged = () => { throw new Error('this is not a whole GIF picture'); };
@@ -182,30 +297,32 @@ function cleanGif(b, keepPosition) {
   const subBlocksEnd = (i) => { while (i < b.length && b[i] !== 0) i += 1 + b[i]; if (i >= b.length) damaged(); return i + 1; };
   let i = 13 + paletteBytes(b[10]);
   if (i > b.length) damaged();
-  const out = [b.subarray(0, i)];
+  const out = new Kept(b);
+  out.range(0, i);
   let frames = 0;
   while (i < b.length && b[i] !== 0x3b) {
     const at = i;
+    out.part();
     if (b[i] === 0x2c) { // a frame: its descriptor, its own colours, the code size, then its data
       if (i + 10 > b.length) damaged();
       i += 10 + paletteBytes(b[i + 9]);
       if (i + 1 > b.length) damaged();
       i = subBlocksEnd(i + 1);
-      out.push(b.subarray(at, i));
+      out.range(at, i);
       frames += 1;
     } else if (b[i] === 0x21) {
       if (i + 2 > b.length) damaged();
       const label = b[i + 1];
       i = subBlocksEnd(i + 2);
       const app = label === 0xff && b[at + 2] === 11 ? b.toString('latin1', at + 3, at + 14) : '';
-      if (label === 0xf9 || app === 'NETSCAPE2.0' || app === 'ANIMEXTS1.0' || (keepPosition && app === 'XMP DataXMP')) out.push(b.subarray(at, i));
+      if (label === 0xf9 || app === 'NETSCAPE2.0' || app === 'ANIMEXTS1.0' || (keepPosition && app === 'XMP DataXMP')) out.range(at, i);
     } else {
       damaged();
     }
   }
   if (!frames) damaged();
-  out.push(Buffer.from([0x3b]));
-  return { bytes: Buffer.concat(out), facts: {} };
+  out.add(Buffer.from([0x3b]));
+  return { bytes: out.done(), facts: {} };
 }
 
 // The cleaned picture and what it carried: { type, bytes, taken, camera, hasPosition, position }. `position` is set only when the
@@ -256,4 +373,4 @@ function inspectHead(b) {
   return out;
 }
 
-module.exports = { cleanImage, inspectHead, sniff, readTiff, TYPES };
+module.exports = { MAX_PARTS, cleanImage, inspectHead, sniff, readTiff, TYPES };

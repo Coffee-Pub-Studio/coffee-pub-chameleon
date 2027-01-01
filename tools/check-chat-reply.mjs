@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { waitFor } from './lib/wait.mjs';
 import { plainData } from './lib/plain-data.mjs';
+import { plainPng } from './lib/photo-makers.mjs';
 import { editOffer, EDIT_MS } from '../public/chat-about.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -274,7 +275,7 @@ try {
   });
 
   await test('a picture can be answered and never edited', async () => {
-    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    const png = plainPng(97);
     const pic = ok(await patient('POST', `/api/spaces/${S}/chat/pictures?file=a.png`, { cookie: cookies.ana, raw: png, type: 'image/png' }), 'a picture');
     const r = await post('ben', 'Nice.', pic.id);
     assert.deepEqual(r.quote, { id: pic.id, who: 'Ana Reed', text: 'Sent a picture' });

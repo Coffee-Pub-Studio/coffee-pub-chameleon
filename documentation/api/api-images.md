@@ -19,6 +19,8 @@ The environment keeps three sets of its own: the site images (`icon`, `icon-dark
 
 Every upload is the raw image as the request body, with `Content-Type` `image/png`, `image/jpeg`, `image/gif` or `image/webp`, at most 20 MB. The write is also refused when the environment has used its storage (403 `This environment has used its <size> of storage.`). A wrong type, an empty body or an unknown slot is a 400 with the sentence (`PNG, JPEG, GIF or WebP only`, `empty upload`, `unknown image slot`). A new picture replaces the old one in that slot.
 
+What is kept is read from the bytes, never from the declared type: a file that is not a whole PNG, JPEG, GIF or WebP is a 400 with a sentence (`that kind of file is not accepted here`, `this is not a whole JPEG picture`). What rides along in a picture is taken out (the camera, the time, where it was taken, comments, anything after the picture's end); a turned photo keeps its turn, and its colour profile stays. One made of more than 100,000 parts is refused (400 `that picture is made of too many parts`). One person may have 4 pictures being checked at once; one more is a 429 (`You sent too many pictures at once; try again in a moment.`).
+
 ## A person's own pictures
 
 Needs a session (401 `sign in first`) and the **Images** permission for that slot in the person's role (Manage, Roles). By default the profile photo and call background are on.

@@ -326,7 +326,7 @@ await server.stop();
 // --- hosted: the host admin -----------------------------------------------------------------------------------------------
 const hosted = temp('account-safety-host');
 dirs.push(hosted);
-const hostedEnv = { BASE_DOMAIN: 'example.test' };
+const hostedEnv = { BASE_DOMAIN: 'example.test', TRUST_PROXY_HOPS: '1' }; // the host name arrives as a proxy's
 server = await start(hosted, hostedEnv);
 const consoleIn = (opts = {}) => call(server, 'POST', '/api/host/login', { host: 'admin', body: { login: opts.who || 'boss', password: opts.password || PASSWORD }, from: opts.from, cookies: opts.cookies });
 const envIn = (slug, opts = {}) => call(server, 'POST', '/api/login', { host: slug, body: { login: opts.who || 'boss', password: opts.password || PASSWORD }, from: opts.from, cookies: opts.cookies });

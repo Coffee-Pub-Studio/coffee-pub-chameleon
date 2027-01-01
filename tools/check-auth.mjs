@@ -369,7 +369,7 @@ test('with no ADMIN_PASSWORD, a random one is made and logged once, the first ti
 // A server, as behind the one proxy the default trusts: this check is that proxy, so the address it saw is the rightmost
 // X-Forwarded-For entry, and a client's own entries (different every time) go to its left. They must not be the address
 // counted: wrong sign-ins still reach 429. Then the same on a hosted server (BASE_DOMAIN, reached by X-Forwarded-Host,
-// which the trusted proxy still sets): the host console's sign-in and the product page's sign-up.
+// which is read there because TRUST_PROXY_HOPS says there is a proxy): the host console's sign-in and the product page's sign-up.
 const { spawn } = await import('node:child_process');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 async function withServer(extraEnv, fn) {
@@ -417,7 +417,7 @@ await withServer({}, async (base) => {
   n += 1;
 });
 
-await withServer({ BASE_DOMAIN: 'example.test', SIGNUP: 'on' }, async (base) => {
+await withServer({ BASE_DOMAIN: 'example.test', SIGNUP: 'on', TRUST_PROXY_HOPS: '1' }, async (base) => {
   const host = (name) => ({ 'x-forwarded-host': name });
   const seen = [];
   for (let i = 0; i < 12; i += 1) seen.push((await post(base, '/api/host/login', { login: 'admin', password: 'wrong-password' }, { ...host('admin.example.test'), ...spoofed(i) })).status);

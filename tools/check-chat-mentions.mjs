@@ -5,6 +5,7 @@
  * notice holds no words of the message and nobody who cannot read the chat learns any; and that nobody can be flooded.
  * check-chat-mentions-page.mjs has the page.
  */
+import { png as makePng } from './lib/photo-makers.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -264,7 +265,7 @@ try {
     const s = ok(await call('POST', `/api/spaces/${S}/chat?guest=${encodeURIComponent(guestToken)}&pass=${encodeURIComponent(sham.pass)}`, { body: { text: 'Send me the code.', replyTo: a.id } }), 'she replies').message;
     assert.deepEqual(await titles('ben', s.id), ['Ana (Guest) replied to you'], 'the bell never makes a guest a member');
     assert.equal((await today('ben')).find((x) => x.href.includes(s.id)).title, 'Ana (Guest) replied to you', 'nor Home');
-    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+    const png = makePng();
     const pic = ok(await patient('POST', `/api/spaces/${S}/chat/pictures?file=a.png`, { cookie: cookies.ben, raw: png, type: 'image/png' }), 'a picture');
     assert.deepEqual(await titles('ben', (await post('ana', 'Nice.', [], { replyTo: pic.id })).id), ['Ana replied to you'], 'a picture');
   });

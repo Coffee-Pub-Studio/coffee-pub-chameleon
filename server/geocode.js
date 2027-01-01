@@ -13,13 +13,17 @@
 const fs = require('fs');
 const { writePrivate } = require('./private-files');
 const path = require('path');
+const net = require('net');
+const dns = require('dns').promises;
 const { storageLine, writeReason } = require('./server-log');
 const { userAgent, REPOSITORY_URL } = require('./product-name');
+const { publicAddresses, getOnce } = require('./link-preview');
 
 const ENOUGH = 5; // this many saved results answer a search without asking outside
 const MAX_PLACES = 100000;
 const FETCH_MS = 6000;
 const MAX_BODY = 400 * 1024;
+const MAX_REDIRECTS = 3;
 
 const oneLine = (s, n) => String(s == null ? '' : s).replace(/\p{Cc}/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const inRange = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
@@ -170,18 +174,48 @@ class GeocodeCache {
   }
 }
 
-// Ask a Photon-compatible service (address given by the admin), with a limit on time and size.
-async function askService(address, q, near) {
+// The addresses to connect to for `u`. `chosen`: the address is the one set up on an install of one environment, whose search
+// service may be on its own network; every other address must be a public one.
+async function addressesOf(u, chosen, deadline) {
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const tooLong = 'the search took too long';
+  if (!chosen) return publicAddresses(host, { deadline, tooLong });
+  if (net.isIP(host)) return [host];
+  let timer = null;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(tooLong)), Math.max(1, deadline - Date.now())); });
+  try {
+    return (await Promise.race([dns.lookup(host, { all: true, verbatim: true }), late])).map((r) => r.address);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Ask a Photon-compatible service (the address an owner chose), with a limit on time and on size, counted as the answer
+// arrives. `publicOnly` (a hosted install, where an owner is a customer): only a public address is ever asked. Without it the
+// chosen address may be on the install's own network, but a redirect away from it may not. Each address is checked and then
+// connected to as checked (server/link-preview.js), and a redirect never goes from https to http.
+async function askService(address, q, near, { publicOnly = false } = {}) {
   const u = new URL(address);
   if (!/^https?:$/.test(u.protocol)) throw new Error('search address must be http or https');
   u.searchParams.set('q', String(q).slice(0, 200));
   u.searchParams.set('limit', '10');
   if (near && inRange(Number(near.lat), Number(near.lon))) { u.searchParams.set('lat', String(round6(Number(near.lat)))); u.searchParams.set('lon', String(round6(Number(near.lon)))); }
-  const res = await fetch(u.href, { headers: { Accept: 'application/json', 'User-Agent': userAgent({ contact: REPOSITORY_URL }) }, signal: AbortSignal.timeout(FETCH_MS), redirect: 'follow' });
-  if (!res.ok) throw new Error(`search answered ${res.status}`);
-  const text = await res.text();
-  if (text.length > MAX_BODY) throw new Error('search answered too much');
-  return parsePhoton(JSON.parse(text));
+  const deadline = Date.now() + FETCH_MS;
+  let current = u;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const addresses = await addressesOf(current, !publicOnly && current.origin === u.origin, deadline);
+    const res = await getOnce(current, addresses, MAX_BODY, 'application/json', { timeoutMs: FETCH_MS, deadline, agent: userAgent({ contact: REPOSITORY_URL }) });
+    if (res.status >= 300 && res.status < 400 && res.headers.location) {
+      const next = new URL(res.headers.location, current);
+      if (!/^https?:$/.test(next.protocol) || next.username || next.password || (current.protocol === 'https:' && next.protocol !== 'https:')) throw new Error('search was sent to an address that is not allowed');
+      current = next;
+      continue;
+    }
+    if (res.status < 200 || res.status >= 300) throw new Error(`search answered ${res.status}`);
+    if (res.cut) throw new Error('search answered too much');
+    return parsePhoton(JSON.parse(res.body.toString('utf8')));
+  }
+  throw new Error('search was sent elsewhere too many times');
 }
 
 module.exports = { GeocodeCache, parsePhoton, keyOf, askService, ENOUGH };

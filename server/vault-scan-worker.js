@@ -57,4 +57,6 @@ function check({ file, type, keepPosition, picture, allowed }) {
   return code ? { refuse: { code } } : { ok: true };
 }
 
-parentPort.postMessage(check(workerData));
+const found = check(workerData);
+// A cleaned picture is handed over, not copied.
+parentPort.postMessage(found, found.clean ? [found.clean.bytes.buffer] : []);

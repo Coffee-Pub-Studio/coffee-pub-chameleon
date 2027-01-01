@@ -14,6 +14,7 @@
  * No call service runs here; nothing leaves localhost.
  */
 import fs from 'node:fs';
+import { png } from './lib/photo-makers.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -266,7 +267,8 @@ try {
   });
 
   await test('a picture kept for a space is shown to those who may enter it; anyone else gets the person\'s usual one', async () => {
-    const png = (last) => Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.from([last])]);
+    // Two real pictures, told apart by their width: anything added after a picture's end is not kept.
+    const widthOf = (b) => b.readUInt32BE(16);
     await ok(admin, 'PUT', `/api/users/${ann.key}/images/character`, png(1));
     await ok(admin, 'PUT', `/api/users/${ann.key}/spaces/${one}/images/character`, png(2));
     await ok(admin, 'PATCH', `/api/users/${ann.key}/spaces/${one}`, { useDefaultImages: false });
@@ -275,11 +277,11 @@ try {
     for (const [cookie, more] of [[ann.cookie, ''], [admin, ''], [null, `&s=${key}`], [bob.cookie, `&s=${key}`]]) {
       for (const only of ['', '&spaceOnly=1']) {
         const r = await call(cookie, 'GET', at(only + more));
-        assert.deepEqual([r.status, r.bytes.at(-1)], [200, 2], `${only}${more}`);
+        assert.deepEqual([r.status, widthOf(r.bytes)], [200, 2], `${only}${more}`);
       }
     }
     const usual = await call(bob.cookie, 'GET', at(''));
-    assert.deepEqual([usual.status, usual.bytes.at(-1)], [200, 1], 'the usual one');
+    assert.deepEqual([usual.status, widthOf(usual.bytes)], [200, 1], 'the usual one');
     assert.equal((await call(bob.cookie, 'GET', at('&spaceOnly=1'))).status, 404);
   });
 

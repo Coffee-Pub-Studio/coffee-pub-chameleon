@@ -52,6 +52,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { plainData } from './lib/plain-data.mjs';
+import { plainPng } from './lib/photo-makers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -1233,7 +1234,7 @@ try {
 // LIVE_STREAMS_PER_GUEST_LINK=5, so 2 an address; LIVE_STREAMS_PER_PERSON left at its default, 50), a 10 KB picture cap
 // (CHAT_PICTURE_MAX_MB=0.01), and TRUST_PROXY_HOPS=1: this check is the one proxy in front, so an address is told as the
 // proxy would, the rightmost X-Forwarded-For entry, and a client's own spoofed entries go to its left.
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 7)]);
+const PNG = plainPng(97);
 if (!failed) {
   // Pictures here: 10 KB at most, 50 KB a minute, held 3 seconds, 30 KB of them a space.
   await startServer({ GUEST_CHAT_POSTS_PER_MINUTE: '10', LIVE_STREAMS_PER_GUEST_LINK: '5', TRUST_PROXY_HOPS: '1', CHAT_PICTURE_MAX_MB: '0.01', CHAT_PICTURE_MB_PER_MINUTE: '0.05', CHAT_PICTURE_KEEP_MINUTES: '0.05', CHAT_PICTURE_SPACE_MB: '0.03' });
@@ -1396,7 +1397,7 @@ if (!failed) {
     same([outBig.status, outBig.json.error], [401, 'sign in first'], 'signed out, an oversized picture: 401 before its size');
     same((await call('POST', P, { raw: PNG, type: 'image/png' })).status, 401, 'signed out, any picture: 401');
     // The picture bytes a minute (CHAT_PICTURE_MB_PER_MINUTE=0.05 here, 50 KB): five 9 KB pictures, then 429.
-    const nine = Buffer.concat([PNG, Buffer.alloc(9 * 1024)]);
+    const nine = plainPng(97 + 9 * 1024);
     const nines = [];
     for (let i = 0; i < 5; i += 1) {
       const r = await call('POST', P, { cookie: samC, raw: nine, type: 'image/png' });
@@ -1585,7 +1586,7 @@ if (!failed) {
     await call('PATCH', `/api/spaces/${keep.id}`, { cookie: owner, body: { members: [slo.key, rea.key] } });
     const rss = () => Number(fs.readFileSync(`/proc/${child.pid}/status`, 'utf8').match(/VmRSS:\s+(\d+)/)?.[1] || 0) / 1024;
     const hasProc = fs.existsSync(`/proc/${child.pid}/status`);
-    const big = Buffer.concat([PNG, Buffer.alloc(3 * 1024 * 1024 - 200)]);
+    const big = plainPng(3 * 1024 * 1024 - 100);
     const send = async (label) => {
       const r = await call('POST', `/api/spaces/${keep.id}/chat/pictures`, { cookie: reaC, raw: big, type: 'image/png' });
       same(r.status, 200, `${label} is taken: ${r.text}`);
