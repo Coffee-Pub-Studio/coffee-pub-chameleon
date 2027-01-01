@@ -440,7 +440,7 @@ function mailSettingsOf(env) {
   let held = mailAccounts.get(env);
   if (!held) {
     const dir = env.slug ? path.join(DATA_DIR, 'environments', env.slug) : DATA_DIR;
-    held = new MailSettings(dir, env.moduleSettings.secrets, BASE_DOMAIN && env.slug ? `${env.slug}.${BASE_DOMAIN}`.toLowerCase() : '', { gmailOffered: gmail.offered });
+    held = new MailSettings(dir, env.moduleSettings.secrets, BASE_DOMAIN && env.slug ? `${env.slug}.${BASE_DOMAIN}`.toLowerCase() : '', { gmailOffered: gmail.offered, environmentName: () => env.store.settings.environmentName });
     mailAccounts.set(env, held);
   }
   return held;
@@ -5767,7 +5767,7 @@ function mailPerson(req, res, next) {
 const MAIL_REFUSAL_SAY = { off: mailLib.SAY.mailOff, stopped: mailLib.SAY.stopped, confirmHour: mailLib.SAY.confirmHour, personDay: mailLib.SAY.personDay, environmentDay: mailLib.SAY.environmentDay };
 const mailRefusalStatus = (why) => (['off', 'stopped'].includes(why) ? 409 : 429);
 const mailEnvKey = () => currentEnvironment().slug || '';
-const mailFromName = () => mailLib.fromNameOf(store.settings.environmentName, PRODUCT_NAME);
+const mailFromName = () => mailLib.fromNameOf(mailSettingsHere().sender(), PRODUCT_NAME);
 app.put('/api/me/email', mailPerson, async (req, res) => {
   if (!mail.onFor(mailEnvKey())) return res.status(409).json({ error: mailLib.SAY.mailOff });
   const body = req.body;
@@ -5810,10 +5810,10 @@ app.patch('/api/me/notices', mailPerson, (req, res) => {
 // --- the environment's mail account (plan-added-notices.md; server/mail-settings.js) ------------------------------------------
 // The owner's (and the admin's) alone: a moderator, a member, a guest, an agent and a demo account are refused. The password
 // is write-only: no answer, export or log line holds it.
-//   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, site, passwordSet, passwordUnreadable?,
+//   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, sender, site, passwordSet, passwordUnreadable?,
 //                              gmail?: { address, stopped } }, gmailOffered }; `stopped` '', 'ended', 'off' or 'unreadable'
-//   PUT    /api/mail       { server, port, security, user?, password?, from, site? }  200 as GET; 400, 429 (20 an hour)
-//                          with Gmail connected only { site }; 409 for anything more
+//   PUT    /api/mail       { server, port, security, user?, password?, from, sender?, site? }  200 as GET; 400, 429 (20 an hour)
+//                          with Gmail connected only { sender?, site? }; 409 for anything more
 //   DELETE /api/mail       200 as GET; with Gmail connected also `revoked`: did Google confirm the connection is ended
 //   POST   /api/mail/test  { to }  200 { sent: true }; 400, 409 no account, 429, 502
 function mailOwner(req, res, next) {
@@ -5852,7 +5852,7 @@ app.delete('/api/mail', mailOwner, async (req, res) => {
   res.json({ ...mailAnswer(), revoked });
 });
 // --- connecting Gmail by signing in with Google (#2288; server/gmail.js) ---
-//   POST /api/mail/gmail           { site? }  200 { url }, Google's address to send the owner to; 400, 403, 409 no Google app, 429
+//   POST /api/mail/gmail           { sender?, site? }  200 { url }, Google's address to send the owner to; 400, 403, 409 no Google app, 429
 //   GET  /api/google/callback      where Google sends every browser back: the one address registered with it, on the product
 //                                  host of a host with environments. It uses the state up and sends the browser on to the
 //                                  environment the state was made for, never to an address from the request
@@ -5863,14 +5863,14 @@ app.post('/api/mail/gmail', mailOwner, (req, res) => {
   if (!gmail.offered) return res.status(409).json({ error: mailLib.SAY.gmailOff });
   const settings = mailSettingsHere();
   const body = req.body;
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'site')) return res.status(400).json({ error: mailLib.SAY.gmailShape });
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !['sender', 'site'].includes(k))) return res.status(400).json({ error: mailLib.SAY.gmailShape });
   if (!settings.secrets.canKeep()) return res.status(409).json({ error: mailLib.SAY.noKey });
   if (mailSaveLimiter.blocked(mailEnvKey())) return res.status(429).json({ error: mailLib.SAY.saveHour });
   let site;
-  try { site = settings.siteFrom(body.site, baseUrl(req)); } catch (err) { return res.status(400).json({ error: err.message }); }
+  try { settings.senderFrom(body.sender); site = settings.siteFrom(body.site, baseUrl(req)); } catch (err) { return res.status(400).json({ error: err.message }); }
   mailSaveLimiter.fail(mailEnvKey());
   const user = currentUser(req);
-  const url = gmail.begin({ slug: mailEnvKey(), person: user.key, site, redirectUri: signInBackAddress(req, '/api/google/callback') });
+  const url = gmail.begin({ slug: mailEnvKey(), person: user.key, sender: body.sender, site, redirectUri: signInBackAddress(req, '/api/google/callback') });
   gmailLine(currentEnvironment().serverLog, req, { level: 'info', reason: mailLib.LOG_SAY.gmailBegun, who: user.key, role: logRoleOf(user) });
   res.set('Cache-Control', 'no-store').json({ url });
 });
@@ -5881,7 +5881,7 @@ app.get('/api/google/callback', (req, res) => {
   const home = hostedAddress(req, back.slug);
   if (!back.ticket) {
     const ref = gmailLine(serverLogFor(back.slug), req, { level: 'warn', status: 400, reason: mailLib.LOG_SAY.gmailNot, detail: mailLib.SAY.gmailDenied, ...logPersonIn(back.slug, back.person) });
-    return signInPage(res, 400, mailLib.SAY.gmailDenied, `${home}/admin#login/email`, ref, 'Google');
+    return signInPage(res, 400, mailLib.SAY.gmailDenied, `${home}/admin#email`, ref, 'Google');
   }
   res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, `${home}/api/mail/gmail/finish?ticket=${back.ticket}`);
 });
@@ -5889,17 +5889,17 @@ app.get('/api/mail/gmail/finish', async (req, res) => {
   const log = currentEnvironment().serverLog;
   const user = currentUser(req);
   const person = { who: user ? user.key : null, role: logRoleOf(user) };
-  const refuse = (status, sentence) => signInPage(res, status, sentence, '/admin#login/email', gmailLine(log, req, { level: 'warn', status, reason: mailLib.LOG_SAY.gmailNot, detail: sentence, ...person }), 'Google');
+  const refuse = (status, sentence) => signInPage(res, status, sentence, '/admin#email', gmailLine(log, req, { level: 'warn', status, reason: mailLib.LOG_SAY.gmailNot, detail: sentence, ...person }), 'Google');
   const trip = user ? gmail.redeem(gmailText(req.query.ticket, 100), { slug: mailEnvKey(), person: user.key }) : null;
   if (!trip || !isOwner(req) || user.agent || user.demo) return refuse(403, mailLib.SAY.gmailSignIn);
   const got = await gmail.complete(trip);
   if (got.why) return refuse(got.why === 'scope' ? 400 : 502, got.why === 'scope' ? mailLib.SAY.gmailScope : mailLib.SAY.gmailFailed);
   let old;
-  try { old = mailSettingsHere().connectGmail({ ...got, site: trip.site }); } catch { return refuse(500, mailLib.SAY.gmailFailed); }
+  try { old = mailSettingsHere().connectGmail({ ...got, sender: trip.sender, site: trip.site }); } catch { return refuse(500, mailLib.SAY.gmailFailed); }
   noteActivity('host', 'connected Gmail for email', user.key, null);
   gmailLine(log, req, { level: 'info', reason: mailLib.LOG_SAY.gmailConnected, ...person });
   if (old && !(await gmail.revoke(old))) gmailLine(log, req, { level: 'warn', reason: mailLib.LOG_SAY.gmailNotRevoked, ...person });
-  res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, '/admin#login/email');
+  res.set({ 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' }).redirect(302, '/admin#email');
 });
 app.post('/api/mail/test', mailOwner, async (req, res) => {
   const env = mailEnvKey();

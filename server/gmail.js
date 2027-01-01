@@ -88,11 +88,11 @@ function createGmail({ clientId = '', clientSecret = '', fetchImpl = (...a) => f
   };
 
   // Google's address for `person` of environment `slug` to sign in at. An earlier sign-in of theirs ends.
-  function begin({ slug, person, site, redirectUri }) {
+  function begin({ slug, person, sender, site, redirectUri }) {
     for (const map of [byState, byTicket]) for (const [k, t] of map) if (t.slug === slug && t.person === person) map.delete(k);
     const state = random();
     const verifier = random();
-    byState.set(state, { slug, person, site, redirectUri, verifier, code: '', ends: now() + TRIP_MS });
+    byState.set(state, { slug, person, sender, site, redirectUri, verifier, code: '', ends: now() + TRIP_MS });
     sweep();
     const u = new URL(AUTHORIZE);
     for (const [k, v] of Object.entries({

@@ -13,7 +13,8 @@
 // `connect` (createMail) picks the way. One that Google ended, or that can't be used here now, is `stopped`: nothing is sent
 // and the notices wait in their queue until an owner connects it again.
 //
-// A message goes From "<Environment name> via <product name>" <the account's from address>, Reply-To an owner's confirmed
+// A message goes From "<sender name>" <the account's from address>, the sender name being the environment's name unless an
+// owner gave another (server/mail-settings.js), Reply-To an owner's confirmed
 // address when an owner has one (plan-environments.md, phase 1). Every header field is checked for line breaks before it is
 // used: a value with one is refused, never cleaned into another header.
 //
@@ -71,15 +72,16 @@ const SAY = Object.freeze({
   user: 'The user name is one line of at most 254 characters.',
   password: 'Enter the password for this mail account.',
   from: 'Give the address messages are sent from, such as no-reply@example.com.',
+  sender: 'The sender name is one line of at most 60 characters.',
   site: 'Give this site\'s address, such as https://play.example.com.',
   siteHost: 'The site address must be this site\'s own.',
   saveHour: 'You saved the mail account 20 times in the last hour. Try again later.',
   noKey: 'This server has no key to keep a password with.',
-  accountShape: 'Send the mail account as JSON: server, port, security, user, password, from and site.',
+  accountShape: 'Send the mail account as JSON: server, port, security, user, password, from, sender and site.',
   saveFirst: 'Save the mail account first.',
   stopped: 'Email is not working here right now. Try again later.',
   gmailOff: 'This server has no Google app, so Gmail can\'t be connected.',
-  gmailShape: 'Send the site address as JSON, such as {"site":"https://play.example.com"}.',
+  gmailShape: 'Send the sender name and the site address as JSON, such as {"sender":"Friday Pub","site":"https://play.example.com"}.',
   gmailFirst: 'Disconnect Gmail first.',
   gmailAgain: 'Connect Gmail again first.',
   gmailEnded: 'Google ended the connection to Gmail. Connect Gmail again.',
@@ -114,8 +116,8 @@ const LOG_SAY = Object.freeze({
   failed: 'An email could not be sent.',
   capped: 'An email was not sent: a sending limit was reached.',
   dropped: 'A notice email was given up on.',
-  ended: 'Google ended the connection to Gmail: email is stopped until an owner connects it again.',
-  gmailBegun: 'An owner was sent to Google to connect Gmail.',
+  ended: 'Google ended the connection to Gmail: email is stopped until it is connected again.',
+  gmailBegun: 'Connecting Gmail began: the person was sent to Google to sign in.',
   gmailConnected: 'Gmail was connected for sending email.',
   gmailNot: 'Gmail was not connected.',
   gmailGone: 'Gmail was disconnected.',
@@ -132,12 +134,10 @@ function cleanAddress(v) {
 // The same address however its letters were typed (for the limits and the tokens).
 const addressKey = (address) => crypto.createHash('sha256').update(String(address).trim().toLowerCase()).digest('base64url');
 
-// "<Environment name> via <product name>", one line; the product's name alone when the environment has none.
-function fromNameOf(environmentName, productName) {
+// The sender name, one line; the product's name when there is none.
+function fromNameOf(senderName, productName) {
   const one = (v) => String(v || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
-  const env = one(environmentName);
-  const product = one(productName) || one(configuredProductName());
-  return env && env !== product ? `${env} via ${product}` : product;
+  return one(senderName) || one(productName) || one(configuredProductName());
 }
 
 // The Reply-To for an environment's messages: the first owner (as the store lists them) with a confirmed address, else null.

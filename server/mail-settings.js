@@ -1,15 +1,18 @@
 'use strict';
 
 // An environment's own mail account, which its owner enters in Manage (plan-added-notices.md; Thomas, 2026-12-31: email
-// settings belong to each environment). DATA_DIR/mail.json holds { server, port, security, user, from, site }; the password is
+// settings belong to each environment). DATA_DIR/mail.json holds { server, port, security, user, from, sender?, site }; the password is
 // kept apart, sealed with the server's secrets key in modules/secrets.json as every write-only secret is
 // (server/module-secrets.js, under `$mail`, which no module id can be). It is never answered to any page, never logged and
 // never in an owner's copy. Changing the server, port, security or user name asks for the password again, so a kept one
 // only ever goes to the account it was typed for.
 //
 // Or a Gmail account the owner connected by signing in with Google (server/gmail.js): mail.json then holds { gmail: true, from,
-// site, ended? }, `ended` once Google no longer takes the connection, and Google's refresh token is sealed beside where the
+// sender?, site, ended? }, `ended` once Google no longer takes the connection, and Google's refresh token is sealed beside where the
 // password would be, under the same rules. An environment has one account: connecting Gmail takes the place of an SMTP one.
+//
+// `sender` is the name every email comes from. It is kept only while it is not the environment's own name: with none kept, the
+// environment's name is used, whatever it is renamed to.
 //
 // `site` is the address every link in an email opens: kept when an owner saves the account (what they gave, else the address
 // they reached the site by), and never taken from a request that makes an email go. A hosted environment's host name is
@@ -26,7 +29,8 @@ const { StoreError } = require('./store');
 const OWNER = '$mail';
 const KEY = 'password';
 const GMAIL_KEY = 'gmail';
-const FIELDS = ['server', 'port', 'security', 'user', 'password', 'from', 'site'];
+const FIELDS = ['server', 'port', 'security', 'user', 'password', 'from', 'sender', 'site'];
+const SENDER_MAX = 60; // as long as an environment's name may be
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const HOST_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)+$/;
 const SITE = /^https?:\/\/[a-z0-9._\-[\]:]{1,260}$/;
@@ -41,21 +45,29 @@ function cleanSite(v) {
   return u.origin;
 }
 
+// A sender name, trimmed, '' for none; null when it may not go in a header: a line break, any control character, too long.
+function cleanSender(v) {
+  return typeof v === 'string' && !CONTROL.test(v) && v.trim().length <= SENDER_MAX ? v.trim() : null;
+}
+
 // What may be kept, from a parsed object; null when it is not a whole account.
 function cleanAccount(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const { server, port, security, user, from } = raw;
   const site = cleanSite(raw.site);
-  if (raw.gmail === true) return cleanAddress(from) && site ? { gmail: true, from: cleanAddress(from), site, ...(raw.ended === true ? { ended: true } : {}) } : null;
+  const sender = cleanSender(raw.sender) ? { sender: cleanSender(raw.sender) } : {};
+  if (raw.gmail === true) return cleanAddress(from) && site ? { gmail: true, from: cleanAddress(from), ...sender, site, ...(raw.ended === true ? { ended: true } : {}) } : null;
   if (typeof server !== 'string' || server.length > 253 || !(HOST_NAME.test(server) || net.isIP(server) === 4)) return null;
   if (!PORTS.includes(port) || !SECURITY.includes(security) || !cleanAddress(from) || !site) return null;
   if (typeof user !== 'string' || user.length > 254 || CONTROL.test(user)) return null;
-  return { server: server.toLowerCase(), port, security, user, from: cleanAddress(from), site };
+  return { server: server.toLowerCase(), port, security, user, from: cleanAddress(from), ...sender, site };
 }
 
 class MailSettings {
   // `host`: a hosted environment's own host name, '' on a single install. `gmailOffered`: whether this server has a Google app.
-  constructor(dataDir, secrets, host = '', { gmailOffered = false } = {}) {
+  // `environmentName()`: the environment's name now.
+  constructor(dataDir, secrets, host = '', { gmailOffered = false, environmentName = () => '' } = {}) {
+    this.environmentName = environmentName;
     this.host = host;
     this.gmailOffered = gmailOffered;
     this.file = path.join(dataDir, 'mail.json');
@@ -69,6 +81,19 @@ class MailSettings {
   site() {
     if (!this.account) return '';
     return this.host ? this.ownSite(this.account.site) : this.account.site;
+  }
+
+  // The name emails come from.
+  sender() {
+    return this.account?.sender || this.environmentName();
+  }
+
+  // { sender } to keep with an account, or {}: what an owner gave, or the one kept when they gave none. '' and the
+  // environment's own name are not kept.
+  senderFrom(given) {
+    const sender = given === undefined ? this.account?.sender || '' : cleanSender(given);
+    if (sender === null) bad(SAY.sender);
+    return sender && sender !== this.environmentName() ? { sender } : {};
   }
 
   // `site` with this environment's own host name.
@@ -100,13 +125,13 @@ class MailSettings {
   // What the owner's page is told. Never the password or Google's token.
   view() {
     const a = this.account;
-    if (!a) return { configured: false, server: '', port: 587, security: 'starttls', user: '', from: '', site: '', passwordSet: false };
+    if (!a) return { configured: false, server: '', port: 587, security: 'starttls', user: '', from: '', sender: this.sender(), site: '', passwordSet: false };
     if (a.gmail) {
       const stopped = this.gmailStopped();
-      return { configured: !stopped, server: '', port: 587, security: 'starttls', user: '', from: a.from, site: this.site(), passwordSet: false, gmail: { address: a.from, stopped } };
+      return { configured: !stopped, server: '', port: 587, security: 'starttls', user: '', from: a.from, sender: this.sender(), site: this.site(), passwordSet: false, gmail: { address: a.from, stopped } };
     }
     const state = this.secrets.state(OWNER, KEY);
-    return { configured: Boolean(this.config()), ...a, site: this.site(), passwordSet: state.set, ...(state.unreadable ? { passwordUnreadable: true } : {}) };
+    return { configured: Boolean(this.config()), ...a, sender: this.sender(), site: this.site(), passwordSet: state.set, ...(state.unreadable ? { passwordUnreadable: true } : {}) };
   }
 
   // Keeps a whole account. An absent or empty `password` keeps the one there, only for the same server, port, security and
@@ -114,9 +139,10 @@ class MailSettings {
   async set(body, { reachedAt = '' } = {}) {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => !FIELDS.includes(k))) bad(SAY.accountShape);
     if (this.account?.gmail) {
-      // A connected Gmail account has one thing to change; anything more is another account.
-      if (Object.keys(body).some((k) => k !== 'site')) throw new StoreError(SAY.gmailFirst, 409);
-      this.keep({ ...this.account, site: this.siteFrom(body.site) });
+      // A connected Gmail account has two things to change; anything more is another account.
+      if (Object.keys(body).some((k) => !['sender', 'site'].includes(k))) throw new StoreError(SAY.gmailFirst, 409);
+      const { sender: was, ...rest } = this.account;
+      this.keep({ ...rest, ...this.senderFrom(body.sender), site: this.siteFrom(body.site) });
       return this.view();
     }
     const server = typeof body.server === 'string' ? body.server.trim().toLowerCase() : '';
@@ -129,6 +155,7 @@ class MailSettings {
     if (typeof password !== 'string' || password.length > 500 || CONTROL.test(password)) bad(SAY.password);
     const from = cleanAddress(body.from);
     if (!from) bad(SAY.from);
+    const sender = this.senderFrom(body.sender);
     const site = this.siteFrom(body.site, reachedAt);
     // One sentence for a name that is not found and one that leads inside: neither tells what is on this network.
     try { await linkPreview.publicAddresses(server, { deadline: Date.now() + 8000 }); } catch { bad(SAY.server); }
@@ -138,7 +165,7 @@ class MailSettings {
     if (user && password && !this.secrets.canKeep()) bad(SAY.noKey);
     if (!user) this.secrets.put(OWNER, KEY, '');
     else if (password) this.secrets.put(OWNER, KEY, password);
-    this.keep({ server, port: body.port, security: body.security, user, from, site });
+    this.keep({ server, port: body.port, security: body.security, user, from, ...sender, site });
     return this.view();
   }
 
@@ -158,13 +185,14 @@ class MailSettings {
 
   // Keeps a Gmail account just connected, in place of any account there. Answers the token of another Gmail account it took the
   // place of, to be ended at Google; '' for none, or for the same account (ending its old token would end the new one too).
-  connectGmail({ address, refreshToken, site }) {
+  connectGmail({ address, refreshToken, sender, site }) {
     const from = cleanAddress(address);
     if (!from) bad(SAY.gmailFailed);
+    const name = this.senderFrom(sender);
     const was = this.account;
     const old = was?.gmail && was.from.toLowerCase() !== from.toLowerCase() ? this.gmailToken() : '';
     this.secrets.put(OWNER, GMAIL_KEY, refreshToken);
-    this.keep({ gmail: true, from, site });
+    this.keep({ gmail: true, from, ...name, site });
     this.secrets.put(OWNER, KEY, '');
     return old;
   }

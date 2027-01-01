@@ -96,6 +96,15 @@ Email is off until both settings are set. With neither set, nothing is ever sent
 | `SMTP_URL` | unset | The mail server to send through, as an address that holds its user and password: `smtp://user:password@mail.example.com:587` or `smtps://user:password@mail.example.com:465`. The start line names only the host, never the user or the password. Not in the compose file yet: add a line under `environment:`. |
 | `MAIL_FROM` | unset | The address messages come from, such as `no-reply@example.com`. A message reads as "<environment name> via <product name>" from this address. |
 
+An owner can also connect a Gmail account by signing in with Google, once you have set up a Google app ([Setting up email](userguide-email.md), "Set up the Google app"). Both settings are read once at start and serve every environment.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `GOOGLE_CLIENT_ID` | unset | The Google app's client ID. Without both settings, **Sign in with Google** is not shown in **Manage > Email**. |
+| `GOOGLE_CLIENT_SECRET` | unset | The Google app's client secret. Never shown or logged. With only one of the two set, connecting Gmail stays off and the start says so. |
+
+If you remove the settings or change the app, connected accounts stop sending; their waiting notices are kept until an owner signs in with Google again or uses a mail account.
+
 Today the one message sent is the one that asks a person to confirm their own email address. The limits are 20 messages a day to one person, 500 a day to one environment, 3 confirm messages an hour to one person and 5 a day to one address across the server; a restart starts the counts again. See [Architecture Overview](../architecture/architecture-overview.md), "Email and notices of access".
 
 ## Agreements, guests and entering
