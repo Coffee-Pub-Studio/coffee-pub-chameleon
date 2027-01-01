@@ -15180,7 +15180,7 @@ const getStarted = makeGetStarted({
       others: store.users.filter((u) => findsMember(user, u, ties) && store.friends.stateOf(user.key, u.key) !== 'blocked').length,
     };
   },
-  canCall: (user) => Boolean(store.roleSet(user.role).conference) || store.spaces.some((sp) => (sp.members || []).includes(user.key) && store.spacePermissions(user.key, sp.id).conference),
+  canCall: (user) => Boolean(store.roleSet(user.role).conference) || store.spaces.some((sp) => userIsIn(user, sp) && store.spacePermissions(user.key, sp.id).conference),
   canMail: () => mail.onFor(mailEnvKey()) && !mail.stopped(mailEnvKey()),
   mailAccount: () => ({ ready: mailSettingsHere().view().configured, google: gmail.offered }), // not ready while a connected Gmail is stopped
   terms: (user) => (agreementTexts.required ? !mustAgree(user) : null),

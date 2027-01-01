@@ -827,7 +827,6 @@ try {
     fs.writeFileSync(path.join(envDir, 'pre-names', 'a-part', 'app.json'), JSON.stringify({ marker: `pre-names-${fileSecret}` }));
     fs.mkdirSync(path.join(envDir, 'modules', 'vault', 'library'), { recursive: true });
     fs.writeFileSync(path.join(envDir, 'modules', 'vault', 'library', `space-${hall}.shares.json`), JSON.stringify({ marker: `shares-${fileSecret}` }));
-    fs.writeFileSync(path.join(envDir, 'app.json.tmp'), `tmp-${fileSecret}`);
     // Other people's private chat (never in an owner's copy, always in the backup), and links planted in the folder
     // to a file and a folder outside it (in neither: a link is never followed).
     const posted = await call(server, 'beta', 'POST', `/api/spaces/${hall}/chat`, { cookie: ownerCookie, body: { text: `private-${fileSecret}` } });
@@ -853,6 +852,9 @@ try {
     fs.mkdirSync(path.join(envDir, 'images'), { recursive: true });
     fs.symlinkSync(outside, path.join(envDir, 'images', 'linked'));
     const linked = ['chat-linked.json', 'images/linked/elsewhere.json'];
+
+    // Last, right before the backup: the server writes app.json by way of this very name, so any save after it takes it away.
+    fs.writeFileSync(path.join(envDir, 'app.json.tmp'), `tmp-${fileSecret}`);
 
     // The host backup: complete, every secret in it.
     const backup = await call(server, 'admin', 'POST', '/api/host/environments/beta/backup', { cookie });
