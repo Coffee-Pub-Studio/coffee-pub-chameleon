@@ -4,6 +4,7 @@
 // and Site address.
 import { api } from '/brand.js';
 import { confirmDialog } from '/confirm.js';
+import { goToOutsidePage } from '/outside-page.js';
 import { MAIL_PROVIDERS, OTHER_PROVIDER, providerOf } from '/mail-providers.js';
 
 const $ = (id) => document.getElementById(id);
@@ -67,6 +68,16 @@ export function mountMailForm() {
 
   const changedSender = () => ($('mail-sender').value === sender ? {} : { sender: $('mail-sender').value });
 
+  // Back from Google's tab: the account drawn once it is connected. Until then the form is left as it was typed.
+  async function connected() {
+    const answer = await api('GET', '/api/mail');
+    if (!answer.mail.gmail || answer.mail.gmail.stopped) return false;
+    draw(answer);
+    say($('mail-gmail-status'), '');
+    say($('mail-status'), 'Connected');
+    return true;
+  }
+
   function wire() {
     wired = true;
     $('mail-provider').replaceChildren(...[...MAIL_PROVIDERS, OTHER_PROVIDER].map((p) => new Option(p.label, p.id)));
@@ -85,10 +96,15 @@ export function mountMailForm() {
       if ($('mail-password').value) body.password = $('mail-password').value;
       draw(await api('PUT', '/api/mail', body));
     }, 'Saved'));
-    // To Google and back: the server makes the address, and the way back ends on this page.
-    $('mail-gmail').addEventListener('click', () => act($('mail-gmail'), $('mail-gmail-status'), async () => {
-      location.assign((await api('POST', '/api/mail/gmail', { ...changedSender(), site: $('mail-site').value })).url);
-    }, ''));
+    // To Google and back: the server makes the address, and the way back ends on this page. Framed (Manage over the page),
+    // Google opens in a new tab, and this page reads the account again when the person comes back.
+    $('mail-gmail').addEventListener('click', async () => {
+      let url = '';
+      await act($('mail-gmail'), $('mail-gmail-status'), async () => {
+        ({ url } = await api('POST', '/api/mail/gmail', { ...changedSender(), site: $('mail-site').value }));
+      }, '');
+      if (url) goToOutsidePage(url, { status: $('mail-gmail-status'), onReturn: connected });
+    });
     $('mail-remove').addEventListener('click', async () => {
       if (gmail) {
         if (!(await confirmDialog({ title: 'Disconnect Gmail?', message: 'No more email is sent from here. Google is told to end the access.', action: 'Disconnect', kind: 'destructive' }))) return;

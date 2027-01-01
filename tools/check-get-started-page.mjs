@@ -10,6 +10,8 @@
  *     space (which goes Home, the space kept) and from another page;
  *   - everything done: one "All set" line, its close beside the words on a phone, gone for good once closed; the menu still opens the list;
  *   - the terms, a call check and email notices are not offered where they do not exist;
+ *   - where the server has a Google app, Sign in with Google in Manage over Home opens Google in a new tab (never the frame),
+ *     the sign-in finishes there with the fake Google, and Manage shows the account when the person comes back;
  *   - with mail set up, the app row offers Profile > Notices and still installs (GS_SHOTS=<dir> keeps screenshots).
  * With no Chromium it says SKIPPED (not a pass).
  */
@@ -21,6 +23,7 @@ import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
+import { googleFake } from './lib/google-fake.mjs';
 
 const say = (...a) => console.log('check-get-started-page:', ...a);
 const failures = [];
@@ -31,11 +34,13 @@ async function main() {
   const bin = findBrowser();
   if (!bin) { say('SKIPPED. No Chromium found (set CHROME_PATH). This is not a pass; nothing was measured.'); return 0; }
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'get-started-page-'));
-  let server = null; let browser = null;
+  let server = null; let browser = null; let google = null;
   try {
     // The mail check's stand-in for the outside world, so a mail account can be saved; nothing is sent here.
     const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib', 'mail-fixture.cjs');
-    server = await startServer(dataDir, await freePort(), 'first', { NODE_OPTIONS: `--require ${fixture}`, MAIL_FIXTURE_ASKED: path.join(dataDir, 'mail-asked'), MAIL_FIXTURE_CLOCK: path.join(dataDir, 'mail-clock'), MAIL_FIXTURE_SINK: '9' });
+    const port = await freePort();
+    const mailEnv = { NODE_OPTIONS: `--require ${fixture}`, MAIL_FIXTURE_ASKED: path.join(dataDir, 'mail-asked'), MAIL_FIXTURE_CLOCK: path.join(dataDir, 'mail-clock'), MAIL_FIXTURE_SINK: '9' };
+    server = await startServer(dataDir, port, 'first', mailEnv);
     const jars = {};
     const call = async (as, method, url, body, type = 'application/json') => {
       const headers = { 'content-type': type, accept: 'application/json', origin: server.base };
@@ -103,14 +108,28 @@ async function main() {
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the owner\'s card'), `${size} owner: no card`);
       const v = await look(tab);
       expect(v && v.first && v.groups.join('|') === 'For everyone here|You', `${size} owner: ${JSON.stringify(v)}`);
-      expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open profile:open app:open', `${size} owner: the rows are ${v?.rows}`);
+      expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open email:open profile:open app:open', `${size} owner: the rows are ${v?.rows}`);
       expect(v?.starts.join() === 'look Start' && v.primaries === 1, `${size} owner: Start is on ${v?.starts}, ${v?.primaries} Primary buttons`);
       expect(v?.quiet, `${size} owner: Today still says nothing needs them, under the card`);
-      expect(v?.head === '0 of 6 done', `${size} owner: the head says ${v?.head}`);
+      expect(v?.head === '0 of 7 done', `${size} owner: the head says ${v?.head}`);
       expect(v?.sideways <= 0, `${size} owner: ${v?.sideways}px sideways`);
       const side = await tab.eval(`(() => { const [a, b] = [...document.querySelectorAll('.get-started-groups > *')].map((e) => e.getBoundingClientRect()); return { level: Math.abs(a.top - b.top) < 1, under: b.top >= a.bottom }; })()`);
       expect(size === 1280 ? side.level : side.under, `${size} owner: the two lists are ${JSON.stringify(side)}`);
-      expect(!/terms|camera|notice|email/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
+      expect(!/terms|camera|notice/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
+      const mailRow = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const s = r.querySelector('.sdk-row-sub'); return { sub: s.textContent, wraps: s.getClientRects()[0].height > 1.8 * parseFloat(getComputedStyle(s).lineHeight || 20), skip: !!r.querySelector('[data-gs-skip]'), cut: r.querySelector('.sdk-row-title').scrollWidth > r.querySelector('.sdk-row-title').clientWidth + 1 }; })()`);
+      expect(mailRow.sub === 'Connect with an app password' && mailRow.skip && !mailRow.cut && !mailRow.wraps, `${size} owner: the email row is ${JSON.stringify(mailRow)}`);
+      await shot(tab, `${size}-light-email`);
+      if (process.env.GS_SHOTS) {
+        await call('olive', 'PATCH', '/api/me', { themeMode: 'dark' });
+        const dark = await open(size, 'olive', '/', 'dark');
+        await until(dark, `!!document.getElementById('get-started')`, 'the dark card');
+        await shot(dark, `${size}-dark-email`);
+        await dark.close();
+        await call('olive', 'PATCH', '/api/me', { themeMode: null });
+      }
+      await press(tab, '[data-gs-row="email"] .sdk-open');
+      expect(await until(tab, `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && /\\/admin[^ ]*#email/.test(f.src) && f.contentDocument && f.contentDocument.getElementById('mail-save'); return !!e && e.offsetParent !== null; })()`, 'Manage > Email'), `${size} owner: Set up email did not open Manage on Email`);
+      await tab.eval('window.closeProfileOverlay()');
       if (size === 1280) {
         // Manage over the page; what was done there is ticked once it closes.
         await press(tab, '[data-gs-row="welcome"] .sdk-open');
@@ -181,9 +200,14 @@ async function main() {
       await tab.close();
     }
 
+    // The owner's email row: open until the account is saved below, then done.
+    const emailRow = async () => (await call('olive', 'GET', '/api/today')).json.getStarted.rows.find((r) => r.id === 'email').state;
+    expect(await emailRow() === 'open', 'the email row is not open with no account');
+
     // With mail set up, the app row says so and leads to Profile > Notices; the row itself still installs.
     const mail = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'mail-account-pw', from: 'no-reply@example.com' };
     expect((await call('olive', 'PUT', '/api/mail', mail)).status === 200, 'the mail account was not saved');
+    expect(await emailRow() === 'done', 'the email row is not done once an account is saved');
     for (const size of [1280, 390]) {
       const who = `kim${size}`;
       await person(who, 'Kim Reed', 'member');
@@ -212,7 +236,46 @@ async function main() {
       expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'skipped' && !!document.querySelector('[data-gs-notices]')`, 'the skipped row'), `${size} mail: the skipped row lost Notices`);
       await tab.close();
     }
+    // The same server with a Google app (the check's fake Google behind it): signing in from Manage over Home.
+    expect((await call('olive', 'DELETE', '/api/mail')).status === 200, 'the mail account was not removed');
+    await stopServer(server);
+    const ID = { clientId: 'client-id', clientSecret: 'client-secret' };
+    google = await googleFake({ ...ID, redirectUris: [`${server.base}/api/google/callback`] }).listen();
+    server = await startServer(dataDir, port, 'first', { ...mailEnv, NODE_OPTIONS: `${mailEnv.NODE_OPTIONS} --require ${path.join(path.dirname(fixture), 'google-fixture.cjs')}`, GOOGLE_FIXTURE_PORT: String(google.port), GOOGLE_CLIENT_ID: ID.clientId, GOOGLE_CLIENT_SECRET: ID.clientSecret });
+    {
+      const tab = await open(1280, 'olive');
+      await until(tab, `!!document.querySelector('[data-gs-row="email"]')`, 'the email row');
+      const sub = await tab.eval(`document.querySelector('[data-gs-row="email"] .sdk-row-sub')?.textContent`);
+      expect(sub === 'Sign in with Google or app password', `with a Google app the email row says ${sub}`);
+      await press(tab, '[data-gs-row="email"] .sdk-open');
+      const frame = (expr) => `(() => { const f = document.getElementById('page-overlay-frame'); const d = f.contentDocument; const w = f.contentWindow; const $ = (id) => d && d.getElementById(id); return ${expr}; })()`;
+      expect(await until(tab, frame(`!!$('mail-gmail') && $('mail-gmail').offsetParent !== null`), 'Sign in with Google'), 'no Sign in with Google in Manage over Home');
+      // Google's page is outside: the new tab is recorded, not opened.
+      await tab.eval(frame(`(w.open = (...a) => { window.__opened = a; return { opener: 'page' }; }, true)`));
+      await tab.eval(frame(`($('mail-gmail').click(), true)`));
+      expect(await until(tab, `!!window.__opened`, 'the new tab'), 'Sign in with Google did not open a new tab');
+      const at = await tab.eval(frame(`({ frame: w.location.pathname, top: location.pathname, words: $('mail-gmail-status').textContent, url: window.__opened?.[0] || '' })`));
+      expect(at.frame === '/admin' && at.top === '/' && at.url.startsWith('https://accounts.google.com/') && at.words === 'Finish in the new tab, then come back here.', `framed sign-in: ${JSON.stringify(at)}`);
+      // Back before finishing: what was typed stays, and it keeps listening.
+      await tab.eval(frame(`($('mail-sender').value = 'Typed', w.dispatchEvent(new w.Event('focus')), true)`));
+      await sleep(500);
+      expect(await tab.eval(frame(`$('mail-sender').value`)) === 'Typed', 'coming back too soon wiped what was typed');
+      // The new tab, in the same browser: Google sends it back and the server finishes the sign-in.
+      if (at.url) {
+        const { targetId } = await tab.cdp.send('Target.createTarget', { url: google.press(at.url).href, browserContextId: tab.contextId });
+        let on = false;
+        for (let i = 0; i < 50 && !on; i++) { await sleep(200); on = (await call('olive', 'GET', '/api/mail')).json?.mail?.gmail?.address === 'pub@gmail.com'; }
+        expect(on, 'the sign-in did not finish in the new tab');
+        await tab.cdp.send('Target.closeTarget', { targetId });
+        await tab.eval(frame(`(w.dispatchEvent(new w.Event('focus')), true)`));
+        expect(await until(tab, frame(`$('mail-state').textContent === 'Email is on, sent from pub@gmail.com.' && $('mail-status').textContent === 'Connected' && $('mail-gmail-status').textContent === ''`), 'the connected account'), 'Manage does not show the account on coming back');
+        await tab.eval('window.closeProfileOverlay()');
+        expect(await until(tab, `document.querySelector('[data-gs-row="email"]')?.dataset.state === 'done'`, 'the row ticked'), 'the email row is not ticked after connecting Gmail');
+      }
+      await tab.close();
+    }
   } finally {
+    if (google) await google.close();
     if (browser) await stopBrowser(browser.child, browser.dir);
     if (server) await stopServer(server);
     fs.rmSync(dataDir, { recursive: true, force: true });

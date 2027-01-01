@@ -3,6 +3,8 @@
  * check-get-started.mjs -- Get started on Today, the server's half (GitHub #2270, server/get-started.js), on throwaway servers:
  *   - an owner reads both groups, a member only their own; each row's done mark follows what is really there (an icon or a saved look, a
  *     welcome note, a space, another person who is not whoever runs the server, a picture, a connected agent, the app);
+ *   - the email row is the owners' and may be skipped, is done once a mail account can send (an SMTP one saved; a stopped Gmail is
+ *     not), and says Google only where the server offers it;
  *   - a row whose feature is off is not there: the terms with no text, Connect your AI with Agents off or the server's switch off;
  *   - with a text set, the terms row is done once agreed, and an account that has not agreed reaches neither Today nor the list;
  *   - Skip only for the optional rows, doing one after skipping counts as done, Hide is each person's own, both survive a restart;
@@ -65,6 +67,15 @@ try {
     assert.ok(!('notices' in app(false)));
   });
 
+  await test('the email row: an owner\'s, optional, not there where mail can\'t be set, Google only where offered', () => {
+    const store = { settings: {}, iconPath: () => null, welcomeNote: null, spaces: [], users: [] };
+    const email = (mailAccount, owner = true) => getStarted({ store: () => store, hasOwnerRights: () => owner, terms: () => null, agents: () => null, mayPicture: () => true, mailAccount }).view({ key: 'a' }).rows.find((r) => r.id === 'email');
+    assert.deepEqual(email(() => ({ ready: false, google: false })), { id: 'email', group: 'everyone', state: 'open', optional: true });
+    assert.deepEqual(email(() => ({ ready: true, google: true })), { id: 'email', group: 'everyone', state: 'done', optional: true, google: true });
+    assert.equal(email(() => null), undefined);
+    assert.equal(email(() => ({ ready: false, google: true }), false), undefined, 'a member has none');
+  });
+
   const dir = path.join(base, 'one');
   fs.mkdirSync(dir);
   let srv = await boot(dir, { AGENT_TOKENS: 'true' });
@@ -79,11 +90,12 @@ try {
   await test('a new owner: everything open, both groups, no terms and no AI while they are off', async () => {
     const v = await today(olive);
     assert.deepEqual(v.rows.map((r) => [r.id, r.group, r.state, r.optional === true]), [
-      ['look', 'everyone', 'open', false], ['welcome', 'everyone', 'open', true], ['space', 'everyone', 'open', false], ['people', 'everyone', 'open', false],
+      ['look', 'everyone', 'open', false], ['welcome', 'everyone', 'open', true], ['space', 'everyone', 'open', false], ['people', 'everyone', 'open', false], ['email', 'everyone', 'open', true],
       ['profile', 'you', 'open', false], ['app', 'you', 'open', true],
     ]);
-    assert.deepEqual([v.hidden, v.left], [false, 6]);
-    assert.equal((await srv.call('GET', '/api/me', { token: olive })).json.getStartedLeft, 6);
+    assert.deepEqual([v.hidden, v.left], [false, 7]);
+    assert.ok(!('google' in v.rows.find((r) => r.id === 'email')), 'no Google app here');
+    assert.equal((await srv.call('GET', '/api/me', { token: olive })).json.getStartedLeft, 7);
   });
   await test('each row is ticked by what is really there', async () => {
     assert.equal((await srv.call('PATCH', '/api/settings', { token: olive, body: { allowRegistration: false } })).status, 200);
@@ -119,7 +131,7 @@ try {
     const r = await patch(olive, { skip: 'welcome' });
     assert.equal(r.status, 200);
     assert.equal(state(r.json.getStarted).welcome, 'skipped');
-    assert.equal(r.json.getStarted.left, 3, 'profile, ai and app');
+    assert.equal(r.json.getStarted.left, 4, 'email, profile, ai and app');
     assert.equal(state((await patch(olive, { skip: 'ai' })).json.getStarted).welcome, 'skipped', 'a second skip keeps the first');
     for (const body of [{ skip: 'profile' }, { skip: 'look' }, { skip: 'nope' }, { app: false }, { hidden: 'yes' }, { hidden: true, app: true }, {}, [], { rows: [] }]) assert.equal((await patch(olive, body)).status, 400, JSON.stringify(body));
     await srv.call('PUT', '/api/environment/welcome', { token: olive, body: { text: 'Hello' } });
@@ -162,6 +174,32 @@ try {
     const token = link.json.space?.guestToken || link.json.guestToken;
     assert.ok(token, `no guest link: ${JSON.stringify(link.json).slice(0, 200)}`);
     assert.equal((await srv.call('PATCH', `${URL_}?guest=${encodeURIComponent(token)}`, { body: { hidden: true } })).status, 403);
+  });
+
+  // Email: the mail check's stand-in for the outside world, so a mail account can be saved; nothing is sent.
+  const three = path.join(base, 'three');
+  fs.mkdirSync(three);
+  const mailEnv = { NODE_OPTIONS: `--require ${path.join(ROOT, 'tools', 'lib', 'mail-fixture.cjs')}`, MAIL_FIXTURE_ASKED: path.join(three, 'asked'), MAIL_FIXTURE_CLOCK: path.join(three, 'clock'), MAIL_FIXTURE_SINK: '9', GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' };
+  let m = await boot(three, mailEnv);
+  servers.push(m);
+  await test('the email row is done once a mail account can send: not with a stopped Gmail; Google is said where offered', async () => {
+    let boss = await m.signIn('admin', 'admin-password-1');
+    assert.equal((await m.call('POST', '/api/users', { token: boss, body: { login: 'mo', displayName: 'Mo', role: 'owner', password: PASSWORD } })).status, 201);
+    let mo = await m.signIn('mo');
+    const row = async () => (await m.call('GET', '/api/today', { token: mo })).json.getStarted.rows.find((r) => r.id === 'email');
+    assert.deepEqual(await row(), { id: 'email', group: 'everyone', state: 'open', optional: true, google: true });
+    assert.equal((await m.call('PATCH', URL_, { token: mo, body: { skip: 'email' } })).status, 200);
+    assert.equal((await row()).state, 'skipped');
+    const saved = await m.call('PUT', '/api/mail', { token: mo, body: { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'mail-account-pw', from: 'no-reply@example.com' } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.json));
+    assert.equal((await row()).state, 'done', 'set up after Skip counts as done');
+    await m.stop();
+    servers.splice(servers.indexOf(m), 1);
+    fs.writeFileSync(path.join(three, 'mail.json'), JSON.stringify({ gmail: true, from: 'pub@gmail.com', site: 'https://pub.example.com', ended: true }));
+    m = await boot(three, mailEnv);
+    servers.push(m);
+    mo = await m.signIn('mo');
+    assert.equal((await row()).state, 'skipped', 'a stopped Gmail is not set up');
   });
 
   const two = path.join(base, 'two');

@@ -217,10 +217,13 @@ The rows are shaped as above, with these differences from a person's answer:
 | `welcome` (optional) | `everyone` | There is a welcome note. | |
 | `space` | `everyone` | There is a space. | |
 | `people` | `everyone` | There is another person: not an agent, a demo account, the admin or the host admin's stand-in. | |
+| `email` (optional) | `everyone` | The environment's mail account can send: an SMTP account, or a connected Gmail that is not stopped. | |
 | `terms` | `you` | They agreed to the current texts. The agreement step comes before Today, so a person who sees the row has. | The server has no text to agree to. |
 | `profile` | `you` | They have a profile picture. | Their role may not change it. |
 | `ai` (optional) | `you` | One of their agents has a way in, or has made a call. | Agents is off here or on the server, or an owner turned theirs off. |
 | `app` (optional) | `you` | The page said it is installed. | |
+
+While this server offers Sign in with Google, the `email` row has `"google": true`. A demo account has no list, and so no `email` row.
 
 While this environment can send email, the `app` row also has `"notices": true`, and the page offers Profile > Notices on it.
 
