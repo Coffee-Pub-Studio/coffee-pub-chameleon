@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 /**
- * The mail service and a person's address (documentation/plans/plan-added-notices.md, step 5; server/mail.js).
+ * The mail service, an environment's mail account, a person's address and notices by email
+ * (documentation/plans/plan-added-notices.md, steps 5 and 6; server/mail.js, mail-settings.js, notice-mail.js).
  *
  *   node tools/check-mail.mjs
  *
- * Part 1, the service with a fake transport (no network): SMTP_URL and MAIL_FROM read; an address's shape; no line break in
- * any header field; the From name and Reply-To; the limits (3 confirm messages an hour, 20 a person a day, 500 an
- * environment a day, one notices message per 10 minutes, the quiet cap per address); a failed send logs its code and never
- * an address; email off sends nothing. The signed links: purpose, environment, account and address bound, and they end.
- * The store's fields and the owner's copy's lists.
+ * Part 1, the pieces with a fake transport (no network): an address's shape; no line break in any header field; the From
+ * name and Reply-To; the limits; a failed send logs its code and never an address; the outbound guard and the pinned
+ * connection; the mail account's rules and its sealed password; the notice queue (10 minutes, unread only, one message,
+ * retries, a restart). The signed links, the store's fields and the owner's copy's lists.
  *
- * Part 2, the routes on a real server: with email off (no SMTP_URL) the server says so and nothing changes for anyone;
- * with email on, the server sends to a fake mail sink on 127.0.0.1 inside this check (never a real mail server), and the
- * check reads the confirm link from what the sink was given. Addresses are on example.com and example.org only.
+ * Part 2, the routes on a real server, preloaded with tools/lib/mail-fixture.cjs: made-up names resolve, the mail library
+ * is turned to a fake mail sink on 127.0.0.1 inside this check (never a real mail server), and the clock can be moved on,
+ * so a notice really is gathered and sent. Addresses are on example.com and example.org only.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,6 +29,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const mailLib = require(path.join(ROOT, 'server', 'mail.js'));
 const { Store, cleanNotices } = require(path.join(ROOT, 'server', 'store.js'));
+const { MailSettings } = require(path.join(ROOT, 'server', 'mail-settings.js'));
+const { ModuleSecrets } = require(path.join(ROOT, 'server', 'module-secrets.js'));
+const { createNoticeQueue, noticeMessage, WAIT_MS } = require(path.join(ROOT, 'server', 'notice-mail.js'));
+const dnsPromises = require('dns').promises;
 const { unclassifiedFields } = require(path.join(ROOT, 'server', 'environment-export.js'));
 
 let n = 0;
@@ -45,22 +49,11 @@ const test = async (name, fn) => {
 
 // --- part 1: the service --------------------------------------------------------------------------------------------------
 
-const ON = { SMTP_URL: 'smtps://user:secret-pw@mail.example.com:465', MAIL_FROM: 'no-reply@example.com' };
-
-await test('SMTP_URL and MAIL_FROM are read, and anything else is off', () => {
-  assert.deepEqual(mailLib.readMailConfig({}), { on: false, url: null, from: null, host: null, problem: null });
-  assert.equal(mailLib.readMailConfig({ SMTP_URL: ON.SMTP_URL }).problem, mailLib.LOG_SAY.half);
-  assert.equal(mailLib.readMailConfig({ MAIL_FROM: ON.MAIL_FROM }).problem, mailLib.LOG_SAY.half);
-  assert.equal(mailLib.readMailConfig({ ...ON, SMTP_URL: 'https://mail.example.com' }).problem, mailLib.LOG_SAY.badUrl);
-  assert.equal(mailLib.readMailConfig({ ...ON, SMTP_URL: 'not a url' }).problem, mailLib.LOG_SAY.badUrl);
-  assert.equal(mailLib.readMailConfig({ ...ON, MAIL_FROM: 'no-reply' }).problem, mailLib.LOG_SAY.badFrom);
-  assert.equal(mailLib.readMailConfig({ ...ON, MAIL_FROM: 'a@example.com\r\nBcc: b@example.com' }).problem, mailLib.LOG_SAY.badFrom);
-  const on = mailLib.readMailConfig(ON);
-  assert.equal(on.on, true);
-  assert.equal(on.host, 'mail.example.com');
-  assert.equal(on.from, 'no-reply@example.com');
-  for (const say of Object.values(mailLib.LOG_SAY)) assert.ok(!say.includes('secret-pw') && !say.includes('mail.example.com'), 'a log sentence holds no value');
-});
+const ACCOUNT = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'secret-pw', from: 'no-reply@example.com' };
+const mailWith = (transport, extra = {}) => mailLib.createMail({ configFor: () => ACCOUNT, transport, ...extra });
+// Made-up names resolve here, never on the network.
+const realLookup = dnsPromises.lookup;
+dnsPromises.lookup = async (name) => [{ address: name === 'inside.example.com' ? '169.254.169.254' : '93.184.216.34', family: 4 }];
 
 await test('an address is checked for its shape and for line breaks', () => {
   assert.equal(mailLib.cleanAddress('  ana@example.com '), 'ana@example.com');
@@ -104,7 +97,7 @@ await test('Reply-To is the first owner with a confirmed address, never anyone e
 await test('nodemailer writes the message as built: From, Reply-To, the one-click header, nothing injected', async () => {
   const nodemailer = require('nodemailer');
   const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
-  const mail = mailLib.createMail({ config: mailLib.readMailConfig(ON), transport });
+  const mail = mailWith(transport);
   const sent = [];
   const real = transport.sendMail.bind(transport);
   transport.sendMail = async (m) => { const info = await real(m); sent.push(info.message.toString()); return info; };
@@ -130,8 +123,8 @@ const base = { env: 'pub', person: 'abcd', fromName: 'Pub via P', to: 'ana@examp
 
 await test('email off: nothing is sent, nothing is loaded', async () => {
   const t = fakeTransport();
-  const mail = mailLib.createMail({ config: mailLib.readMailConfig({}), transport: t });
-  assert.equal(mail.on, false);
+  const mail = mailLib.createMail({ transport: t });
+  assert.equal(mail.onFor('pub'), false);
   assert.deepEqual(await mail.send({ ...base, kind: 'confirm' }), { sent: false, why: 'off' });
   assert.equal(t.sent.length, 0);
 });
@@ -139,7 +132,7 @@ await test('email off: nothing is sent, nothing is loaded', async () => {
 await test('confirm messages: 3 an hour per person, then the hour passes', async () => {
   const t = fakeTransport();
   const c = clock();
-  const mail = mailLib.createMail({ config: mailLib.readMailConfig(ON), transport: t, now: c.now });
+  const mail = mailWith(t, { now: c.now });
   for (let i = 0; i < 3; i += 1) assert.equal((await mail.send({ ...base, kind: 'confirm', to: `a${i}@example.com` })).sent, true);
   assert.equal(mail.refusal({ env: 'pub', person: 'abcd', kind: 'confirm' }), 'confirmHour');
   assert.deepEqual(await mail.send({ ...base, kind: 'confirm', to: 'a9@example.com' }), { sent: false, why: 'confirmHour' });
@@ -154,7 +147,7 @@ await test('one address gets at most 5 confirm messages a day, quietly', async (
   const t = fakeTransport();
   const c = clock();
   const lines = [];
-  const mail = mailLib.createMail({ config: mailLib.readMailConfig(ON), transport: t, now: c.now, onLine: (l) => lines.push(l) });
+  const mail = mailWith(t, { now: c.now, onLine: (l) => lines.push(l) });
   const people = ['p001', 'p002', 'p003', 'p004', 'p005', 'p006'];
   const answers = [];
   for (const person of people) answers.push(await mail.send({ ...base, person, kind: 'confirm', to: 'Same@Example.com' }));
@@ -167,7 +160,7 @@ await test('one address gets at most 5 confirm messages a day, quietly', async (
 await test('20 messages a person a day, 500 an environment a day, one notices message per 10 minutes', async () => {
   const t = fakeTransport();
   const c = clock();
-  const mail = mailLib.createMail({ config: mailLib.readMailConfig(ON), transport: t, now: c.now });
+  const mail = mailWith(t, { now: c.now });
   for (let i = 0; i < 20; i += 1) {
     assert.equal((await mail.send({ ...base, kind: 'notices' })).sent, true, `message ${i + 1}`);
     if (i < 19) assert.deepEqual(await mail.send({ ...base, kind: 'notices' }), { sent: false, why: 'noticeGap' });
@@ -176,7 +169,7 @@ await test('20 messages a person a day, 500 an environment a day, one notices me
   assert.equal(mail.refusal({ env: 'pub', person: 'abcd', kind: 'notices' }), 'personDay');
   c.t += 24 * 60 * 60 * 1000;
   assert.equal(mail.refusal({ env: 'pub', person: 'abcd', kind: 'notices' }), null, 'a day later');
-  const mail2 = mailLib.createMail({ config: mailLib.readMailConfig(ON), transport: fakeTransport(), now: c.now });
+  const mail2 = mailWith(fakeTransport(), { now: c.now });
   for (let i = 0; i < 500; i += 1) assert.equal((await mail2.send({ ...base, person: `q${String(i).padStart(4, '0')}`, kind: 'notices' })).sent, true);
   assert.equal(mail2.refusal({ env: 'pub', person: 'zzzz', kind: 'notices' }), 'environmentDay');
   assert.equal(mail2.refusal({ env: 'other', person: 'zzzz', kind: 'notices' }), null, 'another environment has its own');
@@ -186,7 +179,7 @@ await test('a failed send logs its code and the person, never the address or the
   const t = fakeTransport();
   t.fail = true;
   const lines = [];
-  const mail = mailLib.createMail({ config: mailLib.readMailConfig(ON), transport: t, onLine: (l) => lines.push(l) });
+  const mail = mailWith(t, { onLine: (l) => lines.push(l) });
   assert.deepEqual(await mail.send({ ...base, kind: 'confirm' }), { sent: false, why: 'failed' });
   assert.equal(lines.length, 1);
   assert.equal(lines[0].reason, mailLib.LOG_SAY.failed);
@@ -195,6 +188,171 @@ await test('a failed send logs its code and the person, never the address or the
   assert.ok(!JSON.stringify(lines).includes('ana@example.com'));
   assert.deepEqual(await mail.send({ ...base, kind: 'confirm', subject: 'x\r\nBcc: y@example.org' }), { sent: false, why: 'bad' });
   assert.equal(await mail.send({ ...base, kind: 'other' }).then((r) => r.why), 'bad');
+});
+
+await test('a failed message does not use up the day, and a test message has its own hourly limit', async () => {
+  const t = fakeTransport();
+  t.fail = true;
+  const c = clock();
+  const mail = mailWith(t, { now: c.now });
+  for (let i = 0; i < 25; i += 1) { await mail.send({ ...base, kind: 'notices' }); c.t += WAIT_MS; }
+  assert.equal(mail.refusal({ env: 'pub', person: 'abcd', kind: 'notices' }), null);
+  t.fail = false;
+  for (let i = 0; i < 5; i += 1) assert.equal((await mail.send({ ...base, kind: 'test' })).sent, true);
+  assert.equal(mail.refusal({ env: 'pub', person: 'efgh', kind: 'test' }), 'testHour', 'the environment\'s, whoever asks');
+  c.t += 61 * 60 * 1000;
+  assert.equal(mail.refusal({ env: 'pub', person: 'efgh', kind: 'test' }), null);
+});
+
+await test('the connection goes to the address just checked, over TLS, and never inside', async () => {
+  const one = await mailLib.connectTo(ACCOUNT);
+  assert.equal(one.options.host, '93.184.216.34');
+  assert.equal(one.options.servername, 'smtp.example.com');
+  assert.equal(one.options.tls.servername, 'smtp.example.com');
+  assert.equal(one.options.secure, false);
+  assert.equal(one.options.requireTLS, true);
+  assert.notEqual(one.options.tls.rejectUnauthorized, false);
+  const two = await mailLib.connectTo({ ...ACCOUNT, port: 465, security: 'tls' });
+  assert.equal(two.options.secure, true);
+  for (const server of ['inside.example.com', 'localhost', '127.0.0.1', '10.1.2.3', '169.254.169.254', 'metadata.google.internal']) {
+    await assert.rejects(() => mailLib.connectTo({ ...ACCOUNT, server }), `${server} is refused`);
+  }
+});
+
+await test('the mail account: what it may name, and a password that is sealed and never answered', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-account-'));
+  try {
+    const key = Buffer.alloc(32, 7);
+    const settings = new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => key));
+    assert.equal(settings.config(), null);
+    const good = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'secret-pw', from: 'no-reply@example.com' };
+    for (const [field, value, say] of [['server', 'localhost', 'server'], ['server', 'inside.example.com', 'server'], ['server', '127.0.0.1', 'server'], ['server', '192.168.1.2', 'server'], ['server', 'smtp://x@example.com', 'server'], ['server', 'a.example.com\r\nX', 'server'], ['port', 22, 'port'], ['port', '587', 'port'], ['security', 'none', 'security'], ['from', 'no-reply', 'from'], ['user', 'a\nb', 'user'], ['password', '', 'password']]) {
+      await assert.rejects(() => settings.set({ ...good, [field]: value }), { message: mailLib.SAY[say], status: 400 }, `${field} ${JSON.stringify(value)}`);
+    }
+    await assert.rejects(() => settings.set({ ...good, more: 1 }), { message: mailLib.SAY.accountShape });
+    const view = await settings.set(good);
+    assert.deepEqual(view, { configured: true, server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', from: 'no-reply@example.com', passwordSet: true });
+    assert.ok(!allFiles(dir).includes('secret-pw'), 'the password is sealed on disk');
+    const { password, ...without } = good;
+    assert.equal((await settings.set({ ...without, from: 'hello@example.com' })).configured, true, 'left empty, it is kept');
+    for (const change of [{ server: 'other.example.com' }, { port: 465 }, { security: 'tls' }, { user: 'someone' }]) {
+      await assert.rejects(() => settings.set({ ...without, ...change }), { message: mailLib.SAY.password }, `a kept password is not sent elsewhere: ${JSON.stringify(change)}`);
+    }
+    assert.equal(new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => key)).config().password, 'secret-pw', 'a restart keeps it');
+    const elsewhere = new MailSettings(dir, new ModuleSecrets(path.join(dir, 'modules'), () => Buffer.alloc(32, 9)));
+    assert.equal(elsewhere.config(), null);
+    assert.equal(elsewhere.view().passwordUnreadable, true);
+    settings.clear();
+    assert.equal(settings.config(), null);
+    assert.ok(!fs.existsSync(path.join(dir, 'mail.json')));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A queue over a small made-up environment.
+function queueWorld(dir) {
+  const c = clock();
+  const t = fakeTransport();
+  const lines = [];
+  const w = { c, t, lines, file: path.join(dir, 'mail-queue.json'), notes: new Map(), wants: true, members: true, settled: new Set(), people: { abcd: { key: 'abcd', email: 'ana@example.com', emailConfirmed: 'x' } } };
+  w.mail = mailWith(t, { now: c.now });
+  w.queue = () => createNoticeQueue({ file: w.file, env: 'pub', mail: w.mail, now: c.now, state: {
+    person: (k) => w.people[k] || null, wants: () => w.wants, note: (k, id) => w.notes.get(id) || null, settled: (n) => w.settled.has(n.id), member: () => w.members,
+    environmentName: () => 'Friday Pub', fromName: () => 'Friday Pub via P', replyTo: () => null, offLink: (u, b) => `${b}/email/off/tok`, log: (l) => lines.push(l),
+  } });
+  w.note = (id, extra = {}) => { w.notes.set(id, { id, title: `Title ${id}`, body: `Body ${id}`, href: `/#join=${id}`, read: false, ...extra }); return id; };
+  return w;
+}
+const at = 'https://pub.example.com';
+
+await test('notices wait 10 minutes, gather into one message, and only what is still unread goes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-queue-'));
+  try {
+    const w = queueWorld(dir);
+    let q = w.queue();
+    for (const id of ['n1', 'n2', 'n3', 'n4']) { q.add({ person: 'abcd', id: w.note(id), kind: 'added', base: at }); w.c.t += 60 * 1000; }
+    q.add({ person: 'abcd', id: w.note('n5'), kind: 'added', base: at, space: 's1' });
+    assert.ok(!fs.readFileSync(w.file, 'utf8').includes('Title'), 'no message text in the queue');
+    assert.ok(!fs.readFileSync(w.file, 'utf8').includes('ana@'), 'no address either');
+    await q.sweep();
+    assert.equal(w.t.sent.length, 0, 'not before 10 minutes');
+    w.notes.get('n2').read = true;
+    w.settled.add('n3');
+    w.notes.delete('n4');
+    w.members = false;
+    q = w.queue(); // a restart keeps the queue
+    w.c.t += 6 * 60 * 1000;
+    await q.sweep();
+    assert.equal(w.t.sent.length, 1);
+    const m = w.t.sent[0];
+    assert.equal(m.to, 'ana@example.com');
+    assert.equal(m.subject, 'Title n1');
+    assert.ok(m.text.includes(`${at}/#join=n1`) && m.text.includes('Turn it off: https://pub.example.com/email/off/tok'));
+    for (const gone of ['n2', 'n3', 'n4', 'n5']) assert.ok(!m.text.includes(`Title ${gone}`), `${gone} is not sent`);
+    assert.equal(m.headers['List-Unsubscribe'], '<https://pub.example.com/email/off/tok>');
+    assert.deepEqual(q.entries(), []);
+    w.members = true;
+    for (const id of ['a', 'b', 'c', 'd']) q.add({ person: 'abcd', id: w.note(id), kind: 'added', base: at });
+    w.c.t += WAIT_MS;
+    await q.sweep();
+    assert.equal(w.t.sent.length, 2);
+    assert.equal(w.t.sent[1].subject, '4 new notices in Friday Pub', 'four in one message');
+    // All read: nothing.
+    q.add({ person: 'abcd', id: w.note('r', { read: true }), kind: 'added', base: at });
+    w.c.t += WAIT_MS;
+    await q.sweep();
+    assert.equal(w.t.sent.length, 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test('the queue: who is never mailed, the 10-minute gap, retries for 24 hours, a removed person', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-queue-'));
+  try {
+    const w = queueWorld(dir);
+    const q = w.queue();
+    for (const [what, person] of [['unconfirmed', { email: 'x@example.com' }], ['demo', { email: 'x@example.com', emailConfirmed: 'x', demo: true }], ['agent', { email: 'x@example.com', emailConfirmed: 'x', agent: true }]]) {
+      w.people.zzzz = { key: 'zzzz', ...person };
+      assert.equal(q.add({ person: 'zzzz', id: w.note('z'), kind: 'added', base: at }), false, what);
+    }
+    w.wants = false;
+    assert.equal(q.add({ person: 'abcd', id: w.note('n1'), kind: 'added', base: at }), false, 'the switch is off');
+    w.wants = true;
+    assert.equal(q.add({ person: 'abcd', id: 'n1', kind: 'added', base: 'https://evil.example.com/x y' }), false, 'a bad address to link to');
+    w.t.fail = true;
+    q.add({ person: 'abcd', id: 'n1', kind: 'added', base: at });
+    w.c.t += WAIT_MS;
+    await q.sweep();
+    assert.equal(q.entries().length, 1, 'a failed send stays');
+    await q.sweep();
+    w.t.fail = false;
+    await q.sweep();
+    assert.equal(w.t.sent.length, 0, 'not again within 10 minutes');
+    w.c.t += WAIT_MS;
+    await q.sweep();
+    assert.equal(w.t.sent.length, 1, 'then it goes');
+    w.t.fail = true;
+    q.add({ person: 'abcd', id: 'n1', kind: 'added', base: at });
+    for (let i = 0; i < 2; i += 1) { w.c.t += WAIT_MS; await q.sweep(); }
+    w.c.t += 24 * 60 * 60 * 1000;
+    await q.sweep();
+    assert.deepEqual(q.entries(), [], 'dropped after 24 hours');
+    assert.equal(w.lines.length, 1);
+    assert.equal(w.lines[0].reason, mailLib.LOG_SAY.dropped);
+    assert.ok(!JSON.stringify(w.lines).includes('example.com'));
+    q.add({ person: 'abcd', id: 'n1', kind: 'added', base: at });
+    q.drop('abcd');
+    assert.deepEqual(q.entries(), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+await test('a notice email links only to this site and keeps each line one line', () => {
+  const m = noticeMessage({ notes: [{ title: 'A\r\nBcc: x', body: 'b\nc', href: '//evil.example.org/x' }], environmentName: 'P', base: at, offLink: `${at}/o` });
+  assert.ok(!m.text.includes('evil.example.org') && !m.subject.includes('\n') && m.text.includes('A Bcc: x'));
 });
 
 await test('the links: bound to purpose, environment, account and address, and they end', () => {
@@ -286,11 +444,12 @@ function startSink() {
 }
 
 const servers = [];
+let fixture = null; // { asked, clock, sink }: what tools/lib/mail-fixture.cjs is told
 async function startServer(dataDir, env = {}) {
   plainData(dataDir);
-  const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+  const child = spawn(process.execPath, ['--require', path.join(ROOT, 'tools', 'lib', 'mail-fixture.cjs'), path.join(ROOT, 'server', 'index.js')], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, ...(process.env.NODE_PATH ? { NODE_PATH: process.env.NODE_PATH } : {}), ...env },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, MAIL_FIXTURE_ASKED: fixture.asked, MAIL_FIXTURE_CLOCK: fixture.clock, MAIL_FIXTURE_SINK: String(fixture.sink), ...(process.env.NODE_PATH ? { NODE_PATH: process.env.NODE_PATH } : {}), ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const server = { child, out: '', port: 0 };
@@ -339,15 +498,23 @@ const is = (r, status, what, error) => {
   assert.equal(r.status, status, `${what}: ${r.status} ${r.text.slice(0, 300)}`);
   if (error) assert.equal(r.json?.error, error, `${what}: the sentence`);
 };
-const allFiles = (dir) => {
+function allFiles(dir) {
   const out = [];
   const walk = (d) => { if (!fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else out.push(fs.readFileSync(p, 'utf8')); } };
   walk(dir);
   return out.join('\n');
-};
+}
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mail-'));
 const sink = await startSink();
+dnsPromises.lookup = realLookup;
+fixture = { asked: path.join(work, 'asked'), clock: path.join(work, 'clock'), sink: sink.port };
+const wait = async (ok, what) => { for (let i = 0; i < 60; i += 1) { if (ok()) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`never: ${what}`); };
+const settle = () => new Promise((r) => setTimeout(r, 900)); // several looks at the queue
+let ahead = 0;
+const moveOn = (ms) => { ahead += ms; fs.writeFileSync(fixture.clock, String(ahead)); };
+const MAIL = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'mail-account-pw', from: 'no-reply@example.com' };
+const setUpMail = async (server, cookie) => is(await call(server, 'PUT', '/api/mail', { cookie, body: MAIL }), 200, 'the mail account is saved');
 const people = async (server) => {
   const admin = await signIn(server, 'admin', 'admin-password-1');
   for (const [login, role] of [['ana', 'member'], ['olga', 'owner'], ['demi', 'member']]) {
@@ -357,10 +524,9 @@ const people = async (server) => {
 };
 
 try {
-  await test('email off: the server says so, the routes refuse, the switches still work', async () => {
+  await test('no mail account: the routes refuse, the switches still work', async () => {
     const dir = path.join(work, 'off');
     const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1' });
-    assert.match(server.out, /Email is off\./);
     const { ana } = await people(server);
     const me = await call(server, 'GET', '/api/me', { cookie: ana });
     is(me, 200, 'GET /api/me');
@@ -378,9 +544,9 @@ try {
 
   await test('email on: set, confirm, the limits, who may, and nobody else sees the address', async () => {
     const dir = path.join(work, 'on');
-    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true', SMTP_URL: `smtp://127.0.0.1:${sink.port}`, MAIL_FROM: 'no-reply@example.com' });
-    assert.match(server.out, /Email is on \(127\.0\.0\.1\)\./);
+    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
     const { admin, ana, olga, demi } = await people(server);
+    await setUpMail(server, olga);
     is(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { environmentName: 'Friday Pub' } }), 200, 'the environment is named');
     // Not signed in, a demo account, the agent.
     is(await call(server, 'PUT', '/api/me/email', { body: { address: 'x@example.com' } }), 401, 'signed out');
@@ -464,8 +630,9 @@ try {
 
   await test('the turn-off link: GET shows a button and changes nothing, POST turns every email switch off', async () => {
     const dir = path.join(work, 'off-link');
-    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', SMTP_URL: `smtp://127.0.0.1:${sink.port}`, MAIL_FROM: 'no-reply@example.com' });
-    const { ana } = await people(server);
+    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', });
+    const { ana, olga } = await people(server);
+    await setUpMail(server, olga);
     is(await call(server, 'PUT', '/api/me/email', { cookie: ana, body: { address: 'ana@example.com' } }), 200, 'set');
     is(await call(server, 'GET', /\/email\/confirm\/[A-Za-z0-9_.-]+/.exec(sink.messages.at(-1))[0], { accept: 'text/html' }), 200, 'confirmed');
     const me = await call(server, 'GET', '/api/me', { cookie: ana });
@@ -484,6 +651,124 @@ try {
     assert.ok(done.text.includes(mailLib.SAY.offDone));
     const after = (await call(server, 'GET', '/api/me', { cookie: ana })).json.notices;
     assert.deepEqual(after, { added: { bell: true, email: false }, role: { bell: true, email: false }, named: { bell: true, email: false } });
+    await server.stop();
+  });
+
+  await test('the mail account\'s routes: owners and the admin only, no password anywhere, a test message', async () => {
+    const dir = path.join(work, 'account');
+    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1', AGENT_TOKENS: 'true' });
+    const { admin, ana, olga, demi } = await people(server);
+    is(await call(server, 'PATCH', '/api/settings', { cookie: admin, body: { agents: true } }), 200, 'agents on');
+    const agent = await call(server, 'POST', '/api/users', { cookie: admin, body: { agent: true } });
+    const agentToken = (await call(server, 'POST', `/api/users/${agent.json.user.key}/token`, { cookie: admin })).json.token;
+    for (const [method, url, body] of [['GET', '/api/mail'], ['PUT', '/api/mail', MAIL], ['DELETE', '/api/mail'], ['POST', '/api/mail/test', { to: 'x@example.com' }]]) {
+      is(await call(server, method, url, { body }), 401, `signed out: ${method} ${url}`);
+      is(await call(server, method, url, { cookie: ana, body }), 403, `a member: ${method} ${url}`);
+      is(await call(server, method, url, { token: agentToken, body }), 403, `an agent: ${method} ${url}`);
+    }
+    is(await call(server, 'POST', '/api/mail/test', { cookie: olga, body: { to: 'x@example.com' } }), 409, 'no account yet', mailLib.SAY.saveFirst);
+    is(await call(server, 'PUT', '/api/mail', { cookie: olga, body: { ...MAIL, server: 'inside.example.com' } }), 400, 'a name that leads inside', mailLib.SAY.server);
+    is(await call(server, 'PUT', '/api/mail', { cookie: olga, body: { ...MAIL, server: '127.0.0.1' } }), 400, 'this machine', mailLib.SAY.server);
+    await setUpMail(server, olga);
+    const seen = [];
+    for (const cookie of [olga, admin]) {
+      const got = await call(server, 'GET', '/api/mail', { cookie });
+      is(got, 200, 'an owner and the admin read it');
+      assert.equal(got.json.mail.passwordSet, true);
+      seen.push(got.text);
+    }
+    assert.ok(!seen.join('').includes(MAIL.password), 'no password in an answer');
+    const count = sink.messages.length;
+    is(await call(server, 'POST', '/api/mail/test', { cookie: olga, body: { to: 'nope' } }), 400, 'no address', mailLib.SAY.giveAddress);
+    is(await call(server, 'POST', '/api/mail/test', { cookie: olga, body: { to: 'olga@example.org' } }), 200, 'a test');
+    assert.equal(sink.messages.length, count + 1);
+    assert.match(sink.messages.at(-1), /^Subject: Test message from /m);
+    const asked = JSON.parse(fs.readFileSync(fixture.asked, 'utf8').trim().split('\n').at(-1));
+    assert.equal(asked.host, '93.184.216.34');
+    assert.equal(asked.requireTLS, true);
+    assert.deepEqual(asked.auth, { user: 'mailer', pass: MAIL.password });
+    for (let i = 0; i < 4; i += 1) is(await call(server, 'POST', '/api/mail/test', { cookie: olga, body: { to: 'olga@example.org' } }), 200, 'another');
+    is(await call(server, 'POST', '/api/mail/test', { cookie: admin, body: { to: 'olga@example.org' } }), 429, 'the sixth in the hour', mailLib.SAY.testHour);
+    const disk = allFiles(dir);
+    assert.ok(!disk.includes(MAIL.password) && !server.out.includes(MAIL.password), 'the password is in no file or line');
+    is(await call(server, 'DELETE', '/api/mail', { cookie: olga }), 200, 'removed');
+    assert.equal((await call(server, 'GET', '/api/me', { cookie: ana })).json.mailOn, false);
+    await server.stop();
+  });
+
+  await test('notices: queued when someone is added, mailed after 10 minutes unread, per the switches', async () => {
+    const dir = path.join(work, 'notices');
+    const server = await startServer(dir, { ADMIN_PASSWORD: 'admin-password-1' });
+    const { admin, ana, olga } = await people(server);
+    await setUpMail(server, olga);
+    is(await call(server, 'PUT', '/api/me/email', { cookie: ana, body: { address: 'ana@example.com' } }), 200, 'set');
+    is(await call(server, 'GET', /\/email\/confirm\/[A-Za-z0-9_.-]+/.exec(sink.messages.at(-1))[0], { accept: 'text/html' }), 200, 'confirmed');
+    const anaKey = (await call(server, 'GET', '/api/me', { cookie: ana })).json.user.key;
+    const queueFile = path.join(dir, 'mail-queue.json');
+    const queued = () => (fs.existsSync(queueFile) ? JSON.parse(fs.readFileSync(queueFile, 'utf8')).entries : []);
+    const make = async (name) => {
+      const r = await call(server, 'POST', '/api/spaces', { cookie: olga, body: { name, members: [anaKey] } });
+      is(r, 200, `${name} is made`);
+      return r.json.space.id;
+    };
+    const bell = async () => (await call(server, 'GET', '/api/notifications', { cookie: ana })).json.notifications;
+    let count = sink.messages.length;
+    await make('Dungeon');
+    await make('Tavern');
+    assert.equal(queued().length, 2);
+    await settle();
+    assert.equal(sink.messages.length, count, 'nothing before 10 minutes');
+    moveOn(11 * 60 * 1000);
+    await wait(() => sink.messages.length === count + 1, 'one message');
+    const msg = sink.messages.at(-1);
+    assert.match(msg, /^Subject: 2 new notices in /m);
+    assert.match(msg, /^To: ana@example\.com$/m);
+    assert.ok(msg.includes('You were added to Dungeon') && msg.includes('You were added to Tavern') && msg.includes(`http://127.0.0.1:${server.port}/#join=`));
+    const off = new RegExp(`List-Unsubscribe:\\s+<http://127\\.0\\.0\\.1:${server.port}(/email/off/[A-Za-z0-9_.-]+)>`).exec(msg);
+    assert.ok(off, 'the one-click header');
+    // Read in the bell: no mail.
+    count = sink.messages.length;
+    await make('Cellar');
+    is(await call(server, 'POST', '/api/notifications/read', { cookie: ana, body: {} }), 200, 'read');
+    moveOn(11 * 60 * 1000);
+    await wait(() => queued().length === 0, 'the read one leaves the queue');
+    assert.equal(sink.messages.length, count);
+    // Bell off: not in the bell, still mailed; mark all read leaves it.
+    is(await call(server, 'PATCH', '/api/me/notices', { cookie: ana, body: { added: { bell: false } } }), 200, 'bell off');
+    await make('Attic');
+    assert.ok(!(await bell()).some((x) => x.title.includes('Attic')), 'not in the bell');
+    is(await call(server, 'POST', '/api/notifications/read', { cookie: ana, body: {} }), 200, 'read all');
+    moveOn(11 * 60 * 1000);
+    await wait(() => sink.messages.length === count + 1, 'mailed all the same');
+    assert.ok(sink.messages.at(-1).includes('You were added to Attic'));
+    // Email off: in the bell, not queued. Both off: nothing at all.
+    is(await call(server, 'PATCH', '/api/me/notices', { cookie: ana, body: { added: { bell: true, email: false } } }), 200, 'email off');
+    await make('Porch');
+    assert.ok((await bell()).some((x) => x.title.includes('Porch')));
+    assert.equal(queued().length, 0);
+    is(await call(server, 'PATCH', '/api/me/notices', { cookie: ana, body: { added: { bell: false, email: false } } }), 200, 'both off');
+    await make('Shed');
+    assert.ok(!(await bell()).some((x) => x.title.includes('Shed')));
+    assert.equal(queued().length, 0);
+    // A request to enter, approved, goes by email too.
+    is(await call(server, 'PATCH', '/api/me/notices', { cookie: ana, body: { added: { bell: true, email: true } } }), 200, 'both on');
+    const made = await call(server, 'POST', '/api/spaces', { cookie: olga, body: { name: 'Vaulted' } });
+    const spaceId = made.json.space.id;
+    is(await call(server, 'PATCH', `/api/spaces/${spaceId}`, { cookie: olga, body: { requestAccess: true } }), 200, 'it may be asked for');
+    const ask = await call(server, 'POST', `/api/spaces/${spaceId}/request`, { cookie: ana });
+    assert.ok(ask.status < 300, `asked: ${ask.status} ${ask.text}`);
+    const requests = await call(server, 'GET', `/api/spaces/${spaceId}/access-requests`, { cookie: olga });
+    count = sink.messages.length;
+    is(await call(server, 'POST', `/api/spaces/${spaceId}/access-requests/${requests.json.requests[0].id}`, { cookie: olga, body: { decision: 'approve' } }), 200, 'approved');
+    assert.equal(queued().length, 1);
+    moveOn(11 * 60 * 1000);
+    await wait(() => sink.messages.length === count + 1, 'the approval is mailed');
+    assert.ok(sink.messages.at(-1).includes('You can enter Vaulted'));
+    // A removed person's waiting mail goes with them.
+    await make('Loft');
+    assert.equal(queued().length, 1);
+    is(await call(server, 'DELETE', `/api/users/${anaKey}`, { cookie: admin }), 200, 'Ana is removed');
+    assert.equal(queued().length, 0);
     await server.stop();
   });
 } finally {

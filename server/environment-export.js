@@ -17,6 +17,7 @@
 //   modules/assistant/ai.json   the AI setting; the key is not kept in it (it is the AI Assistant's sealed secret, in
 //              modules/secrets.json, which is never copied), and a `key` field a file carries anyway is dropped, so the AI
 //              service has to be given its key again.
+//   mail.json, mail-queue.json  the environment's mail account and the notice emails waiting (the password is in modules/secrets.json)
 //   files      everything not on FILE_RULES: among them secrets.key (the key a single install sealed with), pre-names/
 //              (copies of the data from before the Names migration, which hold the same secrets), agreements.json
 //              (guests' agreements: the host's backup carries them, never an owner's copy), access.json (requests to enter
