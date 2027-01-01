@@ -70,22 +70,33 @@ await test('rule: the words come from the word function', () => {
   const word = (key, o = {}) => (key === 'space' ? 'Campaign' : key === 'moderator' ? (o.a ? 'a Keeper' : 'Keeper') : key === 'owner' ? (o.a ? 'a Founder' : 'Founder') : key === 'member' ? (o.a ? 'a Player' : 'Player') : key);
   const named = { id: 'c', name: '' };
   assert.equal(membersChanged({ space: named, before: [], after: ['ana'], by: 'doer', userByKey, word })[0].title, 'You were added to Campaign');
-  assert.equal(roleChanged({ person: 'ana', space: camp, from: false, to: true, by: 'doer', userByKey, word })[0].title, 'You are now a Keeper in Camp');
+  assert.equal(roleChanged({ person: 'ana', space: camp, from: 'member', to: 'moderator', by: 'doer', userByKey, word })[0].title, 'You are now a Keeper in Camp');
   assert.equal(roleChanged({ person: 'ana', from: 'member', to: 'owner', by: 'doer', environmentName: 'Home Base', userByKey, word })[0].title, 'You are now a Founder of Home Base');
   assert.equal(roleChanged({ person: 'ana', from: 'owner', to: 'member', by: 'doer', environmentName: 'Home Base', userByKey, word })[0].title, 'You are now a Player of Home Base');
 });
 await test('rule: a moderator tick', () => {
-  const [on] = roleChanged({ person: 'ana', space: camp, from: false, to: true, by: 'doer', byName: 'Dee', userByKey });
+  const [on] = roleChanged({ person: 'ana', space: camp, from: 'member', to: 'moderator', by: 'doer', byName: 'Dee', userByKey });
   assert.equal(on.title, 'You are now a moderator in Camp');
   assert.equal(on.body, 'Dee made you one.');
   assert.equal(on.href, '/#join=camp1');
   assert.equal(on.spaceId, 'camp1');
   assert.equal(on.group, 'role:camp1');
   assert.deepEqual(on.about, { kind: 'role', space: 'camp1', role: 'moderator', on: true });
-  const [off] = roleChanged({ person: 'ana', space: camp, from: true, to: false, by: 'doer', byName: 'Dee', userByKey });
+  const [off] = roleChanged({ person: 'ana', space: camp, from: 'moderator', to: 'member', by: 'doer', byName: 'Dee', userByKey });
   assert.equal(off.title, 'You are no longer a moderator in Camp');
   assert.equal(off.body, 'Dee changed it.');
-  assert.deepEqual(roleChanged({ person: 'ana', space: camp, from: true, to: true, by: 'doer', userByKey }), []);
+  assert.deepEqual(roleChanged({ person: 'ana', space: camp, from: 'visitor', to: 'visitor', by: 'doer', userByKey }), []);
+});
+await test('rule: to and from visitor', () => {
+  const said = (from, to) => roleChanged({ person: 'ana', space: camp, from, to, by: 'doer', byName: 'Dee', userByKey })[0];
+  for (const from of ['member', 'moderator']) {
+    assert.deepEqual([said(from, 'visitor').title, said(from, 'visitor').body], ['You are now a visitor in Camp', 'Dee changed it.']);
+    assert.deepEqual(said(from, 'visitor').about, { kind: 'role', space: 'camp1', role: 'visitor', on: true });
+  }
+  assert.equal(said('visitor', 'member').title, 'You are now a member in Camp');
+  assert.deepEqual(said('visitor', 'member').about, { kind: 'role', space: 'camp1', role: 'member', on: true });
+  assert.equal(said('visitor', 'moderator').title, 'You are now a moderator in Camp');
+  assert.deepEqual(roleChanged({ person: 'ana', space: camp, from: true, to: false, by: 'doer', userByKey }), [], 'a level only');
 });
 await test('rule: an environment role, owner or member only; no one for the doer, an agent or a demo account', () => {
   const [o] = roleChanged({ person: 'ana', from: 'member', to: 'owner', by: 'doer', byName: 'Dee', environmentName: 'Home', userByKey });
@@ -99,12 +110,12 @@ await test('rule: an environment role, owner or member only; no one for the doer
   for (const who of ['doer', 'bot', 'stand', 'demo', 'gone']) assert.deepEqual(roleChanged({ person: who, from: 'member', to: 'owner', by: 'doer', userByKey }), [], who);
 });
 await test('rule: when a notice is settled', () => {
-  const members = { camp1: ['ana'] };
-  const ticks = { ana: true };
+  const members = { camp1: ['ana', 'vic'] };
+  const levels = { ana: 'moderator', vic: 'visitor' };
   const state = {
     space: (id) => (members[id] ? { id } : null),
     isMember: (id, k) => (members[id] || []).includes(k),
-    moderator: (k) => Boolean(ticks[k]),
+    level: (k) => levels[k] || 'member',
     role: (k) => (k === 'ana' ? 'owner' : null),
   };
   const note = (about) => ({ module: '$modules', about });
@@ -118,6 +129,8 @@ await test('rule: when a notice is settled', () => {
   assert.equal(settled(note({ kind: 'role', space: 'camp1', role: 'moderator', on: true }), 'ana', state), false);
   assert.equal(settled(note({ kind: 'role', space: 'camp1', role: 'moderator', on: false }), 'ana', state), true, 'a moderator again');
   assert.equal(settled(note({ kind: 'role', space: 'camp1', role: 'moderator', on: true }), 'bo', state), true, 'no longer in it');
+  assert.equal(settled(note({ kind: 'role', space: 'camp1', role: 'visitor', on: true }), 'vic', state), false);
+  assert.equal(settled(note({ kind: 'role', space: 'camp1', role: 'member', on: true }), 'vic', state), true, 'a visitor again');
   assert.equal(settled(note({ kind: 'role', space: null, role: 'owner', on: true }), 'ana', state), false);
   assert.equal(settled(note({ kind: 'role', space: null, role: 'member', on: true }), 'ana', state), true, 'no longer a member');
   assert.equal(settled(note({ kind: 'new', id: 'polls' }), 'ana', state), false, 'other kinds are not this rule\'s');

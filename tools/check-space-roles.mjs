@@ -3,7 +3,7 @@
  * check-space-roles.mjs -- a person's level in one space: moderator, member or visitor (documentation/plans/plan-space-roles.md,
  * step 1). First the store on its own (what a record stored before levels reads as, what ends with a membership, a module that
  * names no write permission), then a real single-environment server on a throwaway DATA_DIR:
- *   1. one account is a member of space A and a visitor in space B, and has each column there;
+ *   1. one account is a member of space A and a visitor in space B, and has each column there; host.people() says so;
  *   2. a visitor reads, posts in Chat, reacts and comments; a picture in Chat and every other write is 403 and changes nothing;
  *   3. a moderator enters a space closed for set up; a visitor and a member do not;
  *   4. the Visitor column's locked rows can't be ticked, and a stored tick of one gives nothing;
@@ -162,6 +162,17 @@ try {
     assert.deepEqual(on, ['chat', 'chatRead', 'comment', 'conference', 'image_background', 'image_profile', 'react'], 'the built-in rows on');
     const mods = Object.keys(roles.visitor).filter((k) => roles.visitor[k] && k.startsWith('module.')).sort();
     assert.deepEqual(mods, ['module.calendar.view', 'module.documents.view', 'module.openpad.view', 'module.polls.view', 'module.todo.view', 'module.travel.view', 'module.whiteboard.view'], 'and only what a module reads with; the Vault and the Assistant are closed');
+  });
+
+  await test('1. host.people() gives each person\'s level in the space (the page host\'s own code, over the real presence answer)', async () => {
+    const host = fs.readFileSync(path.join(ROOT, 'public', 'module-host.js'), 'utf8');
+    const found = /\n {4}async people\(\) \{\n([\s\S]*?)\n {4}\},\n/.exec(host);
+    assert.ok(found, 'people() is in public/module-host.js');
+    const people = new Function('scope', 'spaceId', 'guestToken', 'api', `return (async () => {${found[1]}})();`);
+    const asked = async (method, url) => ok(await vera(method, url), url);
+    const levels = async (id) => Object.fromEntries((await people('space', id, null, asked)).map((p) => [p.name, p.level]));
+    assert.deepEqual(await levels(A), { admin: 'moderator', mona: 'moderator', mia: 'member', vera: 'member' });
+    assert.deepEqual(await levels(B), { admin: 'moderator', mona: 'moderator', mia: 'member', vera: 'visitor' });
   });
 
   await test('2. a visitor reads, and posts, reacts and comments', async () => {

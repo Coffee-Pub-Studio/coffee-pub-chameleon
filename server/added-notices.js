@@ -23,6 +23,7 @@ function tellable(key, by, userByKey) {
   return u;
 }
 
+const LEVELS = ['moderator', 'member', 'visitor'];
 const spaceOk = (space) => Boolean(space);
 
 // The people who joined or left a space, one notice each. `before` and `after`: the member keys either side of the change.
@@ -57,22 +58,23 @@ function membersChanged({ space, before, after, by = null, byName = 'Someone', u
   return out;
 }
 
-// One person's role changed. In a space (`space` set): `from` and `to` are true or false, the moderator tick. For the whole
-// environment (`space` null): `from` and `to` are the role, 'owner' or 'member'; a change to or from anything else (the
+// One person's role changed. In a space (`space` set): `from` and `to` are their level there ('moderator', 'member' or
+// 'visitor'). For the whole environment (`space` null): `from` and `to` are the role, 'owner' or 'member'; a change to or from anything else (the
 // admin, a guest) tells nobody. [] when nothing changed.
 function roleChanged({ person, space = null, from, to, by = null, byName = 'Someone', environmentName = '', userByKey, word = currentWord }) {
   if (from === to || !tellable(person, by, userByKey)) return [];
   if (space) {
-    if (!spaceOk(space) || typeof from !== 'boolean' || typeof to !== 'boolean') return [];
+    if (!spaceOk(space) || !LEVELS.includes(from) || !LEVELS.includes(to)) return [];
     const name = space.name || word('space');
+    const stopped = from === 'moderator' && to === 'member'; // said as what ended
     return [{
       to: [person],
-      title: to ? `You are now ${word('moderator', { a: true })} in ${name}` : `You are no longer ${word('moderator', { a: true })} in ${name}`,
-      body: to ? `${byName} made you one.` : `${byName} changed it.`,
+      title: !stopped ? `You are now ${word(to, { a: true })} in ${name}` : `You are no longer ${word('moderator', { a: true })} in ${name}`,
+      body: to === 'moderator' ? `${byName} made you one.` : `${byName} changed it.`,
       href: `/#join=${space.id}`,
       spaceId: space.id,
       group: `role:${space.id}`,
-      about: { kind: 'role', space: space.id, role: 'moderator', on: to },
+      about: { kind: 'role', space: space.id, role: stopped ? from : to, on: !stopped },
     }];
   }
   if (to !== 'owner' && to !== 'member') return [];
@@ -88,8 +90,8 @@ function roleChanged({ person, space = null, from, to, by = null, byName = 'Some
   }];
 }
 
-// Is a stored notice of these kinds no longer news? `state`: { space(id) -> space | null, isMember(spaceId, key), moderator(key,
-// spaceId) -> boolean, role(key) -> the account's role | null }. Anything that is not one of these kinds is not settled here.
+// Is a stored notice of these kinds no longer news? `state`: { space(id) -> space | null, isMember(spaceId, key), level(key,
+// spaceId) -> their level there, role(key) -> the account's role | null }. Anything that is not one of these kinds is not settled here.
 function settled(note, key, state) {
   const about = note && note.about;
   if (!about) return false;
@@ -103,7 +105,7 @@ function settled(note, key, state) {
     if (about.space) {
       const space = state.space(about.space);
       if (!space || !state.isMember(about.space, key)) return true;
-      return state.moderator(key, about.space) !== about.on;
+      return (state.level(key, about.space) === about.role) !== about.on;
     }
     return state.role(key) !== about.role;
   }

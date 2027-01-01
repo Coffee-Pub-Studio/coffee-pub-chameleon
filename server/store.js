@@ -172,6 +172,8 @@ const hasOwnerRights = (user) => Boolean(user) && OWNER_RIGHTS.includes(user.rol
 // An account's level in one space (user.spaces[spaceId].level; documentation/plans/plan-space-roles.md): a moderator has the
 // whole Moderator column (Manage > Roles) over the member's there, a visitor the Visitor column alone. Absent reads as member.
 const SPACE_LEVELS = ['moderator', 'member', 'visitor'];
+// What a space's "New people join as" (space.joinAs) may be: never moderator, which only an owner gives one person.
+const JOIN_LEVELS = ['member', 'visitor'];
 // Marks a visitor's set of rights (spacePermissions), and that of a visitor's agent: whoever reads the set can tell that it
 // never writes in a module, one that names no write permission included. A symbol, so it is no row and never leaves as JSON.
 const VISITOR = Symbol('visitor');
@@ -1063,6 +1065,8 @@ class Store {
       ...((r.entry === 'accounts' || r.entry === 'guests') ? { entry: r.entry } : {}),
       // Whether a person who may not enter is told the space exists and may ask to (step 6); absent while off.
       ...(r.requestAccess === true ? { requestAccess: true } : {}),
+      // The level someone who joins by themselves, or whose request is approved, comes in at: 'visitor', or absent for member.
+      ...(r.joinAs === 'visitor' ? { joinAs: 'visitor' } : {}),
       // The space's welcome note (plan-entering.md, "The space's welcome note, 2026-12-01"): { text, updatedAt, by }, cleaned as
       // the environment's is (server/welcome-note.js); absent while there is none.
       ...(welcomeNoteLib.cleanStored(r.welcomeNote) ? { welcomeNote: welcomeNoteLib.cleanStored(r.welcomeNote) } : {}),
@@ -1183,6 +1187,7 @@ class Store {
           images: spaceImages,
           useDefaultImages: typeof r.useDefaultImages === 'boolean' ? r.useDefaultImages : Object.keys(spaceImages).length === 0,
           ...(!agent && storedLevel(r) ? { level: storedLevel(r) } : {}), // an agent has no level of its own
+          ...(!agent && !storedLevel(r) && r.leftVisitor === true ? { leftVisitor: true } : {}), // no longer in it, and a visitor when they were (endMembership)
           // How they came in, when they came in on their own through a space's "anyone" setting.
           ...(r.joined && (r.joined.by === 'self' || r.joined.by === 'request') && typeof r.joined.at === 'string' ? { joined: { by: r.joined.by, at: r.joined.at } } : {}),
           // Their address for this one space (plan-space-calendars.md, section 1): the SHA-256 of its token, never the
@@ -3217,6 +3222,22 @@ class Store {
       if (patch.requestAccess) draft.requestAccess = true;
       else delete draft.requestAccess;
     }
+    if (patch.joinAs !== undefined) {
+      if (!JOIN_LEVELS.includes(patch.joinAs)) throw new StoreError(`joinAs must be ${JOIN_LEVELS.join(' or ')}.`);
+      if (patch.joinAs === 'visitor') draft.joinAs = 'visitor';
+      else delete draft.joinAs;
+    }
+    // The levels of the people this save adds, { <key>: level }; anyone it adds and does not name comes in as a member. Someone
+    // in the space already changes level by setSpacePrefs, which tells them. Who may send it is the route's (owners and the admin).
+    const added = draft.members.filter((k) => !space.members.includes(k));
+    if (patch.levels !== undefined) {
+      if (!isPlainObject(patch.levels)) throw new StoreError('levels must be an object of user keys and their level.');
+      for (const [key, level] of Object.entries(patch.levels)) {
+        if (!added.includes(key)) throw new StoreError('levels may only name people this change adds.');
+        if (!SPACE_LEVELS.includes(level)) throw new StoreError(`level must be one of ${SPACE_LEVELS.join(', ')}.`);
+        if (this.userByKey(key).agent && level !== 'member') throw new StoreError(AGENT_CANT_BE);
+      }
+    }
     if (patch.closed !== undefined) {
       if (typeof patch.closed !== 'boolean') throw new StoreError('closed must be true or false');
       if (patch.closed) draft.closed = true;
@@ -3404,11 +3425,13 @@ class Store {
     if (!('template' in draft)) delete space.template;
     if (!('entry' in draft)) delete space.entry;
     if (!('requestAccess' in draft)) delete space.requestAccess;
+    if (!('joinAs' in draft)) delete space.joinAs;
     if (!('closed' in draft)) delete space.closed;
     if (!('agentsOff' in draft)) delete space.agentsOff;
     if (!('aiSees' in draft)) delete space.aiSees;
     if (!('tone' in draft)) delete space.tone;
     if (!('opensOn' in draft)) delete space.opensOn;
+    for (const k of added) this.startLevel(this.userByKey(k), id, patch.levels && Object.hasOwn(patch.levels, k) ? patch.levels[k] : 'member');
     // Someone taken off the member list loses their address for this space, how they came in and their ticks, as removeMember does.
     for (const u of this.data.users) if (!space.members.includes(u.key)) this.endMembership(u, id);
     this.save();
@@ -3435,13 +3458,22 @@ class Store {
   }
 
   // A signed-in person enters a space that is open to accounts or guests: added to its members, marked as having come
-  // in on their own. Already in: nothing changes. The caller has asked space-access.mayEnter first.
-  joinSpace(key, id, by = 'self') {
+  // in on their own, at the space's "New people join as" (joinAs). Someone who was a visitor here when they left joins as one
+  // again, so leaving never raises anyone. `by` 'request': an owner approved it, and `level` is the one they chose, if they did.
+  // Already in: nothing changes but a level the owner chose. The caller has asked space-access.mayEnter first.
+  joinSpace(key, id, by = 'self', level = undefined) {
     const space = this.data.spaces.find((r) => r.id === id);
     const user = this.userByKey(key);
     if (!space || !user) throw new StoreError(`no such ${this.word('space')}`, 404);
-    if (space.members.includes(key)) return this.spaceById(id);
+    if (by === 'request' && level !== undefined && !SPACE_LEVELS.includes(level)) throw new StoreError(`level must be one of ${SPACE_LEVELS.join(', ')}.`);
+    const chosen = by === 'request' ? level : undefined;
+    if (space.members.includes(key)) {
+      if (chosen !== undefined) { this.startLevel(user, id, chosen); this.save(); }
+      return this.spaceById(id);
+    }
+    const wasVisitor = by !== 'request' && user.spaces[id]?.leftVisitor === true;
     space.members.push(key);
+    this.startLevel(user, id, chosen ?? (wasVisitor ? 'visitor' : space.joinAs || 'member'));
     this.spaceEntry(user, id).joined = { by: by === 'request' ? 'request' : 'self', at: new Date().toISOString() };
     this.save();
     return this.spaceById(id);
@@ -3850,6 +3882,14 @@ class Store {
     return set;
   }
 
+  // The level a person comes into a space at, without saving: whatever was left of an earlier stay goes. An agent has none.
+  startLevel(user, spaceId, level) {
+    const entry = this.spaceEntry(user, spaceId);
+    delete entry.level;
+    delete entry.leftVisitor;
+    if (level !== 'member' && !user.agent) entry.level = level;
+  }
+
   // An account's level in a space: 'moderator', 'member' or 'visitor' (owners and the admin read as moderators everywhere).
   spaceLevel(key, spaceId) {
     const user = this.userByKey(key);
@@ -3889,11 +3929,13 @@ class Store {
 
   // What ends with a person's membership of a space, without saving: their address for it, `joined` (so someone an owner
   // adds later is not still marked as having come in on their own) and their level (so a moderator who left or was taken
-  // off is not one again by joining).
+  // off is not one again by joining). That they were a visitor is kept (`leftVisitor`), so joining again does not make them
+  // more (joinSpace); an owner adding them starts afresh.
   endMembership(user, spaceId) {
     this.dropSpaceCalendarFeed(user, spaceId);
     const entry = user.spaces?.[spaceId];
     if (entry?.joined) delete entry.joined;
+    if (entry?.level === 'visitor') entry.leftVisitor = true;
     if (entry?.level) delete entry.level;
   }
 
@@ -4217,7 +4259,7 @@ class StoreError extends Error {
 module.exports = {
   SPACE_NAME_MAX, NOTICE_KINDS, NOTICE_WAYS, cleanNotices,
   Store, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS,
-  VISITOR, LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
+  VISITOR, SPACE_LEVELS, LEGACY_SLOTS, SITE_IMAGES, ROLES, ASSIGNABLE_ROLES, hasOwnerRights, ROLE_PERMISSIONS, IMAGE_TYPES, MAX_IMAGE_BYTES, DEFAULT_BORDER_COLOR, LOBBY, randomToken, cleanText, cleanLogin,
   sanitizeMfa, CURRENCIES, QUALITY_OPTIONS, SCREEN_QUALITY_OPTIONS, LANGUAGES, BUILTIN_THEME_IDS: BUILTIN_THEMES.map((t) => t.id), displayNameProblem,
   THEME_BASE, THEME_OPTIONAL, DEFAULT_THEME, cleanColor, colorGridProblem, MAX_COLOR_GRID, colorRecentProblem, MAX_COLOR_RECENT, MAX_PINNED, cleanAuthor, cleanReactions, cleanThemeName, MAX_THEMES,
   DEFAULT_HOME_ICON, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, DEFAULT_SETTINGS,
