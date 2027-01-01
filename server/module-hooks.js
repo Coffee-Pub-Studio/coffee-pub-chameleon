@@ -306,8 +306,9 @@ class ModuleHooks extends EventEmitter {
   // The host's own notice (not a module's) to these people: stored on each, then told. `href` is the host page it opens.
   // `spaceId` (optional) ties it to a space, as a module's notice is, so the bell and Today filter it by that space; `group`
   // (optional, see put) makes a newer unread one of the same group and space replace an older one.
-  announce(userKeys, { title, body, href, about, spaceId = null, group }) {
-    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId }, userKeys, { title: clean(title, LIMITS.title), body, href, about, group }, 'host');
+  // `quiet`: stored but never shown (the person's bell is off for this kind; only the email queue reads it).
+  announce(userKeys, { title, body, href, about, spaceId = null, group, quiet = false }) {
+    return this.put({ module: HOST_SOURCE, scopeKey: 'environment', spaceId }, userKeys, { title: clean(title, LIMITS.title), body, href, about, group, quiet }, 'host');
   }
 
   // `note.group` (core's own notices only, server/comments.js): while the person has an unread notice of the same source,
@@ -339,6 +340,7 @@ class ModuleHooks extends EventEmitter {
         by,
       };
       if (group) { n.group = group; n.count = count; }
+      if (note.quiet === true) n.quiet = true;
       if (note.href) n.href = note.href;
       // A host notice about a bundled module: { kind: 'new' | 'update', id, version }; a comment's (server/comments.js):
       // { kind: 'comment', module, object, thread }.
@@ -380,7 +382,7 @@ class ModuleHooks extends EventEmitter {
   markRead(userKey, { module = null, id = null } = {}) {
     let changed = false;
     for (const n of this.notifications[userKey] || []) {
-      if (n.read) continue;
+      if (n.read || (n.quiet && !id)) continue; // a quiet one was never seen: "mark all read" leaves it
       if ((module && n.module === module) || (id && n.id === id) || (!module && !id)) {
         n.read = true;
         changed = true;

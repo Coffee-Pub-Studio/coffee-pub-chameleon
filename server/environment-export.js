@@ -17,6 +17,7 @@
 //   modules/assistant/ai.json   the AI setting; the key is not kept in it (it is the AI Assistant's sealed secret, in
 //              modules/secrets.json, which is never copied), and a `key` field a file carries anyway is dropped, so the AI
 //              service has to be given its key again.
+//   mail.json, mail-queue.json  the environment's mail account and the notice emails waiting (the password is in modules/secrets.json)
 //   files      everything not on FILE_RULES: among them secrets.key (the key a single install sealed with), pre-names/
 //              (copies of the data from before the Names migration, which hold the same secrets), agreements.json
 //              (guests' agreements: the host's backup carries them, never an owner's copy), access.json (requests to enter
@@ -180,6 +181,7 @@ const FILE_LEFT_OUT = [
   /^agent-records(\.unreadable-\d+)?\.json$/, // agents' asks and undo records (server/agent-records.js): the host's backup only
   new RegExp(`^modules/${MODULE_ID}/trash/agent/`), // what agents' changes held for an Undo (server/module-holds.js): with agent-records.json
   (name) => name === LEGACY_ENVIRONMENT_RECORD, // the older name of app.json: only app.json speaks for the environment
+  /^mail(-queue)?\.json$/, // the environment's mail account (server/mail-settings.js) and the notice emails waiting (server/notice-mail.js): the host's backup only
   /^tmp\//,
   /^workspaces\.json$/, // each person's own workspaces and arrangements (server/workspaces.js): personal state, the host's backup only
   /^visits\.json$/, // when each person last saw Home and entered each space (server/visits.js, Today): personal state, the host's backup only

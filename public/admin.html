@@ -122,6 +122,35 @@
         </div>
       </div>
 
+      <!-- Email (plan-added-notices.md; Thomas, 2026-12-31): this environment's own mail account (mail-form.js). The
+           password is write-only. -->
+      <div data-part="email">
+        <section class="sdk-section" aria-labelledby="mail-account-title">
+          <h4 class="sdk-section-title" id="mail-account-title">Mail account</h4>
+          <p class="sdk-hint" id="mail-state" role="status"></p>
+          <label class="sdk-field"><span class="sdk-label">Server</span><input id="mail-server" type="text" maxlength="253" placeholder="smtp.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="sdk-field"><span class="sdk-label">Security</span><select id="mail-security"><option value="starttls">STARTTLS</option><option value="tls">TLS</option></select></label>
+          <label class="sdk-field"><span class="sdk-label">Port</span><select id="mail-port"><option value="587">587</option><option value="465">465</option><option value="2525">2525</option><option value="25">25</option></select></label>
+          <label class="sdk-field"><span class="sdk-label">User name</span><input id="mail-user" type="text" maxlength="254" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="sdk-field"><span class="sdk-label">Password</span><input id="mail-password" type="password" maxlength="500" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-bwignore><span class="sdk-hint">Kept on the server and never shown again.</span></label>
+          <label class="sdk-field"><span class="sdk-label">From address</span><input id="mail-from" type="email" maxlength="254" placeholder="no-reply@example.com" autocomplete="off"></label>
+          <label class="sdk-field"><span class="sdk-label">Site address</span><input id="mail-site" type="url" maxlength="300" placeholder="https://play.example.com" autocomplete="off" autocapitalize="off" spellcheck="false"><span class="sdk-hint">The links in every email open here.</span></label>
+          <div class="row">
+            <button class="btn btn-primary btn-small" id="mail-save" type="button">Save</button>
+            <button class="btn btn-small btn-danger" id="mail-remove" type="button" hidden>Remove</button>
+            <span class="status" id="mail-status" role="status"></span>
+          </div>
+        </section>
+        <section class="sdk-section" id="mail-test-section" aria-labelledby="mail-test-title" hidden>
+          <h4 class="sdk-section-title" id="mail-test-title">Send a test</h4>
+          <label class="sdk-field"><span class="sdk-label">Send it to</span><input id="mail-to" type="email" maxlength="254" placeholder="you@example.com" autocomplete="email"></label>
+          <div class="row">
+            <button class="btn btn-small" id="mail-test" type="button">Send a test</button>
+            <span class="status" id="mail-test-status" role="status"></span>
+          </div>
+        </section>
+      </div>
+
       <!-- Joining: sign-up, the invite link for specific spaces, and the guest door. -->
       <div data-part="joining">
         <section class="sdk-section" id="signup-section" aria-labelledby="signup-title">

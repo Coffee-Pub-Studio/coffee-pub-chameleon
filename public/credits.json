@@ -13,6 +13,17 @@
    "covers": []
   },
   {
+   "name": "nodemailer",
+   "version": "10.6.8",
+   "group": "On the server",
+   "use": "Sends email.",
+   "licence": "MIT-0",
+   "link": "https://nodemailer.com",
+   "notice": "Copyright (c) 2011-2023 Andris Reinman",
+   "licenceFile": "node_modules/nodemailer/LICENSE",
+   "covers": []
+  },
+  {
    "name": "livekit-server-sdk",
    "version": "2.19.0",
    "group": "On the server",
