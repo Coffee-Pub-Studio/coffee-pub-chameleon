@@ -20,6 +20,7 @@ const ROWS = {
   welcome: { title: () => 'Write a welcome note', sub: () => 'Shown once, at first sign-in', href: '/admin#basics' },
   space: { title: () => `Make your first ${word('space')}`, sub: () => `${word('space', { a: true, cap: true })} is where one group works together` },
   people: { title: () => 'Add people', sub: () => 'Send a link, or make accounts', href: '/admin#joining' },
+  email: { title: () => 'Set up email', sub: (r) => (r.google ? 'Sign in with Google or app password' : 'Connect with an app password'), href: '/admin#email' },
   terms: { title: () => 'Agree to the terms', sub: () => 'Read and agree before you go on', href: '/agree' },
   profile: { title: () => 'Set up your profile', sub: () => 'Your name and picture', href: '/profile' },
   ai: { title: () => 'Connect your AI', sub: () => 'Let Claude or another AI help you here', href: '/profile#connections' },
@@ -72,7 +73,7 @@ function rowHtml(r, next) {
     : notices + (r.optional ? `<button class="btn btn-small btn-quiet" type="button" data-gs-skip="${r.id}" aria-label="Skip: ${name}">Skip</button>` : '')
       + (next ? opener('btn btn-small btn-primary', 'Start', ` aria-label="Start: ${name}"`) : '<i class="fa-solid fa-chevron-right" aria-hidden="true"></i>');
   return `<li><div class="sdk-row" data-gs-row="${r.id}" data-state="${r.state}"><i class="${icon} fa-fw" aria-hidden="true"></i>`
-    + `<span class="sdk-row-main"><span class="sdk-row-title">${titled}</span>${open ? `<span class="sdk-row-sub">${escapeHtml(sub())}</span>` : ''}</span>`
+    + `<span class="sdk-row-main"><span class="sdk-row-title">${titled}</span>${open ? `<span class="sdk-row-sub">${escapeHtml(sub(r))}</span>` : ''}</span>`
     + `<span class="sdk-row-meta">${meta}</span></div></li>`;
 }
 

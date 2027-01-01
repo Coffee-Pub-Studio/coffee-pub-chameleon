@@ -103,14 +103,28 @@ async function main() {
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the owner\'s card'), `${size} owner: no card`);
       const v = await look(tab);
       expect(v && v.first && v.groups.join('|') === 'For everyone here|You', `${size} owner: ${JSON.stringify(v)}`);
-      expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open profile:open app:open', `${size} owner: the rows are ${v?.rows}`);
+      expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open email:open profile:open app:open', `${size} owner: the rows are ${v?.rows}`);
       expect(v?.starts.join() === 'look Start' && v.primaries === 1, `${size} owner: Start is on ${v?.starts}, ${v?.primaries} Primary buttons`);
       expect(v?.quiet, `${size} owner: Today still says nothing needs them, under the card`);
-      expect(v?.head === '0 of 6 done', `${size} owner: the head says ${v?.head}`);
+      expect(v?.head === '0 of 7 done', `${size} owner: the head says ${v?.head}`);
       expect(v?.sideways <= 0, `${size} owner: ${v?.sideways}px sideways`);
       const side = await tab.eval(`(() => { const [a, b] = [...document.querySelectorAll('.get-started-groups > *')].map((e) => e.getBoundingClientRect()); return { level: Math.abs(a.top - b.top) < 1, under: b.top >= a.bottom }; })()`);
       expect(size === 1280 ? side.level : side.under, `${size} owner: the two lists are ${JSON.stringify(side)}`);
-      expect(!/terms|camera|notice|email/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
+      expect(!/terms|camera|notice/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
+      const mailRow = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const s = r.querySelector('.sdk-row-sub'); return { sub: s.textContent, wraps: s.getClientRects()[0].height > 1.8 * parseFloat(getComputedStyle(s).lineHeight || 20), skip: !!r.querySelector('[data-gs-skip]'), cut: r.querySelector('.sdk-row-title').scrollWidth > r.querySelector('.sdk-row-title').clientWidth + 1 }; })()`);
+      expect(mailRow.sub === 'Connect with an app password' && mailRow.skip && !mailRow.cut && !mailRow.wraps, `${size} owner: the email row is ${JSON.stringify(mailRow)}`);
+      await shot(tab, `${size}-light-email`);
+      if (process.env.GS_SHOTS) {
+        await call('olive', 'PATCH', '/api/me', { themeMode: 'dark' });
+        const dark = await open(size, 'olive', '/', 'dark');
+        await until(dark, `!!document.getElementById('get-started')`, 'the dark card');
+        await shot(dark, `${size}-dark-email`);
+        await dark.close();
+        await call('olive', 'PATCH', '/api/me', { themeMode: null });
+      }
+      await press(tab, '[data-gs-row="email"] .sdk-open');
+      expect(await until(tab, `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && /\\/admin[^ ]*#email/.test(f.src) && f.contentDocument && f.contentDocument.getElementById('mail-save'); return !!e && e.offsetParent !== null; })()`, 'Manage > Email'), `${size} owner: Set up email did not open Manage on Email`);
+      await tab.eval('window.closeProfileOverlay()');
       if (size === 1280) {
         // Manage over the page; what was done there is ticked once it closes.
         await press(tab, '[data-gs-row="welcome"] .sdk-open');
@@ -181,9 +195,14 @@ async function main() {
       await tab.close();
     }
 
+    // The owner's email row: open until the account is saved below, then done.
+    const emailRow = async () => (await call('olive', 'GET', '/api/today')).json.getStarted.rows.find((r) => r.id === 'email').state;
+    expect(await emailRow() === 'open', 'the email row is not open with no account');
+
     // With mail set up, the app row says so and leads to Profile > Notices; the row itself still installs.
     const mail = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'mail-account-pw', from: 'no-reply@example.com' };
     expect((await call('olive', 'PUT', '/api/mail', mail)).status === 200, 'the mail account was not saved');
+    expect(await emailRow() === 'done', 'the email row is not done once an account is saved');
     for (const size of [1280, 390]) {
       const who = `kim${size}`;
       await person(who, 'Kim Reed', 'member');

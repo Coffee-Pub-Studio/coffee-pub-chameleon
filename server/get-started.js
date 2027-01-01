@@ -4,11 +4,12 @@
 // GET /api/today (`getStarted`); GET /api/me carries only how many are left, for the account menu; one route keeps what the person did
 // with the list itself.
 //
-//   view(user) -> { hidden, left, rows: [{ id, group, state, optional?, notices? }] }, or null for who has no list: a guest (no account), an
+//   view(user) -> { hidden, left, rows: [{ id, group, state, optional?, google?, notices? }] }, or null for who has no list: a guest (no account), an
 //     agent, the host admin's stand-in and a demo account.
 //       group     'everyone' (what an owner sets up for everyone here; owners and the admin only) or 'you'
 //       state     'open', 'done' or 'skipped'; `optional` rows may be skipped, and doing one later counts as done
 //       left      how many are open
+//       google    on the email row while this server offers Sign in with Google
 //       notices   on the app row while mail is set up here: the row also offers Profile > Notices, which everyone with a list has
 //   A row whose feature is off here is not in the list at all: the terms with no text to agree to, Connect your AI with Agents off, the
 //   profile for a role that may not change its picture.
@@ -21,7 +22,7 @@
 
 const { personGate } = require('./person-gate');
 
-const OPTIONAL = Object.freeze(['welcome', 'ai', 'app']);
+const OPTIONAL = Object.freeze(['welcome', 'email', 'ai', 'app']);
 
 // What is stored, cleaned: only what is set, or null when there is nothing to keep.
 function cleanGetStarted(raw) {
@@ -34,9 +35,10 @@ function cleanGetStarted(raw) {
 // deps: store() -> this environment's store; hasOwnerRights(user); terms(user) -> null (nothing to agree to here) or whether they
 // agreed; agents(user) -> null (they can't connect one here) or whether one of theirs is connected; mayPicture(user) -> whether their role lets
 // them change their picture; mailOn() -> whether this environment can send
-// email; and personGate's own.
+// email; mailAccount() -> null (no mail can be set here) or { ready, google }: whether the account set can send now, and whether this
+// server offers Sign in with Google; and personGate's own.
 function getStarted(deps) {
-  const { store, hasOwnerRights, terms, agents, mayPicture, mailOn = () => false } = deps;
+  const { store, hasOwnerRights, terms, agents, mayPicture, mailOn = () => false, mailAccount = () => null } = deps;
 
   function view(user) {
     if (!user || user.agent || user.hostAdmin || user.demo) return null;
@@ -54,6 +56,9 @@ function getStarted(deps) {
       add('welcome', 'everyone', Boolean(s.welcomeNote));
       add('space', 'everyone', s.spaces.length > 0);
       add('people', 'everyone', s.users.some((u) => u.key !== user.key && u.role !== 'admin' && !u.agent && !u.hostAdmin && !u.demo)); // a person beside whoever runs the server
+      const mail = mailAccount(); // Manage > Email is an owner's alone, as this group is
+      add('email', 'everyone', mail ? mail.ready : null);
+      if (mail?.google) rows[rows.length - 1].google = true;
     }
     add('terms', 'you', terms(user));
     add('profile', 'you', mayPicture(user) ? Boolean(user.images && user.images.profile) : null);
