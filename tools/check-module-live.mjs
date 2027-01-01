@@ -210,8 +210,8 @@ const quiet = (ms = 300) => new Promise((r) => setTimeout(r, ms));
   let slug = 'aaa';
   let epoch = 0;
   let hours = 24;
-  const passes = new Function('crypto', 'secretsKeyBuf', 'currentEnvironment', 'guestEpoch', 'guestDoorLib', 'agreementTexts', 'agreementsLib', `${src}\nreturn { makeGuestPass, readGuestPass };`)(
-    require('crypto'), () => Buffer.alloc(32, 7), () => ({ slug, guestLimits: { hours } }), () => epoch, require('../server/guest-door.js'), { required: false, docs: [], versions: {} }, require('../server/agreements.js'),
+  const passes = new Function('crypto', 'sameBytes', 'secretsKeyBuf', 'currentEnvironment', 'guestEpoch', 'guestDoorLib', 'agreementTexts', 'agreementsLib', `${src}\nreturn { makeGuestPass, readGuestPass };`)(
+    require('crypto'), require('../server/same-bytes.js').sameBytes, () => Buffer.alloc(32, 7), () => ({ slug, guestLimits: { hours } }), () => epoch, require('../server/guest-door.js'), { required: false, docs: [], versions: {} }, require('../server/agreements.js'),
   );
   const pass = passes.makeGuestPass('LINKTOKEN1', 'guest-Abcd1234', 'Ada');
   same(passes.readGuestPass('LINKTOKEN1', pass), { id: 'guest-Abcd1234', name: 'Ada' }, 'a pass reads back in its own environment, with its own link');

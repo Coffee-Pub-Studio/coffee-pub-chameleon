@@ -21,6 +21,7 @@ const fs = require('fs');
 const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const express = require('express');
 const { NOT_FRAMED_CSP } = require('./page-report'); // the page's framing policy, which names the page-report route
 
@@ -73,7 +74,6 @@ const SAY = Object.freeze({
 
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
 const random = (bytes = 32) => crypto.randomBytes(bytes).toString('base64url');
-const sameText = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 // Plain text a person reads: no control characters, spaces collapsed, at most `max` characters.
 // Characters a name never keeps: control characters, the zero-width and direction marks, and the line and paragraph
 // separators (by code point, so this file holds none of them).
@@ -466,7 +466,7 @@ function createOauth(base) {
     const form = req.body && typeof req.body === 'object' ? req.body.form : undefined;
     const session = sessionHash(req);
     if (!mayApprove(user)) { line(req, { status: 403, reason: SAY.notOwner, user }); return void res.status(403).json({ error: notForGuests() }); }
-    if (!r.form || !session || !sameText(String(form ?? ''), r.form) || !sameText(session, r.session) || r.person !== user.key) { line(req, { status: 403, reason: SAY.formWrong, user }); return void res.status(403).json({ error: FORM_WRONG }); }
+    if (!r.form || !session || !sameBytes(String(form ?? ''), r.form) || !sameBytes(session, r.session) || r.person !== user.key) { line(req, { status: 403, reason: SAY.formWrong, user }); return void res.status(403).json({ error: FORM_WRONG }); }
     return { r, client, user };
   }
   function allow(req, res, next) {
@@ -521,7 +521,7 @@ function createOauth(base) {
     const client = s.clients.byId(id);
     if (!client) return { error: 'This app is not registered here.', basic };
     if (client.auth !== 'none') {
-      if (typeof secret !== 'string' || !sameText(sha256(secret), client.secretHash)) return { error: 'The client\'s secret is wrong.', basic };
+      if (typeof secret !== 'string' || !sameBytes(sha256(secret), client.secretHash)) return { error: 'The client\'s secret is wrong.', basic };
       if (client.auth === 'client_secret_basic' && !basic) return { error: 'This app sends its secret the basic way (an Authorization header).', basic };
       if (client.auth === 'client_secret_post' && basic) return { error: 'This app sends its secret in the request body.', basic };
     }
@@ -573,7 +573,7 @@ function createOauth(base) {
       if ((c.redirectGiven || body.redirect_uri !== undefined) && body.redirect_uri !== c.redirectUri) return failed(400, 'invalid_grant', 'redirect_uri is not the one the sign-in used.');
       const verifier = body.code_verifier;
       if (typeof verifier !== 'string' || !VERIFIER_RE.test(verifier)) return failed(400, 'invalid_grant', 'A code_verifier of 43 to 128 characters is needed.');
-      if (!sameText(crypto.createHash('sha256').update(verifier).digest('base64url'), c.challenge)) return failed(400, 'invalid_grant', 'The code_verifier does not match the code_challenge.');
+      if (!sameBytes(crypto.createHash('sha256').update(verifier).digest('base64url'), c.challenge)) return failed(400, 'invalid_grant', 'The code_verifier does not match the code_challenge.');
       if (asked !== undefined && canonicalResource(asked) !== canonicalResource(c.resource)) return failed(400, 'invalid_target', `The code was given for ${c.resource}.`, undefined, 'The code was given for another resource.');
       const connection = env.tokens.connectionById(c.connection);
       if (!connection || !env.tokens.live(connection)) return failed(400, 'invalid_grant', 'That connection has ended.');

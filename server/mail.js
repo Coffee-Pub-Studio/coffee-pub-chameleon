@@ -32,6 +32,7 @@
 // any other. Tests pass their own transport (createMail({ transport })), never a real mail server.
 
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const net = require('net');
 const { productName: configuredProductName } = require('./product-name');
 const linkPreview = require('./link-preview'); // publicAddresses: the outbound guard
@@ -175,7 +176,7 @@ function readLinkToken(secret, token, { purpose, env, now = Date.now() }) {
   if (typeof token !== 'string' || token.length > TOKEN_MAX || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const [payload, sig] = token.split('.');
   const expected = signOf(secret, payload);
-  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  if (!sameBytes(sig, expected)) return null;
   let data;
   try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { return null; }
   if (!data || typeof data !== 'object' || data.p !== purpose || data.e !== (env || '')) return null;

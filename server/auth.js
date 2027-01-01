@@ -10,6 +10,7 @@
 // (newSignOut), so a stamp that has ended never comes back.
 
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 
 const COOKIE = 'app_session';
 // The cookie's old name, from before the rename: read as a fallback so an existing session survives it, never
@@ -62,7 +63,7 @@ function checkPassword(password, stored) {
   const [, salt, hash] = real ? parts : DUMMY_HASH.split('$');
   const computed = scrypt(String(password), salt);
   const expected = Buffer.from(hash, 'hex');
-  const same = computed.length === expected.length && crypto.timingSafeEqual(computed, expected);
+  const same = sameBytes(computed, expected);
   return real && same;
 }
 
@@ -103,7 +104,7 @@ function readSession(secret, token, lookup, purpose) {
   const payload = token.slice(0, dot);
   const signature = token.slice(dot + 1);
   const expected = sign(secret, payload);
-  if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  if (!sameBytes(signature, expected)) return null;
   let data;
   try {
     data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
@@ -145,7 +146,7 @@ function readPending(secret, token, { env, purpose } = {}) {
   const payload = token.slice(0, dot);
   const signature = token.slice(dot + 1);
   const expected = sign(secret, payload);
-  if (signature.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+  if (!sameBytes(signature, expected)) return null;
   let data;
   try {
     data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
@@ -311,11 +312,10 @@ function totpVerify(secret, code, lastStep = null) {
   if (!/^\d{6}$/.test(clean)) return null;
   const secretBuf = base32Decode(secret);
   const nowStep = Math.floor(Date.now() / 1000 / TOTP_STEP_SECONDS);
-  const codeBuf = Buffer.from(clean);
   for (let d = -TOTP_DRIFT_STEPS; d <= TOTP_DRIFT_STEPS; d += 1) {
     const candidate = nowStep + d;
     if (lastStep !== null && candidate <= lastStep) continue;
-    if (crypto.timingSafeEqual(Buffer.from(hotpCode(secretBuf, candidate)), codeBuf)) return candidate;
+    if (sameBytes(hotpCode(secretBuf, candidate), clean)) return candidate;
   }
   return null;
 }

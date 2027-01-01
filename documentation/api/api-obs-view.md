@@ -73,6 +73,9 @@ Two optional query parameters matter to callers:
 - `spaceOnly=1` returns only a picture set specifically for that space, and 404 otherwise, with no
   fallback to the player's defaults.
 
+The stream key and an owner may ask about any space. A signed-in person who may not enter the space is answered as if
+`space` were not there.
+
 These were `room=` and `roomOnly=1` before step 5a of the Names plan. An address with the old names still
 works: it answers a permanent redirect (301) to the same address with `space=` and `spaceOnly=1`, keeping the
 rest of the query, so an OBS source or a Studio setting made earlier keeps working. A space's own picture is

@@ -47,6 +47,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const { LinkError, Window, ENDED, embedOrigin, embedAllowed, EMBED_ORIGINS_MAX } = require('./share-links');
 const busyTimes = require('./busy-times');
 const ics = require('./ics');
@@ -257,9 +258,7 @@ function stampGood(stamp, secret, slug, tokenHash, now) {
   const m = /^(\d{10,16})\.([A-Za-z0-9_-]{43})$/.exec(typeof stamp === 'string' ? stamp : '');
   if (!m) return false;
   const at = Number(m[1]);
-  const want = Buffer.from(makeStamp(secret, slug, tokenHash, at).split('.')[1]);
-  const got = Buffer.from(m[2]);
-  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return false;
+  if (!sameBytes(makeStamp(secret, slug, tokenHash, at).split('.')[1], m[2])) return false;
   return now - at >= STAMP_MIN_MS && now - at <= STAMP_MAX_MS;
 }
 

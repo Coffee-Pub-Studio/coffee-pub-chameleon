@@ -26,6 +26,7 @@ const { writePrivate } = require('./private-files');
 const path = require('path');
 const { storageLine, STORAGE_SAY, writeReason } = require('./server-log');
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const net = require('net');
 
 const TOKEN_DAYS = 30;
@@ -271,7 +272,7 @@ class Tokens {
     let found = null;
     for (const t of this.list) {
       if (!t.hash) continue; // a connection holds no secret of its own
-      const same = crypto.timingSafeEqual(Buffer.from(t.hash, 'hex'), wanted);
+      const same = sameBytes(Buffer.from(t.hash, 'hex'), wanted);
       if (same && t.kind === kind && !found) found = t;
     }
     if (!found || (!evenExpired && !this.live(found))) return null;

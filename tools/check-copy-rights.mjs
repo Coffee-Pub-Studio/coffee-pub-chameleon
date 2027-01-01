@@ -461,12 +461,19 @@ try {
     await roles('member', { 'module.travel.view': true });
     const sched = (as, body) => call('POST', `/api/modules/calendar/schedule?${at}`, body, as);
     const titles = async (as) => (await call('GET', '/api/notifications', undefined, as)).json.notifications.map((x) => x.title);
-    assert.equal((await sched('admin', { key: 'remind:lee', at: Date.now() + 300, ref: copyRef, notify: { to: users.lee, title: 'For lee' } })).status, 200);
-    assert.equal((await sched('admin', { key: 'remind:own-lee', at: Date.now() + 300, notify: { to: users.lee, title: 'Own for lee' } })).status, 200);
-    for (let i = 0; i < 60 && !(await titles('lee')).includes('Own for lee'); i += 1) await pause(250);
-    assert.ok((await titles('lee')).includes('Own for lee'), 'lee hears of what is not a copy');
-    assert.ok(!(await titles('lee')).includes('For lee'), 'nothing about a copy reaches someone outside its space');
+    // Someone outside the space is sent nothing from it, a copy's or not.
+    for (const ref of [copyRef, undefined]) {
+      const r = await sched('admin', { key: 'remind:lee', at: Date.now() + 300, ref, notify: { to: users.lee, title: 'For lee' } });
+      assert.deepEqual([r.status, r.json], [400, { error: "that person can't see this module in this space" }]);
+    }
+    // Someone in it who may not see the original is sent what is not a copy's, and nothing of the copy's.
     await roles('member', { 'module.travel.view': false });
+    assert.equal((await sched('admin', { key: 'remind:sam', at: Date.now() + 300, ref: copyRef, notify: { to: users.sam, title: 'For sam' } })).status, 200);
+    assert.equal((await sched('admin', { key: 'remind:own-sam', at: Date.now() + 300, notify: { to: users.sam, title: 'Own for sam' } })).status, 200);
+    for (let i = 0; i < 60 && !(await titles('sam')).includes('Own for sam'); i += 1) await pause(250);
+    assert.ok((await titles('sam')).includes('Own for sam'), 'sam hears of what is not a copy');
+    assert.ok(!(await titles('sam')).includes('For sam'), 'nothing about a copy reaches someone who may not see the original');
+    assert.ok(!(await titles('lee')).includes('For lee'), 'nor anyone outside its space');
     const pub = await call('POST', '/api/bus/publish', { module: 'calendar', name: 'ended', ref: copyRef, data: { summary: 'x' }, scope: 'space', space: S }, 'sam');
     assert.equal(pub.status, 404, pub.text);
     assert.equal((await sched('admin', { key: `remind:${copyId}`, at: Date.now() + 3600000, ref: copyRef, notify: { title: 'Later' } })).status, 200);

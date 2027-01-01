@@ -14,6 +14,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { sameBytes } = require('./same-bytes');
 const fs = require('fs');
 const issuesLib = require('./issues');
 
@@ -337,7 +338,7 @@ function linkFor(id, { slug, spaceId, person }, done, now = Date.now()) {
   sweep(now);
   const link = typeof id === 'string' ? linksById.get(id) : null;
   const given = crypto.createHash('sha256').update(typeof done === 'string' ? done : '').digest();
-  const sameDone = Boolean(link && link.doneHash) && crypto.timingSafeEqual(given, link.doneHash);
+  const sameDone = Boolean(link && link.doneHash) && sameBytes(given, link.doneHash);
   return link && link.kind === 'space' && link.list && sameDone && link.slug === slug && link.spaceId === spaceId && link.person === person ? link : null;
 }
 
@@ -379,7 +380,7 @@ function personLinkFor(id, { slug, person }, done, now = Date.now()) {
   sweep(now);
   const link = typeof id === 'string' ? linksById.get(id) : null;
   const given = crypto.createHash('sha256').update(typeof done === 'string' ? done : '').digest();
-  const sameDone = Boolean(link && link.doneHash) && crypto.timingSafeEqual(given, link.doneHash);
+  const sameDone = Boolean(link && link.doneHash) && sameBytes(given, link.doneHash);
   return link && link.kind === 'person' && link.account && sameDone && link.slug === slug && link.person === person ? link : null;
 }
 // The address to install the app on GitHub, carrying the link's own state (the page shows it beside the list).

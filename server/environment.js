@@ -174,7 +174,8 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
       let keys = [];
       if (to === 'space') keys = spaceId ? store.spaceById(spaceId)?.members || [] : [];
       else if (to === 'environment') keys = store.users.map((u) => u.key);
-      else keys = store.userByKey(to) ? [to] : [];
+      // One person, by key: from a space, only someone in it (or an owner).
+      else keys = store.userByKey(to) && (!spaceId || hasOwnerRights(store.userByKey(to)) || (store.spaceById(spaceId)?.members || []).includes(to)) ? [to] : [];
       // A space closed for set up sends its content only to the people who may enter it (spaceAccess.mayEnter).
       const closed = spaceId ? store.spaceById(spaceId) : null;
       const mayEnter = (k) => !spaceAccess.isClosed(closed) || spaceAccess.mayEnter({ key: k, owner: hasOwnerRights(store.userByKey(k)), moderates: store.spaceFlags(k, closed.id).moderator ? [closed.id] : [] }, closed);
