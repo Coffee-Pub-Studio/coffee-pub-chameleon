@@ -3172,11 +3172,16 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url);
       return true;
     },
-    // The server's access key (an owner's to see), for a module that builds links to a keyed page.
+    // The server's access key (an owner's to see), for a module that builds links to a keyed page. Only for a module that runs in
+    // the page, as a keyed page must (pageMode: how the page mounted it, never anything it sends): one in a sandboxed frame is
+    // refused. The page itself asks the person before a new key is made; null when they say no.
     async 'access.key'() {
+      if (!pageMode) throw Object.assign(new Error(`This ${word('module')} can't use the access key.`), { status: 403 });
       return (await api('GET', '/api/me')).streamKey || null;
     },
     async 'access.regenerate'() {
+      if (!pageMode) throw Object.assign(new Error(`This ${word('module')} can't use the access key.`), { status: 403 });
+      if (!await confirmDialog({ title: 'Regenerate the access key?', message: 'Every link made with it and the Studio app need the new one.', action: 'Regenerate', kind: 'destructive' })) return null;
       return (await api('POST', '/api/stream-key/regenerate')).streamKey;
     },
     // A read-only viewer of one person's camera and microphone, following them from space to space. Page mode only:

@@ -3,7 +3,7 @@
  *
  *   <script src="/sdk/host.js"></script>
  *
- * A module runs either in a sandboxed frame, with no access to the host's pages, cookies or network, or
+ * A module runs either in a sandboxed frame, with no access to the host's pages or cookies and no fetching, or
  * (when the admin has chosen that for it, and for the modules that ship with this server) in the page itself,
  * in a container of its own. Either way everything it can do goes through the calls here; the page
  * hosting it (public/module-host.js) makes the real requests on its behalf and the server checks every
@@ -7848,7 +7848,8 @@
     },
 
     // The server's access key, the one a keyed page's link carries (`/<path>/<key>?s=<access key>`): null unless the
-    // viewer runs the environment (an owner, or the host admin). `regenerate()` makes a new one, so every link made with the old one stops working.
+    // viewer runs the environment (an owner, or the host admin). `regenerate()` makes a new one, so every link made with the old one stops working:
+    // the host asks the person first, and answers null when they say no. Both are refused (403) in a sandboxed frame.
     access: {
       key: () => call('access.key'),
       regenerate: () => call('access.regenerate'),

@@ -68,6 +68,28 @@ test('library.pickPeople takes the adder from the page and asks the library gate
   assert.ok(!/call\('library\.pickPeople', \{[^}]*adder/.test(fs.readFileSync(new URL('../public/sdk/host.js', import.meta.url), 'utf8')), 'host.js must not send an adder');
 });
 
+// host.access: run the two handlers' own lines with the page's requests and its question stubbed.
+test('the access key is only for a module that runs in the page, and a new one is made only when the person says yes', async () => {
+  const src = slice('public/module-host.js', "async 'access.key'() {", "streamKey;\n    },");
+  const make = (pageMode, yes) => {
+    const seen = [];
+    const api = async (method, url) => { seen.push(`${method} ${url}`); return { streamKey: 'k1' }; };
+    const confirmDialog = async (o) => { seen.push(`ask ${o.kind}`); return yes; };
+    return { seen, h: new Function('pageMode', 'api', 'confirmDialog', 'word', `return { ${src} };`)(pageMode, api, confirmDialog, () => 'module') };
+  };
+  for (const method of ['access.key', 'access.regenerate']) {
+    const framed = make(false, true);
+    await assert.rejects(framed.h[method](), (e) => e.status === 403, `${method} from a frame`);
+    assert.deepEqual(framed.seen, [], `${method} from a frame asks for nothing`);
+  }
+  const no = make(true, false);
+  assert.equal(await no.h['access.regenerate'](), null);
+  assert.deepEqual(no.seen, ['ask destructive'], 'a no makes no new key');
+  const yes = make(true, true);
+  assert.equal(await yes.h['access.key'](), 'k1');
+  assert.equal(await yes.h['access.regenerate'](), 'k1');
+  assert.deepEqual(yes.seen, ['GET /api/me', 'ask destructive', 'POST /api/stream-key/regenerate']);
+});
 test('a pointer in a space, the environment or a person is accepted by both sides', () => {
   for (const p of [inSpace, { ...base, scope: 'environment' }, { ...base, scope: 'person' }]) {
     assert.ok(REF_SHAPE(p), `module-host refused ${JSON.stringify(p)}`);

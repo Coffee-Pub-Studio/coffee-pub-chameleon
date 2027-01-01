@@ -201,10 +201,11 @@ try {
   assert.ok(!(await call('GET', 'eps', '/api/users', undefined, epsOwner)).json.users.some((u) => u.login === 'host-demo'), 'a refused load leaves no stand-in behind');
   // A forged forwarded host and a port that is not digits never reach the links: they stay on <slug>.<base domain>.
   const evilHost = await call('POST', 'admin', url('zeta'), { demo: 'mentoring' }, { ...admin, 'x-forwarded-host': 'evil.example:9999' });
-  assert.notEqual(evilHost.status, 200, 'a forged forwarded host does not reach the console at all');
+  assert.equal(evilHost.status, 200, `a forged forwarded host is not read: ${evilHost.text}`);
   const forged = await call('POST', 'admin', url('zeta'), { demo: 'learning' }, { ...admin, 'x-forwarded-proto': 'https', 'x-forwarded-port': '9999' });
   assert.equal(forged.status, 200, forged.text);
-  const zetaChat = (await call('GET', 'zeta', `/api/spaces/${forged.json.space.id}/chat`, undefined, await ownerOf('zeta'))).json.messages;
+  const zetaChat = [];
+  for (const made of [evilHost, forged]) zetaChat.push(...(await call('GET', 'zeta', `/api/spaces/${made.json.space.id}/chat`, undefined, await ownerOf('zeta'))).json.messages);
   const links = zetaChat.map((m) => (/(https?:\/\/[^/\s]+)\/modules\//.exec(m.text) || [])[1]).filter(Boolean);
   assert.ok(links.length && links.every((l) => new URL(l).host === `zeta.localhost:${port}`), `the links stay on zeta.localhost:${port} (${[...new Set(links)].join(', ')})`);
   assert.ok(!JSON.stringify(zetaChat).includes('evil'), 'the forged host is nowhere');

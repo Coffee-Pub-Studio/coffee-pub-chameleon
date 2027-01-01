@@ -18,7 +18,7 @@ The link's shape, its query options and which pictures a box draws are the contr
   That is what the access key reads (the keyed page, OBS). A signed-in page's `host.presence` is filtered by the viewer's spaces (server/presence-view.js): someone in an aside the viewer is not in, from a space they belong to, shows as that parent space with `aside: true`; `asidePrivate` says whether the aside is private; someone anywhere the viewer cannot see has `space: null` and `elsewhere: true`; and `activeSpace` is null when the stream follows a place the viewer cannot see. For the access key it is null only when no owner is in a space: the stream then follows nothing. While the person of a box is in no space, the box is on no call (`host.media.watch` with no space, `follow(null)`).
 - `host.images.get(key, slot, { space })`: the pictures, per space set.
 - `host.media.watch(key, { video, audio, space }, handlers)`: the read-only viewer connection the host keeps; `follow(spaceId)` when the roster says they moved.
-- `host.access.key()` and `regenerate()` on the links page.
+- `host.access.key()` and `regenerate()` on the links page (the host asks before a new key is made).
 
 Nothing here reaches the server directly; a keyed page has no session, and its api calls carry the key because the host's page put it there.
 

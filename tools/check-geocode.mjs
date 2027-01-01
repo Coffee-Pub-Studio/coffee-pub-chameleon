@@ -108,5 +108,57 @@ test('the collection survives a restart', () => {
   }
 }
 
+// Where the search may be asked, how far it may be sent on, and how much of an answer is read.
+{
+  const http = require('node:http');
+  const zlib = require('node:zlib');
+  const asked = [];
+  const good = JSON.stringify({ features: [feat('Faro', 37, -8)] });
+  const packed = zlib.gzipSync(Buffer.alloc(64 * 1024 * 1024, 32)); // about 64 KB
+  const answers = {
+    '/good': (res) => res.end(good),
+    '/same': (res) => { res.writeHead(302, { location: '/good' }); res.end(); },
+    '/inside': (res) => { res.writeHead(302, { location: `http://127.0.0.1:${other.address().port}/good` }); res.end(); },
+    '/name': (res) => { res.writeHead(302, { location: `http://localhost:${other.address().port}/good` }); res.end(); },
+    '/file': (res) => { res.writeHead(302, { location: 'file:///etc/hostname' }); res.end(); },
+    '/round': (res) => { res.writeHead(302, { location: '/round' }); res.end(); },
+    '/zip': (res) => { res.writeHead(200, { 'content-encoding': 'gzip' }); res.end(packed); },
+    '/drip': (res) => { const t = setInterval(() => { sent += 65536; res.write(Buffer.alloc(65536, 32)); }, 2); res.on('close', () => clearInterval(t)); },
+  };
+  let sent = 0;
+  const make = async (name) => {
+    const s = http.createServer((req, res) => { const p = new URL(req.url, 'http://x').pathname; asked.push(`${name}${p}`); answers[p](res); });
+    await new Promise((resolve) => s.listen(0, '127.0.0.1', resolve));
+    return s;
+  };
+  const first = await make('first');
+  const other = await make('other');
+  const at = (p) => `http://127.0.0.1:${first.address().port}${p}`;
+  try {
+    // A hosted install: an inside address is never connected to, however it is written.
+    for (const url of [at('/good'), at('/good').replace('127.0.0.1', 'localhost'), at('/good').replace('127.0.0.1', '[::1]'), at('/good').replace('127.0.0.1', '2130706433'), 'http://169.254.169.254/latest', 'http://10.0.0.1/', 'http://192.168.1.1/']) {
+      await assert.rejects(askService(url, 'faro', null, { publicOnly: true }), /not allowed/, url);
+    }
+    assert.deepEqual(asked, [], 'nothing was asked');
+    n += 1;
+    // An install of one environment: the chosen address may be its own, a redirect away from it may not go inside.
+    assert.equal((await askService(at('/good'), 'faro', null))[0].name, 'Faro');
+    assert.equal((await askService(at('/same'), 'faro', null))[0].name, 'Faro', 'a redirect on the chosen address');
+    for (const p of ['/inside', '/name', '/file', '/round']) await assert.rejects(askService(at(p), 'faro', null), /not allowed|too many/, p);
+    assert.ok(!asked.some((a) => a.startsWith('other')), 'the other address was never asked');
+    n += 1;
+    // The size is counted as it arrives: a small packed answer is never unpacked, an endless one is left at the limit.
+    const before = process.memoryUsage().rss;
+    await assert.rejects(askService(at('/zip'), 'faro', null));
+    assert.ok(process.memoryUsage().rss - before < 40 * 1024 * 1024, 'a packed answer is not unpacked into memory');
+    const from = Date.now();
+    await assert.rejects(askService(at('/drip'), 'faro', null), /too much/);
+    assert.ok(Date.now() - from < 4000 && sent < 8 * 1024 * 1024, `left at the limit, not at the time limit (${sent} bytes)`);
+    n += 1;
+  } finally {
+    for (const s of [first, other]) { s.closeAllConnections(); s.close(); }
+  }
+}
+
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(`check-geocode: ${n} groups OK`);

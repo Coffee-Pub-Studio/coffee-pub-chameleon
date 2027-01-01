@@ -580,7 +580,9 @@ try {
       return send(S, 'GET', pathOf(back), { headers: { host: back.host } }); // the product host has no session
     };
     const finish = new RegExp(`^http://acme\\.localhost:${S.port}/api/mail/gmail/finish\\?ticket=[A-Za-z0-9_-]{43}$`);
-    is(await acme('POST', '/api/mail/gmail', {}, { 'x-forwarded-host': 'evil.example.org' }), 404, 'a made-up host is no environment');
+    is(await acme('POST', '/api/mail/gmail', {}, { host: 'evil.example.org' }), 404, 'a made-up host is no environment');
+    const spoofed = is(await acme('POST', '/api/mail/gmail', {}, { 'x-forwarded-host': 'evil.example.org' }), 200, 'a made-up forwarded host is not read');
+    assert.ok(!spoofed.text.includes('evil'), 'and is in no address');
     let r = is(await round(), 302, 'back from Google');
     assert.match(r.headers.location, finish);
     const ticket = pathOf(new URL(r.headers.location));

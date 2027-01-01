@@ -226,7 +226,7 @@ await withServer(single, {}, async (base) => {
 });
 
 const hostedAgent = agentLoginOf(path.join(hosted, 'environments', 'alpha'));
-await withServer(hosted, { BASE_DOMAIN: 'example.test' }, async (base) => {
+await withServer(hosted, { BASE_DOMAIN: 'example.test', TRUST_PROXY_HOPS: '1' }, async (base) => {
   const at = { 'x-forwarded-host': 'alpha.example.test' };
   const consoleHost = { 'x-forwarded-host': 'admin.example.test' };
   const login = (body, from = {}) => post(base, '/api/login', body, { ...at, ...from });

@@ -43,9 +43,10 @@
       try { await navigator.clipboard.writeText(accessKey); say('copied'); } catch { say('could not copy'); }
     });
     $('key-regen').addEventListener('click', async () => {
-      if (!await host.ui.confirm({ title: 'Regenerate the access key?', message: 'Every existing link and the Studio app need the new one.', action: 'Regenerate', kind: 'destructive' })) return;
       try {
-        accessKey = await host.access.regenerate();
+        const made = await host.access.regenerate(); // the host asks first: null when the person says no
+        if (!made) return;
+        accessKey = made;
         drawKey();
         drawPeople(lastPresence);
         say('new access key');

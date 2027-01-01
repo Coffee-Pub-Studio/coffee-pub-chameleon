@@ -228,7 +228,8 @@ const {
   PRESENCE_CHANGES_PER_MINUTE = '',
   // How many reverse proxies stand in front of the server (default 1, the usual one). The address a request came from
   // is the one the nearest of them saw, so a client can't choose its own with X-Forwarded-For; 0 = no proxy, the
-  // connection's own address. Not a whole number of 0 or more: 1, with a line on start.
+  // connection's own address. Not a whole number of 0 or more: 1, with a line on start. On a hosted install X-Forwarded-Host is
+  // read only when this is set to 1 or more.
   TRUST_PROXY_HOPS = '',
   // How long a request's body may take to arrive once its headers have, in seconds (300, Node's own five minutes), on
   // every route but a library upload, which may take two hours and cuts off one too slow itself. Not a number above 0:
@@ -2634,6 +2635,8 @@ const app = express();
 // An agent's own connector address, /mcp/<id>, is read as /mcp from here on (server/oauth.js, issue #2269).
 app.use((req, _res, next) => { if (agentTokensOn) takeAddress(req); next(); });
 app.disable('x-powered-by');
+// Every answer: a browser takes a file as the type it is sent as, never as what it looks like.
+app.use((_req, res, next) => { res.set('X-Content-Type-Options', 'nosniff'); next(); });
 // Trust only the proxies in front of us (TRUST_PROXY_HOPS), never `true`: with `true` req.ip is the leftmost
 // X-Forwarded-For address, which the client writes, so every per-address limit (sign-in, sign-up, guest chat) could be
 // dodged. With a hop count req.ip is the address the nearest trusted proxy saw, and X-Forwarded-Proto/Host (req.protocol,
@@ -2648,6 +2651,24 @@ const trustProxyHops = (() => {
   return 1;
 })();
 app.set('trust proxy', trustProxyHops);
+// X-Forwarded-Host is a header anyone may write and not every proxy clears, so it is dropped here, before anything reads it
+// (req.hostname, baseUrl), unless it can be the proxy's: never with TRUST_PROXY_HOPS=0. On a hosted install, where the name picks
+// the environment or the host console, a Host that is one of ours decides by itself (the header may only give the same name with
+// another port), and with any other Host (a proxy that replaces it) the header is read only when TRUST_PROXY_HOPS is set to 1 or
+// more. An install of one environment behind a proxy reads it as it always did.
+const proxyNamed = String(TRUST_PROXY_HOPS).trim() !== '' && Number(TRUST_PROXY_HOPS) === trustProxyHops;
+const plainHostName = (host) => String(host || '').toLowerCase().replace(/:\d*$/, '').replace(/\.+$/, '');
+const ownHostName = (name) => [CONSOLE_HOST.slice('admin.'.length), PRODUCT_HOST, ...hostRegistry.previousBaseDomains()].some((d) => name === d || name.endsWith(`.${d}`));
+function forwardedHostCounts(req) {
+  if (!trustProxyHops) return false;
+  if (!BASE_DOMAIN) return true;
+  const host = plainHostName(req.headers.host);
+  return ownHostName(host) ? plainHostName(req.headers['x-forwarded-host']) === host : proxyNamed;
+}
+app.use((req, _res, next) => {
+  if (req.headers['x-forwarded-host'] !== undefined && !forwardedHostCounts(req)) delete req.headers['x-forwarded-host'];
+  next();
+});
 // The server waits up to two hours for a request's body (listener.requestTimeout, below), for a library upload of 2 GB
 // on a slow link; that upload route cuts off one too slow itself (watchArrival), and a library file's small picture has
 // its own deadline. Every other route's body must have arrived REQUEST_BODY_SECONDS (300, as Node's own limit would have
@@ -2903,6 +2924,21 @@ const moduleValueJson = express.json({ limit: MODULE_DATA_LIMITS.valueBytes + 50
 const themeFileText = express.text({ type: () => true, limit: themeFile.MAX_THEME_FILE_BYTES });
 const rawZip = express.raw({ type: ['application/zip', 'application/x-zip-compressed', 'application/octet-stream'], limit: MODULE_LIMITS.zipBytes + 1024 });
 const rawImage = express.raw({ type: Object.keys(IMAGE_TYPES), limit: MAX_IMAGE_BYTES + 1024 });
+// After rawImage, on every route that keeps a picture: req.picture is { bytes, type }, checked and cleaned as a module's upload is
+// (cleanPictureOffThread), the type read from the bytes and never from what the sender says. 400 for what is not a picture. A
+// body of another type, or none, is left to the store, which says so.
+async function cleanPicture(req, res, next) {
+  if (!Buffer.isBuffer(req.body) || !req.body.length || req.body.length > MAX_IMAGE_BYTES) {
+    req.picture = { bytes: req.body, type: req.get('content-type') };
+    return next();
+  }
+  const cleaned = await cleanPictureOffThread(req.body, Object.keys(IMAGE_TYPES), false);
+  if (cleaned.error) return res.status(400).json({ error: cleaned.error });
+  req.picture = cleaned.clean;
+  next();
+}
+// The place search asked for an environment: on a hosted install an owner is a customer, so only a public address is asked.
+const askPlaces = (address, q, near) => askService(address, q, near, { publicOnly: Boolean(BASE_DOMAIN) });
 
 // --- the host console and its API (documentation/plans/plan-environments.md) ----------------------------------------
 // A separate mini-app, reached only at admin.<base>: never mounted on the main app directly, so a request routed
@@ -4348,7 +4384,7 @@ async function findRegionBoxAcrossEnvironments(q) {
       return null;
     });
     if (setup) {
-      const found = await askService(setup.address, q, null);
+      const found = await askPlaces(setup.address, q, null);
       const best = found.find((p) => p.extent);
       return best ? { name: best.name, box: best.extent } : { name: null, box: null };
     }
@@ -6601,8 +6637,8 @@ function requireImageRight(req, res, next) {
   req.imageSlot = slot;
   next();
 }
-app.put('/api/me/images/:slot', requireUser, requireImageRight, rawImage, checkStorageCap, (req, res) => {
-  store.setImage(currentUser(req).key, req.imageSlot, req.body, req.get('content-type'));
+app.put('/api/me/images/:slot', requireUser, requireImageRight, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setImage(currentUser(req).key, req.imageSlot, req.picture.bytes, req.picture.type);
   res.json({ ok: true });
 });
 app.delete('/api/me/images/:slot', requireUser, requireImageRight, (req, res) => {
@@ -6615,9 +6651,9 @@ function requireOwnSpace(req, res, next) {
   if (!space || !userIsIn(currentUser(req), space)) return res.status(403).json({ error: `not ${word('member', { a: true })} of that ${word('space')}` });
   next();
 }
-app.put('/api/me/spaces/:spaceId/images/:slot', requireUser, requireOwnSpace, requireImageRight, rawImage, checkStorageCap, (req, res) => {
+app.put('/api/me/spaces/:spaceId/images/:slot', requireUser, requireOwnSpace, requireImageRight, rawImage, checkStorageCap, cleanPicture, (req, res) => {
   const user = currentUser(req);
-  store.setImage(user.key, req.imageSlot, req.body, req.get('content-type'), req.params.spaceId);
+  store.setImage(user.key, req.imageSlot, req.picture.bytes, req.picture.type, req.params.spaceId);
   res.json({ user: publicUser(req, store.userByKey(user.key), { self: true }) });
 });
 app.delete('/api/me/spaces/:spaceId/images/:slot', requireUser, requireOwnSpace, requireImageRight, (req, res) => {
@@ -7590,8 +7626,8 @@ app.delete('/api/spaces/:id', requireOwner, (req, res) => {
   liveAccessChanged();
   res.json({ ok: true });
 });
-app.put('/api/spaces/:id/image', requireOwner, rawImage, checkStorageCap, (req, res) => {
-  store.setSpaceImage(req.params.id, req.body, req.get('content-type'));
+app.put('/api/spaces/:id/image', requireOwner, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setSpaceImage(req.params.id, req.picture.bytes, req.picture.type);
   res.json({ space: store.spaceById(req.params.id) });
 });
 app.delete('/api/spaces/:id/image', requireOwner, (req, res) => {
@@ -9510,8 +9546,8 @@ function tellApproversOfDirectDelete(c, found, space) {
 // The MCP door for agents (server/mcp.js): POST /mcp and GET /mcp (405), through the agent gate like every route above.
 mcp.mount();
 
-app.put('/api/users/:key/images/:slot', requireOwner, rawImage, checkStorageCap, (req, res) => {
-  store.setImage(req.params.key, LEGACY_SLOTS[req.params.slot] || req.params.slot, req.body, req.get('content-type'));
+app.put('/api/users/:key/images/:slot', requireOwner, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setImage(req.params.key, LEGACY_SLOTS[req.params.slot] || req.params.slot, req.picture.bytes, req.picture.type);
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 app.delete('/api/users/:key/images/:slot', requireOwner, (req, res) => {
@@ -9638,8 +9674,8 @@ app.delete('/api/spaces/:id/members/:key', requireUser, (req, res) => {
   if (gone.agent && !mayManageAgent(currentUser(req), gone)) return res.json({ ok: true });
   res.json({ user: publicUser(req, gone) });
 });
-app.put('/api/users/:key/spaces/:spaceId/images/:slot', requireOwner, rawImage, checkStorageCap, (req, res) => {
-  store.setImage(req.params.key, LEGACY_SLOTS[req.params.slot] || req.params.slot, req.body, req.get('content-type'), req.params.spaceId);
+app.put('/api/users/:key/spaces/:spaceId/images/:slot', requireOwner, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setImage(req.params.key, LEGACY_SLOTS[req.params.slot] || req.params.slot, req.picture.bytes, req.picture.type, req.params.spaceId);
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 app.delete('/api/users/:key/spaces/:spaceId/images/:slot', requireOwner, (req, res) => {
@@ -12274,7 +12310,7 @@ function chatPictureFirst(req, res, next) {
   if (wait) return tooManyPictures(res, wait);
   next();
 }
-app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, (req, res) => {
+app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, async (req, res) => {
   if (!chatSpaceFor(req, res, 'sendPictures', { aside: true })) return;
   const { who, space, sender, pass } = req.chatPicture;
   if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(415).json({ error: 'send a PNG, JPEG, GIF or WebP picture' });
@@ -12289,19 +12325,24 @@ app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, (req
   }
   if (chatPostLimited(who.user ? who.user.key : `guest:${space.id}`)) return res.status(429).json({ error: 'too many messages, slow down' });
   countChatPicture(sender, req.body.length);
+  // What rides along is taken out (the camera, where it was taken); who may send is asked again after it, as after the body.
+  const cleaned = await cleanPictureOffThread(req.body, CHAT_PICTURE_TYPES, false);
+  if (cleaned.error) return res.status(415).json({ error: cleaned.error });
+  if (!chatSpaceFor(req, res, 'sendPictures', { aside: true })) return;
+  const { bytes } = cleaned.clean;
   const id = crypto.randomBytes(6).toString('hex');
   const by = who.user ? who.user.key : 'guest';
   const at = Date.now();
   const url = chatPictureUrl(space.id, id);
   const sentBy = who.user ? who.user.displayName : pass.name;
   keepChatPicture(id, { space: space.id, by, who: sentBy, at });
-  holdChatPicture(space.id, id, req.body, mime, at);
+  holdChatPicture(space.id, id, bytes, mime, at);
   tellChat(space.id, {
     type: 'chat-picture', id, by,
     who: sentBy,
     file: cleanText(req.query.file, 120) || 'picture',
     mime,
-    size: req.body.length,
+    size: bytes.length,
     url,
     at,
   });
@@ -13567,7 +13608,7 @@ async function actionLookups(found, who, space, def, input) {
     let all = saved;
     if (saved.length < ENOUGH) {
       try {
-        const got = await askService(setup.address, q, null);
+        const got = await askPlaces(setup.address, q, null);
         const kept = setup.save ? geocodeCache.remember(id, got) : got.map((p) => ({ ...p, key: keyOfPlace(p) }));
         const seen = new Set(saved.map((r) => r.key));
         all = [...saved, ...kept.filter((r) => !seen.has(r.key))];
@@ -17168,7 +17209,7 @@ app.get('/api/modules/:id/geocode', async (req, res) => {
   const saved = setup.save ? geocodeCache.search(id, q, near, 10).map((r) => pick(r, 'server', 'Saved on this server')) : [];
   if (saved.length >= ENOUGH) return res.json({ results: saved.slice(0, 8), configured: true, credit: setup.credit });
   try {
-    const found = await askService(setup.address, q, near);
+    const found = await askPlaces(setup.address, q, near);
     const kept = setup.save ? geocodeCache.remember(id, found) : found.map((p) => ({ ...p, key: keyOfPlace(p) }));
     const fromService = kept.map((r) => pick(r, 'service', `From ${setup.name}`));
     const seen = new Set(saved.map((r) => r.key));
@@ -17292,7 +17333,7 @@ function weatherMainPlace(text) {
       ask: async () => {
         let best = null;
         try {
-          const found = await askService(setup.address, text, null);
+          const found = await askPlaces(setup.address, text, null);
           if (setup.save) geocodeCache.remember(manifest.id, found);
           best = found[0] || null;
         } catch { /* the place search failed: no main place for a while */ }
@@ -19045,7 +19086,7 @@ async function findRegionBox(q) {
     if (!manifest.geocoder) continue;
     const setup = geocodeSetup(manifest);
     if (!setup) continue;
-    const found = await askService(setup.address, q, null);
+    const found = await askPlaces(setup.address, q, null);
     const best = found.find((p) => p.extent);
     return best ? { name: best.name, box: best.extent } : { name: null, box: null };
   }
@@ -21435,8 +21476,8 @@ app.post('/api/themes/import', requireOwner, sameOriginOnly, themeFileText, (req
 });
 // Site images: the light and dark icons, the sign-in background (store.js SITE_IMAGES).
 const siteImage = (req, res, next) => (SITE_IMAGES.includes(req.params.image) ? next() : res.status(404).json({ error: 'unknown image' }));
-app.put('/api/settings/:image', requireOwner, siteImage, rawImage, checkStorageCap, (req, res) => {
-  store.setSiteImage(req.params.image, req.body, req.get('content-type'));
+app.put('/api/settings/:image', requireOwner, siteImage, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setSiteImage(req.params.image, req.picture.bytes, req.picture.type);
   res.json({ settings: branding() });
 });
 app.delete('/api/settings/:image', requireOwner, siteImage, (req, res) => {
@@ -21445,8 +21486,8 @@ app.delete('/api/settings/:image', requireOwner, siteImage, (req, res) => {
 });
 // Shared by both the guest and the default Participant picture sets below.
 const participantImageSlot = (req, res, next) => (PARTICIPANT_SLOTS.includes(req.params.slot) ? next() : res.status(404).json({ error: 'unknown image slot' }));
-app.put('/api/settings/guest-images/:slot', requireOwner, participantImageSlot, rawImage, checkStorageCap, (req, res) => {
-  store.setGuestImage(req.params.slot, req.body, req.get('content-type'));
+app.put('/api/settings/guest-images/:slot', requireOwner, participantImageSlot, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setGuestImage(req.params.slot, req.picture.bytes, req.picture.type);
   res.json({ ok: true });
 });
 app.delete('/api/settings/guest-images/:slot', requireOwner, participantImageSlot, (req, res) => {
@@ -21454,8 +21495,8 @@ app.delete('/api/settings/guest-images/:slot', requireOwner, participantImageSlo
   res.json({ ok: true });
 });
 // The server-wide Default Images set (see /img/default/:slot above).
-app.put('/api/settings/default-images/:slot', requireOwner, participantImageSlot, rawImage, checkStorageCap, (req, res) => {
-  store.setDefaultImage(req.params.slot, req.body, req.get('content-type'));
+app.put('/api/settings/default-images/:slot', requireOwner, participantImageSlot, rawImage, checkStorageCap, cleanPicture, (req, res) => {
+  store.setDefaultImage(req.params.slot, req.picture.bytes, req.picture.type);
   res.json({ ok: true });
 });
 app.delete('/api/settings/default-images/:slot', requireOwner, participantImageSlot, (req, res) => {
@@ -21524,6 +21565,8 @@ app.use((err, _req, res, _next) => {
     return res.status(413).json({ error: `${_req.path.startsWith('/api/modules') ? 'the zip' : 'image'} is larger than ${limit / (1024 * 1024)} MB` });
   }
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad JSON' });
+  // A compressed body that doesn't unpack, or whose bytes go on after it: the sender's fault, so no fault line.
+  if (err.status === 400 && /^Z_/.test(String(err.code))) return res.status(400).json({ error: 'that request could not be unpacked' });
   // A path with a malformed percent-escape (/api/spaces/%E0%A4%A): the router's own param decoding throws a URIError marked 400.
   // It is the person's address that is wrong, not the server, and its message holds the raw value, so only the sentence goes out.
   if (err instanceof URIError && err.status === 400) return res.status(400).json({ error: 'that address is not valid' });

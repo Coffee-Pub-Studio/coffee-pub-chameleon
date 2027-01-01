@@ -169,8 +169,9 @@ async function publicAddresses(hostname, { deadline = 0, tooLong = 'that page to
 }
 
 // One GET to an address already checked. `timeoutMs` is how long the connection may sit idle; `deadline` (a time in
-// milliseconds), when given, is when the whole request is given up, however much is still arriving.
-function getOnce(target, addresses, maxBytes, accept, { timeoutMs = TIMEOUT_MS, deadline = 0 } = {}) {
+// milliseconds), when given, is when the whole request is given up, however much is still arriving. `agent` is the user-agent
+// sent in place of the usual one. The body is given as it was sent, never unpacked, so `maxBytes` bounds the memory it takes.
+function getOnce(target, addresses, maxBytes, accept, { timeoutMs = TIMEOUT_MS, deadline = 0, agent = '' } = {}) {
   return new Promise((resolve, reject) => {
     const lib = target.protocol === 'https:' ? https : http;
     let settled = false;
@@ -185,7 +186,7 @@ function getOnce(target, addresses, maxBytes, accept, { timeoutMs = TIMEOUT_MS, 
       port: target.port || (target.protocol === 'https:' ? 443 : 80),
       path: `${target.pathname}${target.search}`,
       method: 'GET',
-      headers: { 'user-agent': userAgent(), accept: accept || 'text/html,application/xhtml+xml' },
+      headers: { 'user-agent': agent || userAgent(), accept: accept || 'text/html,application/xhtml+xml' },
       timeout: timeoutMs,
       // The connection is made here, with its error listener on before it connects: a socket that fails at once (an
       // address family this machine lacks, a TLS failure) is this request failing, never an error nobody hears,
