@@ -26,7 +26,9 @@ import { createWhoHere, createFaceStack, profilePortraitUrl, TAB_FACES } from '/
 import { openLiveStream, liveStreamUrl, peopleFromPresence, facesOnTab, bringAction, stayedCount, workspaceAction, workspaceWords } from '/space-live.js';
 import { hotkeyMatches, formatHotkey } from '/hotkeys.js';
 import { initDashboard, openRef } from '/dashboard.js';
-import { initToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
+import { installHint, isInstalled } from '/install-hint.js';
+import { openGetStarted } from '/get-started.js';
+import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { keepArranged } from '/chat-list.js';
@@ -4985,6 +4987,12 @@ function showFavoritesNote(text) {
   favoritesNote.style.left = `${Math.round(Math.max(8, Math.min(at.left, view.innerWidth - favoritesNote.offsetWidth - 8)))}px`;
   favoritesNoteTimer = setTimeout(() => showFavoritesNote(''), 6000);
 }
+// A workspace a person lands on or picks is what a phone shows (it starts on the chat): the Conference its call (plan-workspaces.md,
+// step 7), any other its module. Wider, everything shows already.
+function showPicked(id) {
+  if (id !== 'conference') canvas.showWork();
+  else if (phoneWidth()) canvas.showBuiltin('conference');
+}
 // The layout shown now: the canvas's tab.
 const shownLayoutTab = () => currentLayoutTab;
 // The workspace a visit opens on (plan-shared-workspaces.md, decisions 5, 13, 14 and 20; opens-with.js firstVisitLayout): this
@@ -5211,7 +5219,7 @@ function openFromDashboard(target, event) {
   if (target.retry) { spaceDash.retry(); return; }
   if (target.join) { if (phoneWidth()) hideDashboard(); joinTheCall(); return; } // a phone's call is the canvas's view
   if (target.continue) {
-    if (target.continue === currentLayoutTab) { hideDashboard(); canvas.showWork(); rememberLayout(currentLayoutTab); return; }
+    if (target.continue === currentLayoutTab) { hideDashboard(); showPicked(currentLayoutTab); rememberLayout(currentLayoutTab); return; }
     pressLayoutTab(target.continue);
     return;
   }
@@ -5273,7 +5281,7 @@ function pressLayoutTab(id, from = null, { remember = true, fresh = false, leave
     if (id === 'conference') syncConferenceView(); // whatever the load did: the tab shown and the page agree
   }
   if (id === 'conference') layoutNote('Conference layout.');
-  else if (leaveDashboard) canvas.showWork(); // a phone enters on the chat: a person's pick shows the workspace's module
+  if (leaveDashboard) showPicked(id);
   paintNoWorkspace();
   canvas.refreshMenu();
   if (remember) rememberLayout(id);
@@ -8568,8 +8576,7 @@ function enterSpace({ joinCall = false, muted = false } = {}) {
   canvas.restore({ tab: currentLayoutTab, ...startOf(currentLayoutTab) });
   const landed = place === DASHBOARD && showDashboard({ focus: true }); // the workspace (and its floating modules) wait behind it
   if (currentLayoutTab === 'conference' && !landed) { syncConferenceView(); layoutNote('Conference layout.'); }
-  // A phone starts on the chat: a workspace the entry lands on shows its module there, the Conference the call.
-  if (onWorkspace) { if (place !== 'conference') canvas.showWork(); else if (phoneWidth()) canvas.showBuiltin('conference'); }
+  if (onWorkspace) showPicked(place); // a workspace the entry lands on
   applyColumnPref(); // the always-on column, open or a rail, as this space was left
   const enteredId = currentSpace.id;
   refreshLayouts(); // drawn again: the tab shown marked, the faces
@@ -9902,13 +9909,7 @@ function offerInstall() {
 
 function describeInstall() {
   if (isGuestViewer()) return '';
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-  if (standalone) return '';
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad/.test(ua)) return 'Add to your home screen for a full-screen call: Share, then Add to Home Screen.';
-  if (/Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua)) return 'For a window without browser bars: File, then Add to Dock.';
-  if (/Firefox/.test(ua)) return 'Firefox has no install; Chrome, Edge or Safari can open the call in its own window.';
-  return 'For a window without browser bars, use Install as an app in your profile menu once your browser offers it.';
+  return isInstalled() ? '' : installHint();
 }
 
 // A plain popup window: the whole canvas moves into it and comes back when
@@ -10121,6 +10122,7 @@ function closeOverlay({ moving = false } = {}) { // `moving`: into another space
   paintAway();
   refreshNotices(); // the page over the call may have read them (its bell): the counts here follow
   if (me && hasOwnerRights(me)) templateNotice();
+  refreshToday({ onlyHome: true }); // what was set up on that page is ticked in Get started
 }
 // Called directly by the (same-origin) iframe's Back: a page over the call closes; a page a link led on to inside a
 // composite's frame (the Calendar or Map tab's page, or the composite on the Workspace) goes back to the composite's
@@ -10310,7 +10312,7 @@ function returnToCanvas() {
 }
 // Spaces, the logo or the phone menu's home: home over the space while present in one, never a real navigation (that
 // would drop the call), also when home already shows; present nowhere, a real navigation is fine.
-function goHome(event) {
+function goHome(event, then = null) { // `then`: what to do once Home shows
   if (guestMode || !currentSpace) return false;
   if (!document.body.classList.contains('in-space') && !viewingHome) return false;
   event.preventDefault();
@@ -10318,9 +10320,19 @@ function goHome(event) {
     if (document.body.classList.contains('in-space')) showSpaceList(); // first, so closing a page over it keeps Away
     if (!$('page-overlay-frame').hidden) closeOverlay();
     hidePlace();
+    then?.();
   });
   return true;
 }
+// The account menu's Get started (brand.js): Home, as its own link goes there, with the list open.
+document.addEventListener('app:get-started', (event) => {
+  if (guestMode) return;
+  event.preventDefault();
+  closePopout();
+  if (goHome(event, openGetStarted)) return;
+  if (!$('page-overlay-frame').hidden) closeOverlay();
+  openGetStarted();
+});
 // --- landing on Home, and the chat of the space in sight ---------------------------------------------------------------
 // Where a person goes when there is no space to go to (an aside whose space is gone).
 function landOnHome() {

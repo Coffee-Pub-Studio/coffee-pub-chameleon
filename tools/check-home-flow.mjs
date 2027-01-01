@@ -8,7 +8,7 @@
  *   - the next step and Then are one card: the same background colour, border (each side), corner, shadow and padding; wider than
  *     900px they sit side by side, their tops and bottoms level (within 2px); narrower they stack, Then under the next step;
  *   - Then's label is inside its card (no heading floating above it);
- *   - no gap over 56px between consecutive blocks of the top area (the date, the greeting, the summary, the focus's cards, the week's
+ *   - no gap over 56px between consecutive blocks of the top area (the date, the greeting, the summary, Get started, the focus's cards, the week's
  *     head, its day chips on a phone and its days), and none between consecutive parts inside the two cards;
  *   - nothing in Today (the cards, the week, its days and entries) draws a coloured edge: no inset shadow on one side, no ::before or
  *     ::after bar against an edge, no one-sided border 2px or wider in a colour that is not grey.
@@ -43,6 +43,7 @@ const MEASURE = `(() => {
   add('the date', document.getElementById('today-date'));
   add('the greeting', document.getElementById('today-greeting'));
   add('the summary', document.getElementById('today-summary'));
+  add('Get started', document.getElementById('get-started')); // what is still to set up, first (GitHub #2270)
   const focus = document.querySelector('#today .today-focus');
   if (focus) for (const c of focus.children) add(c.id || c.className, c);
   add('the week head', document.querySelector('#today-week .today-week-head'));

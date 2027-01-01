@@ -119,6 +119,30 @@ function grantedScope(asked) {
   return SCOPES.filter((s) => s === 'agent' || words.includes(s)).join(' ');
 }
 
+// Each agent's own connector address (issue #2269): /mcp/<id>, six of a-z and 2-9. The id is no secret. `takeAddress` is
+// the app's first step: it notes the id as req.mcpAddress and reads the path as /mcp, so every rule for /mcp (the gate, the
+// body limits, the rate limits, the log, the origin check) is the one rule for every address. Only the resource differs.
+const ADDRESS_PATH = /^\/mcp\/([a-z2-9]{6})\/?(?=\?|$)/;
+const ADDRESS_ID = /^[a-z2-9]{6}$/;
+function takeAddress(req) {
+  const at = ADDRESS_PATH.exec(req.url);
+  if (!at) return;
+  req.mcpAddress = at[1];
+  req.url = `/mcp${req.url.slice(at[0].length)}`;
+}
+const withAddress = (resource, id) => (id ? `${resource}/${id}` : resource);
+// The id of a resource's own address, or null for the plain /mcp one.
+const addressOfResource = (resource) => /\/mcp\/([a-z2-9]{6})$/.exec(String(resource))?.[1] || null;
+// The resource here that `asked` names (`base` is this environment's /mcp): `base`, one of its addresses, or null.
+function resourceAsked(base, asked) {
+  const want = canonicalResource(asked);
+  const root = canonicalResource(base);
+  if (!want || !root) return null;
+  if (want === root) return base;
+  const id = want.startsWith(`${root}/`) ? want.slice(root.length + 1) : '';
+  return ADDRESS_ID.test(id) ? withAddress(base, id) : null;
+}
+
 // A count per address in a window: hit() counts and answers 0, or the seconds to wait once `max` is reached.
 class Window {
   constructor(max, ms) { this.max = max; this.ms = ms; this.hits = new Map(); }
@@ -198,7 +222,8 @@ class Clients {
 //   mayApprove(user)     whether they may connect an app (any person; never an agent)
 //   environmentName()    the environment's name, as people read it
 //   notForGuests(name)   the refusal for someone who may not approve, in the environment's words
-//   facts(req, user, client)  what the approval page offers the app with this client id: { agentsOn, kinds, full, again, agents, spaces, deletes, lifetimes, defaultLifetime }
+//   facts(req, user, client, address)  what the approval page offers the app with this client id, signing in on the address
+//                        with this id (null for plain /mcp): { agentsOn, kinds, full, again, ownAddress, here, offHere, agents, spaces, deletes, lifetimes, defaultLifetime }
 //   approve(req, user, body, app)  makes or picks the agent, adds the spaces and makes the connection: { connection }, or
 //                        { status, error, retrySeconds? } (retrySeconds: when to try again, sent as Retry-After; app: { client, name, returnsTo, redirectUri, resource, scope })
 //   usable(record)       whether the agent of a connection may work now (exists, an agent, not off, its switches on)
@@ -235,11 +260,14 @@ function createOauth(base) {
   const addressOf = (req) => req.ip || 'unknown';
   // This environment's issuer and resource, or null when the request's address is not one an issuer can be.
   const issuerOf = (req) => { const o = String(origin(req)); return ORIGIN_RE.test(o) ? o : null; };
-  const resourceOf = (req) => { const o = issuerOf(req); return o ? `${o}/mcp` : null; };
+  // The resource a request to the MCP door is at: this environment's /mcp, or the address it came in on.
+  const resourceOf = (req) => { const o = issuerOf(req); return o ? withAddress(`${o}/mcp`, req.mcpAddress) : null; };
+  // Whether `resource` is one of this environment's, at whichever address.
+  const resourceHere = (req, resource) => { const o = issuerOf(req); return Boolean(o) && resourceAsked(`${o}/mcp`, resource) === resource; };
   // The WWW-Authenticate value of a 401 on /mcp.
   const challenge = (req) => {
     const o = issuerOf(req);
-    return o ? `Bearer resource_metadata="${o}/.well-known/oauth-protected-resource/mcp", scope="agent"` : 'Bearer';
+    return o ? `Bearer resource_metadata="${withAddress(`${o}/.well-known/oauth-protected-resource/mcp`, req.mcpAddress)}", scope="agent"` : 'Bearer';
   };
 
   const tidy = (map, now = Date.now()) => {
@@ -251,10 +279,11 @@ function createOauth(base) {
 
   // --- metadata (RFC 9728, RFC 8414) ----------------------------------------------------------------------------------
   function resourceMetadata(req, res, next) {
-    if (!here()) return next();
+    const id = req.params.address;
+    if (!here() || (id !== undefined && !ADDRESS_ID.test(id))) return next();
     const issuer = issuerOf(req);
     if (!issuer) return res.status(400).json({ error: 'This address can\'t be an issuer.' });
-    res.set('Cache-Control', 'no-cache').json({ resource: `${issuer}/mcp`, authorization_servers: [issuer], bearer_methods_supported: ['header'], scopes_supported: SCOPES, resource_name: environmentName() });
+    res.set('Cache-Control', 'no-cache').json({ resource: withAddress(`${issuer}/mcp`, id), authorization_servers: [issuer], bearer_methods_supported: ['header'], scopes_supported: SCOPES, resource_name: environmentName() });
   }
   function serverMetadata(req, res, next) {
     if (!here()) return next();
@@ -363,8 +392,8 @@ function createOauth(base) {
     if (!CHALLENGE_RE.test(challengeValue)) return back('invalid_request', 'code_challenge is not an S256 challenge.');
     if (q.state !== undefined && state === undefined) return back('invalid_request', 'Send state once.');
     if (state !== undefined && state.length > 2000) return back('invalid_request', 'state is at most 2,000 characters.');
-    const resource = resourceOf(req);
-    if (q.resource !== undefined && canonicalResource(one('resource')) !== canonicalResource(resource)) return back('invalid_target', `The only resource here is ${resource}.`);
+    const resource = q.resource === undefined ? `${issuer}/mcp` : resourceAsked(`${issuer}/mcp`, one('resource'));
+    if (!resource) return back('invalid_target', `The only resource here is ${issuer}/mcp, or an agent's own address under it.`);
     const now = Date.now();
     tidy(s.requests, now);
     if (s.requests.size >= MAX_REQUESTS) return back('temporarily_unavailable', 'Too many sign-ins are waiting here. Try again in a few minutes.');
@@ -416,14 +445,14 @@ function createOauth(base) {
     if (!found || found.ended) { line(req, { status: 404, reason: SAY.ended, user }); return endedAnswer(res, found); }
     const { r, client } = found;
     const view = { app: { name: client.name, returnsTo: hostOf(r.redirectUri) }, environment: environmentName(), mayApprove: mayApprove(user) };
-    const offered = facts(req, user, client.id);
+    const offered = facts(req, user, client.id, addressOfResource(r.resource));
     view.agentsOn = offered.agentsOn;
     if (!view.mayApprove || !offered.agentsOn) return res.json(view);
     // A fresh one-time value each time the page is opened, tied to this person's session: only it can allow or deny.
     r.form = random();
     r.session = sessionHash(req);
     r.person = user.key;
-    return res.json({ ...view, kinds: offered.kinds, full: offered.full, again: offered.again, agents: offered.agents, spaces: offered.spaces, deletes: offered.deletes, lifetimes: offered.lifetimes, defaultLifetime: offered.defaultLifetime, form: r.form });
+    return res.json({ ...view, kinds: offered.kinds, full: offered.full, again: offered.again, ownAddress: offered.ownAddress, here: offered.here, offHere: offered.offHere, agents: offered.agents, spaces: offered.spaces, deletes: offered.deletes, lifetimes: offered.lifetimes, defaultLifetime: offered.defaultLifetime, form: r.form });
   }
   // The checks Allow and Don't allow share: signed in, a live request, the page's form value from this very session, and
   // someone who may approve. Answers { r, client, user } or null after answering.
@@ -572,6 +601,7 @@ function createOauth(base) {
 
   function mount() {
     app.get('/.well-known/oauth-protected-resource/mcp', resourceMetadata);
+    app.get('/.well-known/oauth-protected-resource/mcp/:address', resourceMetadata);
     app.get('/.well-known/oauth-protected-resource', resourceMetadata);
     app.get('/.well-known/oauth-authorization-server', serverMetadata);
     app.post('/oauth/register', register);
@@ -582,7 +612,7 @@ function createOauth(base) {
     app.post('/api/oauth/requests/:id/deny', deny);
   }
 
-  return { mount, challenge, resourceOf };
+  return { mount, challenge, resourceOf, resourceHere };
 }
 
-module.exports = { createOauth, redirectProblem, sameReturn, grantedScope, SCOPES };
+module.exports = { createOauth, takeAddress, addressOfResource, redirectProblem, sameReturn, grantedScope, SCOPES };

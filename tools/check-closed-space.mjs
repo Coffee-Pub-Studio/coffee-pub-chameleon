@@ -134,6 +134,8 @@ await test('server/index.js: no bare members.includes gates a route unless it is
     ["aside.members.includes(user.key)", 'an aside: asides cannot be closed (isClosed is for spaces)'],
     ["member: sp.members.includes(u.key) }));", 'the demo loader\'s moderatesOf: the host console\'s list of a login\'s stored moderator ticks, with whether they are also a member; it reads, it gates no route'],
     ['hasOwnerRights(person) || s.members.includes(person.key)', 'DELETE /api/users/:key: the spaces whose calls a removed person is taken off, a closed one too; it lets nobody in'],
+    ["...(aside.members.includes(key) ? { spaceId: aside.id } : {}), private: true });", 'aside-started: sends a private aside\'s id only to its own people; asides cannot be closed'],
+    ["if (person && !space.members.includes(key) && !person.agent && !hasOwnerRights(person)) endCallOf(key, space.id, 'access');", 'endCallsOfRemoved: takes a person who is no longer on the list off the call; it lets nobody in'],
     ["if (people.some((k) => !space.members.includes(k)))", 'checks who was chosen, not who asks; the asker passed the route\'s own entry test'],
   ];
   const lines = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8').split('\n');
