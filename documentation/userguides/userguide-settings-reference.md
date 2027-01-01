@@ -113,8 +113,8 @@ These settings are the server's, not an environment's. A value that is not a who
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TERMS_FILE` | unset | The path of a text file (plain or Markdown, UTF-8, at most 256 KB) with the terms of service. Everyone, in every environment, must agree to it before entering, once for each version of the text. Changing the file asks everyone again. A file that is missing, empty or too big, or a setting left blank, stops the server from starting. A commented example is in the file. |
-| `NDA_FILE` | unset | The same for a beta NDA. With neither file set, nobody is asked. |
+| `TERMS_FILE` | unset | Where the terms of service file is, as the app sees it, for example `/app/data/legal/terms.md`. See "Add the terms of service and NDA" below. A commented example is in the file. |
+| `NDA_FILE` | unset | The same for a beta NDA, for example `/app/data/legal/nda.md`. With neither set, nobody is asked. A commented example is in the file. |
 | `ENABLE_GUEST_DOOR` | `false` | On a single-environment install, whether the guest door is offered. Owners then open individual spaces to guests (**Visiting guests** in a space's **Configuration**); there is no owner switch for the door. On a server with environments this is the host console's checkbox for each environment. |
 | `GUEST_SESSION_HOURS` | `24` | How long a guest from the door stays in. |
 | `GUEST_DOOR_PER_ADDRESS` | `5` | New guest sessions one address may open in 15 minutes. |
@@ -125,6 +125,34 @@ These settings are the server's, not an environment's. A value that is not a who
 | `ACCESS_REQUESTS_PENDING_PER_SPACE` | `50` | People with an account who may be waiting to enter one space. |
 | `ACCESS_REQUESTS_PENDING_GUESTS_PER_SPACE` | `20` | Guests who may be waiting to enter one space, counted apart. |
 | `ACCESS_REQUEST_DAYS` | `7` | How long a request waits before it ends. |
+
+### Add the terms of service and NDA
+
+The person running the server does this. People then have to agree to the text before they can use Chameleon. The host admin of a server with several environments is not asked. You can add just one of the two files.
+
+1. Find the data folder on the server. In your compose file it is the left part of the line that ends in `:/app/data`. In the file as it comes, that is `/share/appdata/coffee-pub-chameleon`.
+2. Inside the data folder, make a folder named `legal`.
+3. Put your two files in it, named `terms.md` (the terms of service) and `nda.md` (the beta NDA).
+4. In your compose file, under `environment:` for the `chameleon` service, add these two lines. If they are already there with a `#` in front, remove the `#` and check that each path matches. Line them up with the other settings.
+
+   ```yaml
+   TERMS_FILE: "/app/data/legal/terms.md"
+   NDA_FILE: "/app/data/legal/nda.md"
+   ```
+
+5. Redeploy: recreate the app in Container Station, or run `docker compose up -d`.
+
+Type the paths as shown, starting with `/app/data`, not with the folder's path on the server. The app runs in a container, where your data folder is called `/app/data`. So the file you put in `/share/appdata/coffee-pub-chameleon/legal/terms.md` is `/app/data/legal/terms.md` to the app.
+
+Each file must be:
+
+- plain text or Markdown, saved as UTF-8
+- not empty
+- no bigger than 256 KB
+
+If a line names a file that is missing or breaks one of these rules, the server does not start, and its output (`docker logs`) says which setting and why. Capital letters in file and folder names count. To ask nobody, remove the line.
+
+To change a text, replace the file and restart the app. The server reads the files only when it starts. Everyone is then asked to agree to the new text.
 
 ## Agents
 
