@@ -350,7 +350,7 @@ test('the views: where a typed line goes; a command switches to the Assistant an
   const submit = space.slice(space.indexOf("$('chat-form').addEventListener('submit'"), space.indexOf('// Enter sends, as in any chat'));
   assert.match(submit, /const route = chatInput\.routeLine\(text\);\n\s*if \(route\.run === 'import'\) \{\n\s*if \(await chatInput\.importText\(route\.line\)\) \{/);
   assert.match(submit, /if \(route\.run === 'command' \|\| route\.run === 'ai'\) \{\n\s*if \(await \(route\.run === 'ai' \? chatInput\.ask\(route\.line\) : chatInput\.handleSubmit\(route\.line\)\)\) \{/);
-  assert.match(submit, /if \(route\.run !== 'message'\) return;\n\s*\$\('chat-input'\)\.value = '';/, 'only a message is posted for everyone');
+  assert.match(submit, /if \(route\.run !== 'message'\) return;\n\s*const answers = chatAbout\.take\(\);\n\s*\$\('chat-input'\)\.value = '';/, 'only a message is posted for everyone');
   const run = fnBody(chat.replace(/^ {2}/gm, ''), 'async function runCommand(parsed) {');
   assert.ok(run.indexOf("setNote(`No command /${parsed.name}`, true)") < run.indexOf("setView('assistant')"), 'an unknown command stays where it was typed');
   assert.ok(run.indexOf("setView('assistant')") < run.indexOf('echo(parsed, chosen'), 'switched before it runs');
@@ -1247,7 +1247,7 @@ test('the status area: the module frame\'s status bar under the composer, always
   const note = fnBody(chat.replace(/^ {2}/gm, ''), 'function setNote(');
   assert.match(note, /el\.classList\.toggle\('error', Boolean\(text\) && error\);/, 'an error shows in the error colour');
   assert.match(fnBody(space, 'function chatNotice(text, error = false) {'), /chatNoteFn\(text, error\);/);
-  const sendText = fnBody(space, 'async function sendChatText(text) {');
+  const sendText = fnBody(space, 'async function sendChatText(text, answers = null) {');
   assert.match(sendText, /chatNotice\(err\.serverSaid \? `Not sent: \$\{err\.message\}` : 'Not sent\. Try again\.', true\);/, 'a failed send says so in the status area');
   assert.ok(!/sendChatMessage|publish/.test(sendText), 'and is not sent some other way');
   assert.ok(!/chat-clear-note/.test(space), 'a clear is told in the status area, not as a line in the list');
@@ -1296,7 +1296,7 @@ test('reactions on a message (plan-chat-reactions.md, step 3): the rules the pag
   assert.match(react, /chatEmojiList\.slice\(0, REACTION_MENU_SHOWN\)/, 'the first six of the environment\'s list');
   assert.match(react, /glyph: r\.glyph, label: r\.label, checked: reactionGiven\(entry, r\.glyph\)/, 'each a row with its emoji, ticked when yours');
   assert.match(react, /label: 'More reactions\.\.\.'[\s\S]*openEmojiPicker\(\{ anchor, list: chatEmojiList/, 'the rest in the shared picker');
-  assert.match(space, /\{ icon: 'reply', label: 'Reply', onPick: \(\) => replyToEntry\(entry\) \},\n\s*\];\n[^\n]*\n\s*if \(canReactTo\(entry, state\)\) items\.push\(reactMenuItem\(entry, more\)\);/, 'React comes after Reply');
+  assert.match(space, /\{ icon: 'reply', label: 'Reply', onPick: \(\) => replyToEntry\(entry\) \}\] : \[\]\),\n\s*\];\n[^\n]*\n\s*if \(edit\) items\.push\(\{ icon: 'pen', label: 'Edit'[^\n]*\n[^\n]*\n\s*if \(canReactTo\(entry, state\)\) items\.push\(reactMenuItem\(entry, more\)\);/, 'React comes after Reply and Edit');
   assert.match(fnBody(space, 'function mayReact() {'), /features\.allowReactions && canDo\('react'\) && canDo\('chatRead'\)/, 'both the role and the switch');
   assert.match(fnBody(space, 'function canReactTo(entry, state = entry?.visibility) {'), /state !== 'private'/, 'none on a private message');
   const set = fnBody(space, 'async function setReaction(entry, glyph, on) {');

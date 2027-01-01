@@ -50,10 +50,10 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 }
 
 const jarOf = (res) => res.headers.getSetCookie().map((c) => { const [nv] = c.split(';'); const i = nv.indexOf('='); return { name: nv.slice(0, i), value: nv.slice(i + 1) }; });
-// Every shown row, as drawn. `find` gives one message by its words.
+// Every shown row, as drawn. `find` gives one message by its own words, not by a reply's quote of them.
 const HELP = `(() => { const m = document.getElementById('messages'); const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; };
   const seen = (e) => Boolean(e) && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 2 && getComputedStyle(e).visibility !== 'hidden';
-  window.__find = (words) => [...m.querySelectorAll('.message')].filter((e) => e.getClientRects().length && e.querySelector('.message-body').textContent.includes(words)).pop();
+  window.__find = (words) => [...m.querySelectorAll('.message')].filter((e) => e.getClientRects().length && [...e.querySelector('.message-body').querySelectorAll(':scope > :not(button.message-quote)')].some((p) => p.textContent.includes(words))).pop();
   window.__row = (e) => { const body = e.querySelector('.message-body'); const acts = e.querySelector('.message-acts'); return { own: e.classList.contains('own'), first: e.dataset.first ?? null, box: box(body), row: box(e), fill: getComputedStyle(body).backgroundColor, face: seen(e.querySelector('.message-portrait')), name: seen(e.querySelector('.message-name')), said: e.querySelector('.message-name').textContent, shared: seen(e.querySelector('.message-shared')), acts: getComputedStyle(acts).opacity + ' ' + getComputedStyle(acts).pointerEvents, where: e.dataset.in }; };
   window.__lines = () => [...m.querySelectorAll('.chat-line')].filter((e) => e.getClientRects().length).map((e) => e.textContent);
   window.__list = () => ({ ...box(m), end: Math.round(m.scrollHeight - m.scrollTop - m.clientHeight), side: m.scrollWidth - m.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth });
@@ -80,12 +80,12 @@ async function live(bin) {
     for (const [login, displayName] of [['mia', 'Mia Alvarez'], ['sam', 'Sam Okafor']]) keys.push((await call('admin', 'POST', '/api/users', { login, displayName, role: 'member', password: PASSWORD })).json.user.key);
     const space = (await call('admin', 'POST', '/api/spaces', { name: 'Camp', description: '', members: keys })).json.space;
     await signIn('mia'); await signIn('sam');
-    const post = async (as, text) => { const r = await call(as, 'POST', `/api/spaces/${space.id}/chat`, { text }); if (r.status !== 200) throw new Error(`post as ${as}: ${r.status}`); return r.json.message; };
+    const post = async (as, text, replyTo) => { const r = await call(as, 'POST', `/api/spaces/${space.id}/chat`, { text, replyTo }); if (r.status !== 200) throw new Error(`post as ${as}: ${r.status}`); return r.json.message; };
     await post('sam', 'Did anyone sort out the hotel?');
     await post('sam', 'Is breakfast included?');
     await post('mia', 'I think so.');
-    await post('mia', 'See [the page](https://example.com/hotel) for more.');
-    await post('sam', '> Mia Alvarez: for more\nGood, thanks.');
+    const page = await post('mia', 'See [the page](https://example.com/hotel) for more.');
+    await post('sam', '> typed by hand\n\nGood, thanks.', page.id);
     browser = await launch(bin);
 
     for (const size of [1280, 390]) {
@@ -119,7 +119,7 @@ async function live(bin) {
       expect(sam2.box.t - sam.box.b < mia.box.t - sam2.box.b, `${at}: a run is not closer than two speakers`);
       expect(![sam, sam2, mia, mia2, reply].some((r) => r.shared), `${at}: an ordinary message carries the people icon`);
       expect(JSON.stringify(await tab.eval('__lines()')) === JSON.stringify(['Today', 'You opened Chat']), `${at}: the lines are ${JSON.stringify(await tab.eval('__lines()'))}`);
-      expect(await tab.eval(`__find('Good, thanks').querySelector('blockquote > b')?.textContent`) === 'Mia Alvarez', `${at}: a reply's quote does not name who said it on a line of its own`);
+      expect(await tab.eval(`__find('Good, thanks').querySelector('.message-quote > b')?.textContent`) === 'Mia Alvarez', `${at}: a reply's quote does not name who said it on a line of its own`);
       expect(L.end <= 1 && L.side <= 0 && L.page <= 1, `${at}: the list is not at its end, or scrolls sideways (${JSON.stringify(L)})`);
       expect([sam, sam2, mia, mia2].every((r) => r.acts === '0 none'), `${at}: Reply and More show, or take a click, before anyone points (${mia.acts})`);
 

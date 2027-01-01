@@ -231,7 +231,7 @@ async function main() {
         await shot(tab, `chat-owners-${name === LONG ? 'long-' : ''}${size}-${mode}`);
         if (name === 'Mia' && size === 1280 && mode === 'light') {
           await tab.eval(`(() => { const m = document.querySelector('#messages .message-agent').closest('.message'); m.querySelector('.message-acts button[aria-label="Reply"]').click(); })()`);
-          same(await tab.eval(`document.getElementById('chat-input').value`), "> Claude (Mia's agent): I put the tent on the list.\n", 'a reply to an agent');
+          same(await tab.eval(`[...document.querySelectorAll('#chat-about .chat-about-words > *')].map((e) => e.textContent).join('|')`), "Replying to Claude (Mia's agent)|I put the tent on the list.", 'a reply to an agent');
         }
         await close(tab, at);
       }

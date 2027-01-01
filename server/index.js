@@ -10955,12 +10955,25 @@ function readerCanOpen(who) {
 // always is; a guest's (`by: "guest"`, no account) never is. `agent: true` on an agent's message, and no `agent` field on anyone else's.
 // Whose agent it is, `onBehalfOf` { key, name }, is read from the account too (plan-agent-owners.md, choice 21), and once that is
 // gone from what the message kept (`whose`, never sent as it is); `who` stays as posted.
+// A reply's quote is labelled the same way, and leaves with { id, who, text } and that label only.
 function chatLabelled(m) {
   if (!m || typeof m !== 'object') return m;
+  if (m.quote) {
+    const { by: _by, ...quote } = chatLabelled(m.quote);
+    m = { ...m, quote };
+  }
   const agent = postedByAgent(m, typeof m.by === 'string' ? store.userByKey(m.by) : null); // never a guest's
   if (!agent && !('agent' in m) && !('onBehalfOf' in m) && !('whose' in m)) return m;
   const { agent: _agent, onBehalfOf: _onBehalfOf, whose, ...out } = m;
   return agent ? { ...out, agent: true, ...onBehalfOfOut(store.agentByKey(m.by, whose)) } : out;
+}
+// A message as the answer to whoever posted it or kept its link (those routes need `chat`, not `chatRead`): without the words it quotes when
+// they may not read the chat.
+function chatForSender({ who, space }, m) {
+  const perms = who.user ? store.spacePermissions(who.user.key, space.id) : store.roleSet('guest');
+  const out = chatLabelled(m);
+  if (out && !perms.chatRead) delete out.quote;
+  return out;
 }
 // What an agent reads of a space's chat in one reply (plan-agent-access.md, "Reading Chat"): never the live stream.
 const AGENT_CHAT_PAGE = 100;
@@ -10974,7 +10987,7 @@ app.get('/api/spaces/:id/chat', (req, res) => {
   const canOpen = readerCanOpen(found.who);
   // A shared AI answer keeps the pointers of the objects it used; someone other than its asker gets those they can open.
   const messages = found.chat.list(found.space.id, me).map((m) => chatLabelled(m.kind === 'ai' && m.by !== me ? aiAnswerForReader(m, canOpen) : m));
-  res.json({ messages, clearedAt: found.chat.clearedAt(found.space.id) });
+  res.json({ messages, clearedAt: found.chat.clearedAt(found.space.id), now: Date.now() }); // `now`: how long an edit is still offered is by this clock
 });
 // An agent's read (GET /api/spaces/:id/chat with its token; the gate has already checked the space is one of its own):
 // public messages only, never a private one (an agent has none, and reads no one else's), newest first, at most
@@ -11180,7 +11193,7 @@ function tellLive(who, space, data, { hold = true } = {}) {
 //             pass (their identity on the call too); `stream` names this stream to PATCH /api/spaces/:id/presence.
 //   presence  { space, people: [{ key, name, guest, onCall, away, awayMessage, layout }] }: everyone there, on connect
 //             and on every change (server/live.js). `layout` is the tab each is on (PUT /api/spaces/:id/where; sharedWhere).
-//   chat, chat-delete, chat-clear, chat-clear-some, chat-visibility, chat-preview, chat-kept, chat-reactions, chat-picture: what tellChat
+//   chat, chat-edited, chat-delete, chat-clear, chat-clear-some, chat-visibility, chat-preview, chat-kept, chat-reactions, chat-picture: what tellChat
 //             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
 //             read that chat (chatAccess with chatRead, asked at every event; an aside's, to its own people alone). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
@@ -11636,9 +11649,46 @@ app.delete('/api/spaces/:id/chat/:messageId', (req, res) => {
   res.json({ ok: true });
 });
 
+// A message's words, changed by its author (GitHub #2306): PATCH { text }, for CHAT_LIMITS.EDIT_MS from when it was posted, by
+// this clock, and until someone else replies to it. Never anyone else's (a moderator's neither), a guest's (they share one sender), a
+// picture, a command or an AI answer. Needs chatRead too, since a refusal says who replied. 409 { error, reason }: `reason` is
+// 'time', 'replied' or 'kind'. An aside's messages too. Told as chat-edited { id, text, edited, preview }.
+function editChatMessage(req, res) {
+  const found = chatSpaceFor(req, res, 'chat', { aside: true });
+  if (!found || !chatSpaceFor(req, res, 'chatRead', { aside: true })) return;
+  const { who, space } = found;
+  if (!who.user) return res.status(403).json({ error: `${word('guest', { many: true, cap: true })} can't edit messages.` });
+  const id = req.params.messageId;
+  if (!CHAT_MESSAGE_ID.test(id)) return res.status(404).json({ error: 'no such message' });
+  const me = who.user.key;
+  const text = req.body.text;
+  if (typeof text !== 'string' || req.body.visibility !== undefined) return res.status(400).json({ error: 'Send text, the new words, and nothing else.' });
+  if (chatPostLimited(me)) return res.status(429).json({ error: 'too many messages, slow down' });
+  const notYours = () => res.status(403).json({ error: 'You can only edit a message you sent.' });
+  const notWords = () => res.status(409).json({ error: 'Only a message you wrote can be edited.', reason: 'kind' });
+  const picture = chatPictureOf(space.id, id);
+  if (picture) return picture.by === me ? notWords() : notYours();
+  const clean = cleanChatText(text);
+  if (clean.length > CHAT_LIMITS.MAX_TEXT) return res.status(400).json({ error: `A message is at most ${CHAT_LIMITS.MAX_TEXT} characters.` });
+  const out = found.chat.edit(space.id, id, me, { text: clean, link: space.aside ? '' : findLink(clean) });
+  if (!out) return res.status(404).json({ error: 'no such message' });
+  if (out.refused === 'author') return notYours();
+  if (out.refused === 'kind') return notWords();
+  if (out.refused === 'replied') return res.status(409).json({ error: `${out.who.split(/\s+/)[0]} replied.`, reason: 'replied' });
+  if (out.refused === 'time') return res.status(409).json({ error: `The ${CHAT_LIMITS.EDIT_MS / 60000} minutes are over.`, reason: 'time' });
+  if (out.refused) return res.status(400).json({ error: 'The message is empty.' });
+  const message = chatLabelled(out.message);
+  if (out.changed && message.visibility !== 'private') {
+    tellChat(space.id, { type: 'chat-edited', id: message.id, text: message.text, edited: message.edited, preview: message.preview || null });
+  }
+  res.json({ message });
+}
+
 // Who sees a message (plan-chat-model.md, decision 9): its author flips it public or private. Only `visibility`
-// changes. Someone else's private message answers 404, so its existence is not revealed.
+// changes. Someone else's private message answers 404, so its existence is not revealed. Made public, the event's
+// `replies` are the ids of the public messages that answer it, which can quote it again; made private, they quote nothing.
 app.patch('/api/spaces/:id/chat/:messageId', (req, res) => {
+  if (isPlainBody(req.body) && req.body.text !== undefined) return editChatMessage(req, res);
   const found = chatSpaceFor(req, res, 'chat');
   if (!found) return;
   const visibility = req.body?.visibility;
@@ -11652,10 +11702,10 @@ app.patch('/api/spaces/:id/chat/:messageId', (req, res) => {
   if (!out) return res.status(404).json({ error: 'no such message' });
   if (out.changed) {
     tellChat(found.space.id, visibility === 'public'
-      ? { type: 'chat-visibility', id: out.message.id, visibility, message: aiAnswerForReader(out.message, () => false) } // one object for every reader: no pointers; a page reads them (the ones it may open) from GET /chat
+      ? { type: 'chat-visibility', id: out.message.id, visibility, message: chatLabelled(aiAnswerForReader(out.message, () => false)), replies: chatHistory.repliesTo(found.space.id, out.message.id).map((m) => m.id) } // one object for every reader: no pointers; a page reads them (the ones it may open) from GET /chat
       : { type: 'chat-visibility', id: out.message.id, visibility });
   }
-  res.json({ message: out.message });
+  res.json({ message: chatForSender(found, out.message) });
 });
 
 // A reaction on a message (plan-chat-reactions.md): { glyph, on } says what should be so for the caller, so sending it
@@ -11753,6 +11803,14 @@ app.post('/api/spaces/:id/chat', (req, res) => {
     }
   }
   if (chatPostLimited(key)) return res.status(429).json({ error: 'too many messages, slow down' });
+  // A reply (GitHub #2305) says only which message it answers: a public one, or a picture, of this space, and its words are
+  // never taken from the request. A private one, another space's and one that is gone are told apart to nobody.
+  const replyTo = req.body?.replyTo;
+  if (replyTo !== undefined) {
+    if (typeof replyTo !== 'string' || !CHAT_MESSAGE_ID.test(replyTo)) return res.status(400).json({ error: 'replyTo is a message id.' });
+    if (!(who.user ? store.spacePermissions(who.user.key, space.id) : store.roleSet('guest')).chatRead) return res.status(403).json({ error: 'your role cannot do that' });
+    if (!found.chat.quoteOf(space.id, replyTo)) return res.status(404).json({ error: 'That message is gone.' });
+  }
   // Always an ordinary public message: private ones are made only by the command and AI routes. Its first link
   // (plan-chat-links.md) is stored as `preview: { url }` at once; nothing is fetched here.
   // An agent's message carries `agent: true` from its account (never from its name or the request), so every page labels
@@ -11763,6 +11821,7 @@ app.post('/api/spaces/:id/chat', (req, res) => {
     who: who.user ? who.user.displayName : pass.name,
     text,
     link: space.aside ? undefined : findLink(typeof text === 'string' ? text : ''), // an aside has nothing that could keep it
+    replyTo,
     agent: Boolean(req.agent) && who.user?.agent === true,
     whose: req.agent ? store.whoseAgent(who.user?.key) : null,
   }));
@@ -11780,10 +11839,10 @@ app.post('/api/spaces/:id/chat', (req, res) => {
 // stream and loses nothing it can still fetch. Held bytes are bounded: CHAT_PICTURE_SPACE_MB a space,
 // CHAT_PICTURE_ENVIRONMENT_MB an environment and CHAT_PICTURE_SERVER_MB in all; a new picture past one of them pushes out
 // the oldest held there (its url then answers 404, as after it expires). The record (chatPictures: id -> { space, by,
-// at }, never the bytes) lets the sender or a moderator delete it for everyone and Clear... take it; records go after
+// who, at }, never the bytes) lets the sender or a moderator delete it for everyone and Clear... take it; records go after
 // CHAT_PICTURE_RECORD_MS, and at most CHAT_PICTURE_RECORDS are kept per environment (the oldest go first).
 const CHAT_PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-const CHAT_PICTURE_RECORD_MS = 24 * 60 * 60 * 1000;
+const CHAT_PICTURE_RECORD_MS = CHAT_LIMITS.PICTURE_RECORD_MS;
 const CHAT_PICTURE_RECORDS = 2000;
 const megabytes = (value, fallback) => {
   const mb = Number(value);
@@ -11868,10 +11927,7 @@ function heldChatPicture(spaceId, id) {
 }
 const chatPictureUrl = (spaceId, id) => `/api/spaces/${encodeURIComponent(spaceId)}/chat/pictures/${id}`;
 
-function chatPictureOf(spaceId, id) {
-  const p = chatPictures.get(id);
-  return p && p.space === spaceId && Date.now() - p.at < CHAT_PICTURE_RECORD_MS ? p : null;
-}
+const chatPictureOf = (spaceId, id) => currentEnvironment().chatPictureOf(spaceId, id);
 // Forget a picture: its record and its bytes.
 function forgetChatPicture(id) {
   chatPictures.delete(id);
@@ -11965,11 +12021,12 @@ app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, (req
   const by = who.user ? who.user.key : 'guest';
   const at = Date.now();
   const url = chatPictureUrl(space.id, id);
-  keepChatPicture(id, { space: space.id, by, at });
+  const sentBy = who.user ? who.user.displayName : pass.name;
+  keepChatPicture(id, { space: space.id, by, who: sentBy, at });
   holdChatPicture(space.id, id, req.body, mime, at);
   tellChat(space.id, {
     type: 'chat-picture', id, by,
-    who: who.user ? who.user.displayName : pass.name,
+    who: sentBy,
     file: cleanText(req.query.file, 120) || 'picture',
     mime,
     size: req.body.length,
@@ -12034,32 +12091,34 @@ app.post('/api/spaces/:id/chat/:messageId/preview', async (req, res) => {
   if (!message) return res.status(404).json({ error: 'no such message' });
   // A guest's sender is shared by every guest, so a guest is never the author here.
   if (!me || message.by !== me) return res.status(403).json({ error: 'only the person who posted it can ask for its preview' });
-  const unchanged = () => res.json({ message: chatLabelled(chatHistory.shown(space.id, message)) });
+  const unchanged = () => res.json({ message: chatForSender(found, chatHistory.shown(space.id, message)) });
   const now = Date.now();
   if (message.visibility === 'private' || message.kind || !message.preview?.url || message.preview.at) return unchanged();
-  if (now - message.at > CHAT_LINK_LIMITS.PREVIEW_WINDOW_MS || message.at > now + 60000) return unchanged();
+  const written = message.edited || message.at; // an edit may bring a new link
+  if (now - written > CHAT_LINK_LIMITS.PREVIEW_WINDOW_MS || written > now + 60000) return unchanged();
   const keeper = chatKeeper(space);
   if (!keeper || !keeperPreviews(keeper) || !mayWriteKeeper(who, keeper, space)) return unchanged();
   for (const [k, t] of chatPreviewsAsked) if (now - t > CHAT_LINK_LIMITS.PREVIEW_WINDOW_MS * 2) chatPreviewsAsked.delete(k);
-  const askedKey = `${space.id}:${message.id}`;
+  const { url } = message.preview; // the stored message may be edited while its page is read
+  const askedKey = `${space.id}:${message.id}:${url}`;
   if (chatPreviewsAsked.has(askedKey)) return unchanged();
   const keeperId = keeper.manifest.id;
   if (overLimit(keeperId, me, 'search')) return res.status(429).json({ error: limitMessage() });
   chatPreviewsAsked.set(askedKey, now);
   let fetched;
   try {
-    fetched = await fetchPreview(message.preview.url);
+    fetched = await fetchPreview(url);
   } catch (err) {
     const why = err instanceof PreviewError ? err.message : 'that page could not be read';
     noteActivity(keeperId, `could not read a link from the chat: ${why}`, me, scopeKeyOf('space', { spaceId: space.id }));
     const now2 = chatHistory.find(space.id, message.id, me);
-    return now2 ? res.json({ message: chatLabelled(chatHistory.shown(space.id, now2)) }) : res.status(404).json({ error: 'no such message' });
+    return now2 ? res.json({ message: chatForSender(found, chatHistory.shown(space.id, now2)) }) : res.status(404).json({ error: 'no such message' });
   }
   // Read into the message as it is now: deleted meanwhile is gone; made private meanwhile keeps its preview, unannounced.
-  const out = chatHistory.setPreview(space.id, message.id, keeperId, readFields(fetched));
+  const out = chatHistory.setPreview(space.id, message.id, keeperId, readFields(fetched), url);
   if (!out) return res.status(404).json({ error: 'no such message' });
   if (out.changed && out.message.visibility !== 'private') tellChat(space.id, { type: 'chat-preview', id: out.message.id, preview: out.message.preview });
-  res.json({ message: chatLabelled(out.message) });
+  res.json({ message: chatForSender(found, out.message) });
 });
 
 // The picture of a message's preview, read here so no browser asks another site (as Research's link-image). 404, with
@@ -12111,7 +12170,7 @@ app.post('/api/spaces/:id/chat/:messageId/keep', (req, res) => {
     if (!err.status) throw err;
     return res.status(403).json({ error: `you cannot add to ${shownModule(keeper.manifest).name || keeper.manifest.name} here` });
   }
-  if (message.kept) return res.json({ status: 'kept', message: chatLabelled(chatHistory.shown(space.id, message)) });
+  if (message.kept) return res.json({ status: 'kept', message: chatForSender(found, chatHistory.shown(space.id, message)) });
   if (chatPostLimited(me || `guest:${space.id}`)) return res.status(429).json({ error: 'too many messages, slow down' });
   if (chatRequestLimited(who, space)) return res.status(429).json({ error: CHAT_REQUESTS_REFUSAL });
   const p = message.preview;
@@ -12134,7 +12193,7 @@ app.post('/api/spaces/:id/chat/:messageId/keep', (req, res) => {
   const out = chatHistory.setKept(space.id, message.id, { by: me || 'guest', who: who.user ? who.user.displayName : word('guest', { cap: true }), at: Date.now() });
   if (!out) return res.status(404).json({ error: 'no such message' });
   if (out.changed && out.message.visibility !== 'private') tellChat(space.id, { type: 'chat-kept', id: out.message.id, kept: out.message.kept });
-  res.json({ id: request.id, status: request.status, message: chatLabelled(out.message) });
+  res.json({ id: request.id, status: request.status, message: chatForSender(found, out.message) });
 });
 
 // --- AI: the policy, the context and the doors (plan-ai-integration.md, slice 1) -----------------------------------------------
