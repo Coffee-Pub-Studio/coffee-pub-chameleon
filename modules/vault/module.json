@@ -1,7 +1,7 @@
 {
   "id": "vault",
   "name": "Vault",
-  "version": "0.4.15",
+  "version": "0.4.16",
   "icon": "vault",
   "color": "blue",
   "description": "The files of a {space}: photos, audio, video, PDFs and notes, kept in one place, found again and linked from other tools.",
@@ -57,6 +57,7 @@
       "label": "Download files",
       "default": {
         "member": true,
+        "visitor": true,
         "guest": false,
         "moderator": true
       }

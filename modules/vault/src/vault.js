@@ -137,7 +137,8 @@
   const mayDownload = can('download');
   const mayRemoveAny = can('remove_any');
   const mayShare = can('share');
-  const mayRemove = (f) => mayRemoveAny || f.by === me;
+  let onlyLooks = false; // a visitor here (loadPeople): nothing to rename or remove, not even a file they added as a member
+  const mayRemove = (f) => mayRemoveAny || (f.by === me && !onlyLooks);
   const mayCheck = Boolean(info.user && (info.user.role === 'owner' || info.user.role === 'admin'));
 
   const PAGE = 100; // files drawn at a time; more come as the list is scrolled
@@ -222,7 +223,7 @@
   let lastSig = '';
   const signature = () => JSON.stringify([state.files.map((f) => [f.id, f.name, f.size, f.hasThumb, f.uses, f.shared === true, f.viewable === false ? `kept ${f.uncheckedWhy || ''}` : '', durations[f.id] || 0, f.visibility || '', f.people ? f.people.join(',') : '']), state.usage]);
   async function loadPeople() {
-    try { for (const p of await host.people()) state.people.set(p.key, p.name); } catch { /* names are a nicety */ }
+    try { for (const p of await host.people()) { state.people.set(p.key, p.name); if (p.key === me) onlyLooks = p.level === 'visitor'; } } catch { /* names are a nicety */ }
   }
   async function refresh({ quiet = false } = {}) {
     try {
@@ -372,7 +373,7 @@
         { type: 'button', id: 'all', label: n === filtered().length && n ? 'Choose none' : 'Choose all', icon: 'square-check' },
         ...(mayDownload ? [{ type: 'button', id: 'sel-download', label: 'Download', icon: 'download', disabled: !n }] : []),
         ...(mayShare ? [{ type: 'button', id: 'sel-share', label: 'Share', icon: 'share-nodes', disabled: !n }] : []),
-        { type: 'button', id: 'sel-remove', label: 'Remove', icon: 'trash', disabled: !removable, title: n && !removable ? 'Remove is only for files you added' : 'Remove' },
+        ...(onlyLooks ? [] : [{ type: 'button', id: 'sel-remove', label: 'Remove', icon: 'trash', disabled: !removable, title: n && !removable ? 'Remove is only for files you added' : 'Remove' }]),
         search,
         ...filtersChips(),
       ];
@@ -389,7 +390,7 @@
     if (f) items.push({ text: f.length > 56 ? `${f.slice(0, 55)}…` : f, title: f });
     if (isFull()) items.push({ text: 'Full', icon: 'triangle-exclamation', title: fullSentence() });
     else if (capBytes() && usedBytes() / capBytes() >= 0.8) items.push({ text: 'Almost full', icon: 'triangle-exclamation' });
-    if (state.selecting && state.sel.size && !chosen().every(mayRemove)) items.push({ text: 'Remove is only for files you added', icon: 'circle-info' });
+    if (!onlyLooks && state.selecting && state.sel.size && !chosen().every(mayRemove)) items.push({ text: 'Remove is only for files you added', icon: 'circle-info' });
     return items;
   }
   function chrome() {

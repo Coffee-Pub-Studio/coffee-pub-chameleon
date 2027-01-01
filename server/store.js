@@ -3701,7 +3701,7 @@ class Store {
   // The permission keys a guest never has and Roles can't turn on for guests: a library module's (server/vault-types.js,
   // GUEST_LOCKED); the server sets this once modules are loaded.
   guestLocked = () => [];
-  // The same for visitors: every module's write permission, and what a guest never has of a module; the server sets this too.
+  // The same for visitors: every module's write permission, and what shares, publishes or removes (server/environment.js); the server sets this too.
   visitorLocked = () => [];
   // The ids the modules declare as workspaces here, and the word a refusal calls one: set by server/index.js, which reads the
   // modules (this file knows no module). With none set, there are none.
