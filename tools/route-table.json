@@ -132,6 +132,7 @@
   {"kind":"route","method":"DELETE","path":"/api/mail","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/api/mail/test","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/email/confirm/:token","name":null,"part":null},
+  {"kind":"route","method":"POST","path":"/email/confirm/:token","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/email/off/:token","name":null,"part":null},
   {"kind":"route","method":"POST","path":"/email/off/:token","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/api/me/themes","name":null,"part":null},

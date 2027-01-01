@@ -434,7 +434,7 @@ function mailSettingsOf(env) {
   let held = mailAccounts.get(env);
   if (!held) {
     const dir = env.slug ? path.join(DATA_DIR, 'environments', env.slug) : DATA_DIR;
-    held = new MailSettings(dir, env.moduleSettings.secrets);
+    held = new MailSettings(dir, env.moduleSettings.secrets, BASE_DOMAIN && env.slug ? `${env.slug}.${BASE_DOMAIN}`.toLowerCase() : '');
     mailAccounts.set(env, held);
   }
   return held;
@@ -5732,7 +5732,8 @@ app.patch('/api/me', (req, res, next) => (!currentUser(req) && hasGuestAccess(re
 //                                              when it is the address already confirmed); 400, 409 email off, 429, 502
 //   DELETE /api/me/email                       200 { email: null }
 //   PATCH  /api/me/notices        { <added|role|named>: { bell?, email? } }  200 { notices }; 400; 409 email on with email off
-//   GET    /email/confirm/<token>              a page: confirmed, or the link has ended (410)
+//   GET    /email/confirm/<token>              a page with one button, or the link has ended (410); POST (the button) confirms,
+//                                              so a program that only opens the links in a message confirms nothing
 //   GET    /email/off/<token>                  a page with one button; POST (the button, and List-Unsubscribe's one click)
 //                                              turns every email switch off
 // A guest, an agent, the host admin's stand-in and a demo account: 403.
@@ -5766,7 +5767,7 @@ app.put('/api/me/email', mailPerson, async (req, res) => {
   if (why) return res.status(why === 'off' ? 409 : 429).json({ error: MAIL_REFUSAL_SAY[why] });
   const saved = store.setEmail(user.key, address);
   const token = mailLib.makeLinkToken(store.sessionSecret, { purpose: 'confirm', env, person: user.key, address: saved.email });
-  const message = mailLib.confirmMessage({ environmentName: store.settings.environmentName, link: `${mailBaseUrl(req)}/email/confirm/${token}` });
+  const message = mailLib.confirmMessage({ environmentName: store.settings.environmentName, link: `${mailBaseUrl()}/email/confirm/${token}` });
   const sent = await mail.send({ env, person: user.key, kind: 'confirm', to: saved.email, fromName: mailFromName(), replyTo: mailLib.replyToOf(store.users), ...message });
   // The address's own daily cap ('address') answers as if it went: the answer never tells whether others used the address.
   if (!sent.sent && MAIL_REFUSAL_SAY[sent.why]) return res.status(429).json({ error: MAIL_REFUSAL_SAY[sent.why] });
@@ -5794,8 +5795,8 @@ app.patch('/api/me/notices', mailPerson, (req, res) => {
 // --- the environment's mail account (plan-added-notices.md; server/mail-settings.js) ------------------------------------------
 // The owner's (and the admin's) alone: a moderator, a member, a guest, an agent and a demo account are refused. The password
 // is write-only: no answer, export or log line holds it.
-//   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, passwordSet, passwordUnreadable? } }
-//   PUT    /api/mail       { server, port, security, user?, password?, from }  200 { mail }; 400
+//   GET    /api/mail       200 { mail: { configured, server, port, security, user, from, site, passwordSet, passwordUnreadable? } }
+//   PUT    /api/mail       { server, port, security, user?, password?, from, site? }  200 { mail }; 400, 429 (20 an hour)
 //   DELETE /api/mail       200 { mail }
 //   POST   /api/mail/test  { to }  200 { sent: true }; 400, 409 no account, 429, 502
 function mailOwner(req, res, next) {
@@ -5806,9 +5807,13 @@ function mailOwner(req, res, next) {
 }
 const mailSettingsHere = () => mailSettingsOf(currentEnvironment());
 app.get('/api/mail', mailOwner, (_req, res) => res.set('Cache-Control', 'no-store').json({ mail: mailSettingsHere().view() }));
+// Saves per environment: each one looks up whatever server name it is given.
+const mailSaveLimiter = new auth.LoginLimiter(mailLib.LIMITS.saveHour, 3600000);
 app.put('/api/mail', mailOwner, async (req, res) => {
+  if (mailSaveLimiter.blocked(mailEnvKey())) return res.status(429).json({ error: mailLib.SAY.saveHour });
+  mailSaveLimiter.fail(mailEnvKey());
   try {
-    const view = await mailSettingsHere().set(req.body);
+    const view = await mailSettingsHere().set(req.body, { reachedAt: baseUrl(req) });
     noteActivity('host', 'changed the mail account', currentUser(req)?.key, null);
     res.json({ mail: view });
   } catch (err) {
@@ -5832,12 +5837,14 @@ app.post('/api/mail/test', mailOwner, async (req, res) => {
   if (!sent.sent) return res.status(502).json({ error: sent.why === 'auth' ? mailLib.SAY.testAuth : mailLib.SAY.testFailed });
   res.json({ sent: true });
 });
-// The confirm and turn-off links' pages: one of our own sentences, never anything from the request.
-function mailLinkPage(res, status, sentence, { form = null, back = true } = {}) {
-  const button = form ? `<form method="post" action="${escapeXml(form)}"><button type="submit">${escapeXml(mailLib.SAY.offButton)}</button></form>` : '';
-  const link = back ? '<p><a href="/profile#notices">Open Profile</a></p>' : '';
-  res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex', ...NOT_FRAMED })
-    .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(PRODUCT_NAME)}</title></head><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${escapeXml(sentence)}</p>${button}${link}</body></html>`);
+// The confirm and turn-off links' pages: one of our own sentences, never anything from the request. `form`: the address its
+// one button posts to, and `button` the button's words. The referrer is the origin alone, so the token goes nowhere; with
+// none at all a browser sends the button's post as `Origin: null`, which sameOriginOnly refuses for anyone signed in.
+function mailLinkPage(res, status, sentence, { form = null, button = '' } = {}) {
+  const press = form ? `<form method="post" action="${escapeXml(form)}"><button type="submit">${escapeXml(button)}</button></form>` : '';
+  const link = form ? '' : '<p><a href="/profile#notices">Open Profile</a></p>';
+  res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'strict-origin', 'X-Robots-Tag': 'noindex', ...NOT_FRAMED })
+    .send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(PRODUCT_NAME)}</title></head><body style="font:16px system-ui,sans-serif;margin:2em;text-align:center"><p>${escapeXml(sentence)}</p>${press}${link}</body></html>`);
 }
 // The account a link is for, while the link is good: the same environment, purpose and address it was made for, and an
 // account that may have an address. Else null, whatever the reason.
@@ -5848,6 +5855,10 @@ function mailLinkPerson(token, purpose) {
   return user;
 }
 app.get('/email/confirm/:token', (req, res) => {
+  if (!mailLinkPerson(req.params.token, 'confirm')) return mailLinkPage(res, 410, mailLib.SAY.ended);
+  mailLinkPage(res, 200, mailLib.SAY.confirmAsk, { form: `/email/confirm/${req.params.token}`, button: mailLib.SAY.confirmButton });
+});
+app.post('/email/confirm/:token', (req, res) => {
   const user = mailLinkPerson(req.params.token, 'confirm');
   if (!user) return mailLinkPage(res, 410, mailLib.SAY.ended);
   if (!user.emailConfirmed) store.confirmEmail(user.key);
@@ -5855,7 +5866,7 @@ app.get('/email/confirm/:token', (req, res) => {
 });
 app.get('/email/off/:token', (req, res) => {
   if (!mailLinkPerson(req.params.token, 'off')) return mailLinkPage(res, 410, mailLib.SAY.ended);
-  mailLinkPage(res, 200, mailLib.SAY.offAsk, { form: `/email/off/${req.params.token}`, back: false });
+  mailLinkPage(res, 200, mailLib.SAY.offAsk, { form: `/email/off/${req.params.token}`, button: mailLib.SAY.offButton });
 });
 app.post('/email/off/:token', (req, res) => {
   const user = mailLinkPerson(req.params.token, 'off');
@@ -6937,7 +6948,7 @@ app.post('/api/spaces/:id/access-requests/:requestId', requireUser, (req, res) =
     try {
       moduleHooks.announce([result.request.key], { title: decision === 'approve' ? `You can enter ${space.name}` : `Request to enter ${space.name} declined`, body: decision === 'approve' ? `Your request to enter ${space.name} was approved.` : `Your request to enter ${space.name} was declined.` });
       // An approval also goes by email, as an "added" notice does.
-      if (decision === 'approve') queueNoticeMail(req, result.request.key, 'added', { space: space.id });
+      if (decision === 'approve') queueNoticeMail(result.request.key, 'added', { space: space.id });
     } catch (err) { console.warn('could not tell a person of the answer to their request:', err.message); }
   }
   res.json({ ok: true, changed: result.changed, request: { id: result.request.id, state: result.request.state } });
@@ -6967,7 +6978,7 @@ app.post('/api/spaces', (req, res) => {
   if (wanted !== undefined && typeof wanted !== 'boolean') return res.status(400).json({ error: 'starter must be true or false.' });
   const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key });
   if (!owner) store.setSpacePrefs(user.key, made.id, { permissions: { moderator: true } });
-  tellAdded(req, addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
+  tellAdded(addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
   // two spaces made at once each get their own, and nothing else reaches a space before it has its starter content.
   fillStarter(made, user, { skip: wanted === false });
@@ -7016,7 +7027,7 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   const tabsBefore = JSON.stringify(before?.tabs ?? null);
   const membersBefore = [...(before?.members || [])];
   const space = store.updateSpace(req.params.id, body, { by: currentUser(req).key, namedPhases: () => Object.keys(phaseTallyOf(before, null)) });
-  if (body.members !== undefined) tellAdded(req, addedNotices.membersChanged({ space, before: membersBefore, after: space.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+  if (body.members !== undefined) tellAdded(addedNotices.membersChanged({ space, before: membersBefore, after: space.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   // The bar changed for everyone (the notice, plan-shared-workspaces.md decision 6).
   if (body.tabs !== undefined && JSON.stringify(space.tabs ?? null) !== tabsBefore) tellWorkspaceChanged(space.id, currentUser(req), null, 'tabs');
   if (body.welcomeNote !== undefined) {
@@ -7302,7 +7313,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   }
   // A password set here ends the ways in of that person's agents too, as it signs the person out: they connect them again.
   if (password !== undefined && !user.agent) endWaysIn(user, self);
-  if (role !== undefined) tellAdded(req, addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
+  if (role !== undefined) tellAdded(addedNotices.roleChanged({ person: user.key, space: null, from: roleBefore, to: user.role, by: self.key, byName: addedByName(self), environmentName: store.settings.environmentName, userByKey: addedUsers }));
   if (off !== undefined) user = store.setAgentOff(req.params.key, off, { byOwner: hasOwnerRights(self) && user.onBehalfOf !== self.key });
   if (agentsOff === false) user = store.letAgentsAgain(req.params.key);
   if (limitsChange) {
@@ -7780,7 +7791,7 @@ app.post('/api/users/:key/asks/:id', requireManagerOf, (req, res) => {
     if (err instanceof RecordsError) return res.status(err.status).json({ error: err.message });
     throw err;
   }
-  if (result.changed && decision === 'approve') { liveAccessChanged(); tellAdded(req, told); }
+  if (result.changed && decision === 'approve') { liveAccessChanged(); tellAdded(told); }
   res.json({ ok: true, changed: result.changed, ask: askForOwner(result.ask) });
 });
 // Why a change can't be undone now, in one sentence, or null. A made space: only while it is still marked as the agent's
@@ -9094,7 +9105,7 @@ app.patch('/api/users/:key/spaces/:spaceId', requireManagerOf, (req, res) => {
   if (!isOwner(req)) return requireOwner(req, res);
   const tickBefore = store.spaceFlags(req.params.key, req.params.spaceId).moderator === true;
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
-  tellAdded(req, addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceFlags(req.params.key, req.params.spaceId).moderator === true, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+  tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: tickBefore, to: store.spaceFlags(req.params.key, req.params.spaceId).moderator === true, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   liveAccessChanged(); // the moderator tick, say: what they may read there is asked again now
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
@@ -9187,7 +9198,7 @@ app.delete('/api/spaces/:id/members/:key', requireUser, (req, res) => {
   }
   const membersBefore = [...(store.spaceById(req.params.id)?.members || [])];
   const left = store.removeMember(req.params.id, req.params.key);
-  tellAdded(req, addedNotices.membersChanged({ space: left, before: membersBefore, after: left.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
+  tellAdded(addedNotices.membersChanged({ space: left, before: membersBefore, after: left.members, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   endAgentAsks(); // an agent's waiting requests in this space end with its membership
   tidySetupAsks(); // a set-up agent's asks there too
   if (req.params.key === currentUser(req).key) endPresenceOf(req.params.key, left.id);
@@ -19405,7 +19416,7 @@ function sourceOf(id, about = null) {
 // The bell's notices for people added to or taken off a space, or whose role changed (server/added-notices.js says who and
 // what). Called by a route after its change was made; a failure to tell is logged and never fails the change.
 // Each person's switches (Profile > Notices) say whether it shows in their bell and whether it is queued for email.
-function tellAdded(req, specs) {
+function tellAdded(specs) {
   for (const s of specs) {
     for (const key of s.to) {
       try {
@@ -19416,20 +19427,15 @@ function tellAdded(req, specs) {
         const byMail = email && Boolean(user?.emailConfirmed) && mail.onFor(mailEnvKey());
         if (!bell && !byMail) continue;
         moduleHooks.announce([key], { title: s.title, body: s.body, href: s.href, about: s.about, spaceId: s.spaceId, group: s.group, quiet: !bell });
-        if (byMail) queueNoticeMail(req, key, s.about.kind);
+        if (byMail) queueNoticeMail(key, s.about.kind);
       } catch (err) { console.warn('could not tell a person of a change to their access:', err.message); }
     }
   }
 }
 // --- notices by email (plan-added-notices.md, step 6; server/notice-mail.js) ------------------------------------------------
-// The address an email links to: a hosted environment's own (never a host name from the request), else the one the request
-// that made the change came to.
-function mailBaseUrl(req) {
-  const { slug } = currentEnvironment();
-  if (!BASE_DOMAIN || !slug) return baseUrl(req);
-  const port = (/:\d{1,5}$/.exec(req.get('host') || '') || [''])[0];
-  return `${auth.isSecure(req) ? 'https' : 'http'}://${slug}.${BASE_DOMAIN}${port}`;
-}
+// The address every link in an email opens: the one kept with the mail account (server/mail-settings.js), whoever's request
+// makes the email go.
+const mailBaseUrl = () => mailSettingsHere().site();
 const noticeQueues = new WeakMap(); // environment -> its queue
 function noticeQueue(env = currentEnvironment()) {
   let queue = noticeQueues.get(env);
@@ -19449,7 +19455,8 @@ function noticeQueue(env = currentEnvironment()) {
       environmentName: () => store.settings.environmentName,
       fromName: () => mailFromName(),
       replyTo: () => mailLib.replyToOf(store.users),
-      offLink: (user, base) => `${base}/email/off/${mailLib.makeLinkToken(store.sessionSecret, { purpose: 'off', env: slug, person: user.key, address: user.email })}`,
+      base: () => mailBaseUrl(),
+      offLink: (user) => `${mailBaseUrl()}/email/off/${mailLib.makeLinkToken(store.sessionSecret, { purpose: 'off', env: slug, person: user.key, address: user.email })}`,
       log: ({ level, reason, person }) => environmentLine({ area: 'server', level, reason, who: person }, env),
     },
   });
@@ -19457,9 +19464,9 @@ function noticeQueue(env = currentEnvironment()) {
   return queue;
 }
 // Queues the notice just stored on `key` (the newest in their list).
-function queueNoticeMail(req, key, kind, { space = null } = {}) {
+function queueNoticeMail(key, kind, { space = null } = {}) {
   const note = moduleHooks.list(key)[0];
-  if (note) noticeQueue().add({ person: key, id: note.id, kind, base: mailBaseUrl(req), space });
+  if (note) noticeQueue().add({ person: key, id: note.id, kind, space });
 }
 setInterval(() => {
   for (const [slug, env] of environments) {

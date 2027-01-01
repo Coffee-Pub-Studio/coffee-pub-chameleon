@@ -4,8 +4,8 @@
 // Email on waits 10 minutes; then one plain-text message goes with every such notice of that person still unread. Nothing is
 // sent for a notice that was read, taken back or is no longer news, or to an address that is not confirmed.
 //
-// The queue is DATA_DIR/mail-queue.json: { entries: [{ person, id, kind, base, at, space?, failedAt? }] }. It holds the
-// notice's id and the address to link to, never message text or an email address. A restart keeps it.
+// The queue is DATA_DIR/mail-queue.json: { entries: [{ person, id, kind, at, space?, failedAt? }] }. It holds the
+// notice's id, never message text or an email address. A restart keeps it.
 //
 // The limits (one message per person per 10 minutes, 20 a day, 500 per environment) are the mail service's (server/mail.js).
 // An entry over a limit waits. A failed send is tried again (no sooner than 10 minutes later) for 24 hours, then dropped
@@ -20,7 +20,8 @@
 //   environmentName()   the environment's name
 //   fromName()          the message's From name
 //   replyTo()           an owner's confirmed address, or null
-//   offLink(user, base) the turn-off link
+//   base()              the address links open: the one kept with the mail account, never one from a request
+//   offLink(user)       the turn-off link
 //   log(line)           { level, reason, person } for the server log
 
 const fs = require('fs');
@@ -35,8 +36,6 @@ const SWEEP_MS = 31 * 1000; // how often the queue is looked at
 const MAX_ENTRIES = 2000; // per environment; the oldest go first
 const PER_MESSAGE = 50; // the most notices one message carries (as many as a bell keeps)
 
-// The address a message links to: a scheme, a host and a port, nothing else.
-const BASE = /^https?:\/\/[A-Za-z0-9._\-[\]:]{1,260}$/;
 const oneLine = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ').trim();
 
 // The message for these notices: { subject, text }.
@@ -61,7 +60,7 @@ function createNoticeQueue({ file, env = '', mail, state, now = Date.now }) {
   let entries = [];
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (Array.isArray(raw?.entries)) entries = raw.entries.filter((e) => e && typeof e.person === 'string' && typeof e.id === 'string' && typeof e.base === 'string' && BASE.test(e.base) && Number.isFinite(e.at));
+    if (Array.isArray(raw?.entries)) entries = raw.entries.filter((e) => e && typeof e.person === 'string' && typeof e.id === 'string' && Number.isFinite(e.at));
   } catch { /* none yet, or unreadable: start empty */ }
   const save = () => writePrivate(file, JSON.stringify({ entries }));
   let busy = false;
@@ -73,10 +72,10 @@ function createNoticeQueue({ file, env = '', mail, state, now = Date.now }) {
   };
 
   // Queues notice `id` of `person`, when email is on and the person would get it. `space`: send only while still a member.
-  function add({ person, id, kind, base, space = null }) {
+  function add({ person, id, kind, space = null }) {
     const user = reachable(person);
-    if (!mail.onFor(env) || !user || !state.wants(user, kind) || !BASE.test(String(base))) return false;
-    entries.push({ person, id, kind, base, at: now(), ...(space ? { space } : {}) });
+    if (!mail.onFor(env) || !user || !state.wants(user, kind)) return false;
+    entries.push({ person, id, kind, at: now(), ...(space ? { space } : {}) });
     if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - MAX_ENTRIES);
     save();
     return true;
@@ -115,11 +114,10 @@ function createNoticeQueue({ file, env = '', mail, state, now = Date.now }) {
     // A limit is waited out quietly: the entries stay.
     if (mail.refusal({ env, person, kind: 'notices' })) return undefined;
     const taken = live.slice(-PER_MESSAGE);
-    const { base } = taken[taken.length - 1].e;
-    const offLink = state.offLink(user, base);
+    const offLink = state.offLink(user);
     // Off the queue before it goes: a stop in the middle loses a message rather than sending it twice.
     remove(taken.map((x) => x.e));
-    const message = noticeMessage({ notes: taken.map((x) => x.note), environmentName: state.environmentName(), base, offLink });
+    const message = noticeMessage({ notes: taken.map((x) => x.note), environmentName: state.environmentName(), base: state.base(), offLink });
     const sent = await mail.send({ env, person, kind: 'notices', to: user.email, fromName: state.fromName(), replyTo: state.replyTo(), unsubscribe: offLink, ...message });
     if (sent.sent || sent.why === 'bad') return undefined;
     const t = now();

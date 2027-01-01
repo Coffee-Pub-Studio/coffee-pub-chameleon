@@ -5,13 +5,14 @@ import { confirmDialog } from '/confirm.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (el, text, error = false) => { el.textContent = text; el.classList.toggle('error', error); };
-const FIELDS = ['server', 'security', 'port', 'user', 'from'];
+const FIELDS = ['server', 'security', 'port', 'user', 'from', 'site'];
 
 export function mountMailForm() {
   let wired = false;
 
   function draw(mail) {
     for (const f of FIELDS) $(`mail-${f}`).value = String(mail[f] ?? '');
+    if (!mail.site) $('mail-site').value = location.origin; // nothing kept yet: where this owner is now
     $('mail-password').value = '';
     $('mail-password').placeholder = mail.passwordSet ? 'leave empty to keep' : '';
     $('mail-state').textContent = mail.passwordUnreadable ? 'The saved password can\u2019t be read on this server. Enter it again.'

@@ -16,8 +16,8 @@
 // The limits, kept in memory (a restart starts them again):
 //   one person:       20 messages a day, of any kind
 //   one environment:  500 messages a day
-//   a confirm link:   3 an hour per person; and at most 5 a day to one address across the server, past which the
-//                     message is quietly not sent (the answer never tells whether an address is known to anyone)
+//   a confirm link:   3 an hour per person; and at most 5 a day to one address from one environment, past which
+//                     the message is quietly not sent (the answer never tells whether an address is known to anyone)
 //   a test message:   5 an hour per environment
 //   notices:          one message per person per 10 minutes (the gathering is server/notice-mail.js)
 //
@@ -45,6 +45,7 @@ const LIMITS = Object.freeze({
   confirmHour: 3,
   addressDay: 5,
   testHour: 5,
+  saveHour: 20, // saves of an environment's mail account (each looks a server name up); kept by server/index.js
   noticeGapMs: 10 * 60 * 1000,
 });
 const CONFIRM_DAYS = 1; // a confirm link lasts 24 hours
@@ -66,8 +67,11 @@ const SAY = Object.freeze({
   user: 'The user name is one line of at most 254 characters.',
   password: 'Enter the password for this mail account.',
   from: 'Give the address messages are sent from, such as no-reply@example.com.',
+  site: 'Give this site\'s address, such as https://play.example.com.',
+  siteHost: 'The site address must be this site\'s own.',
+  saveHour: 'You saved the mail account 20 times in the last hour. Try again later.',
   noKey: 'This server has no key to keep a password with.',
-  accountShape: 'Send the mail account as JSON: server, port, security, user, password and from.',
+  accountShape: 'Send the mail account as JSON: server, port, security, user, password, from and site.',
   saveFirst: 'Save the mail account first.',
   testHour: 'You sent 5 test messages in the last hour. Try again later.',
   testAuth: 'The mail server did not accept the user name and password.',
@@ -76,6 +80,8 @@ const SAY = Object.freeze({
   personDay: 'You have had all the email this server sends one person in a day. Try again tomorrow.',
   environmentDay: 'This server has sent all the email it may today. Try again tomorrow.',
   sendFailed: 'The confirm message could not be sent. Try again later.',
+  confirmAsk: 'Use this address for email notices?',
+  confirmButton: 'Confirm my email',
   confirmed: 'Your email is confirmed.',
   ended: 'This link has ended. Send a new one from Profile.',
   offDone: 'Email notices are off. Turn them on again in Profile.',
@@ -156,7 +162,7 @@ function confirmMessage({ environmentName, link }) {
     text: [
       `Someone asked for notices from ${where} to come to this address.`,
       '',
-      'If it was you, open this link within 24 hours to confirm it:',
+      'If it was you, open this link within 24 hours and press the button:',
       link,
       '',
       'If it was not you, ignore this message. Nothing more will be sent.',
@@ -250,7 +256,7 @@ function createMail({ configFor = () => null, transport = null, now = Date.now, 
     confirm: `c|${env || ''}|${person}`,
     notices: `n|${env || ''}|${person}`,
     test: `t|${env || ''}`,
-    address: `a|${addressKey(address || '')}`,
+    address: `a|${env || ''}|${addressKey(address || '')}`,
   });
 
   // Why a message of `kind` to `person` of `env` would not be sent now, or null. 'off', 'confirmHour', 'personDay',

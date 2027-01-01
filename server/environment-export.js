@@ -181,6 +181,7 @@ const FILE_LEFT_OUT = [
   /^agent-records(\.unreadable-\d+)?\.json$/, // agents' asks and undo records (server/agent-records.js): the host's backup only
   new RegExp(`^modules/${MODULE_ID}/trash/agent/`), // what agents' changes held for an Undo (server/module-holds.js): with agent-records.json
   (name) => name === LEGACY_ENVIRONMENT_RECORD, // the older name of app.json: only app.json speaks for the environment
+  /^mail(-queue)?\.json$/, // the environment's mail account (server/mail-settings.js) and the notice emails waiting (server/notice-mail.js): the host's backup only
   /^tmp\//,
   /^workspaces\.json$/, // each person's own workspaces and arrangements (server/workspaces.js): personal state, the host's backup only
   /^visits\.json$/, // when each person last saw Home and entered each space (server/visits.js, Today): personal state, the host's backup only
