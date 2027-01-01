@@ -2034,14 +2034,24 @@ function standInGone(user, issued) {
   if (!user.hostAdmin || !hostRegistry || hostRegistry.findAdminByLogin(user.login, issued)) return false;
   return !(user.login === DEMO_STANDIN_LOGIN && demoRuns.has(currentEnvironment().slug));
 }
+// The record an environment session is made from and read against: the person, or for the host admin's stand-in its key with
+// the host admin's own sign-out mark, so a new password or a change of second step at the console ends its sessions in every
+// environment too. The demo's own stand-in is no host admin's, so it has no mark.
+function sessionRecord(user) {
+  if (!user.hostAdmin) return user;
+  return { key: user.key, signOut: hostRegistry?.findAdminByLogin(user.login)?.signOut };
+}
+const issueUserSession = (user, secret = store.sessionSecret) => auth.issueSession(secret, sessionRecord(user));
 function currentUser(req) {
   if (req._user !== undefined) return req._user;
   // An agent account is never anyone's session, whatever signs one (plan-agent-access.md): it is the request's user only
   // through its own token, which agentGate reads and sets here before any route asks.
-  const user = auth.readSession(store.sessionSecret, auth.sessionToken(req), (key, issued) => {
-    const found = store.userByKey(key);
-    return found && !standInGone(found, issued) ? found : null;
+  let user = null;
+  const session = auth.readSession(store.sessionSecret, auth.sessionToken(req), (key, issued) => {
+    user = store.userByKey(key);
+    return user && !standInGone(user, issued) ? sessionRecord(user) : null;
   });
+  if (!session) user = null;
   req._user = user && !user.agent ? user : null;
   return req._user;
 }
@@ -2087,13 +2097,13 @@ function mfaPolicyRequires(user) {
 // enrolment at the console ends that trust as it ends the console's own (and the stand-in's session is never a trust).
 function stepFactor(user) {
   if (!user.hostAdmin) {
-    return { mfa: user.mfa || null, trustAs: user, onStep: (step) => store.mfaRecordStep(user.key, step), onRecovery: (hash) => store.mfaSpendRecovery(user.key, hash) };
+    return { mfa: auth.hasFactor(user) ? user.mfa : null, trustAs: user, onStep: (step) => store.mfaRecordStep(user.key, step), onRecovery: (hash) => store.mfaSpendRecovery(user.key, hash) };
   }
   const admin = hostRegistry ? hostRegistry.findAdminByLogin(user.login) : null;
   return {
     admin,
-    mfa: admin?.mfa || null,
-    trustAs: { key: user.key, passwordHash: admin?.passwordHash || null, mfa: admin?.mfa || null },
+    mfa: auth.hasFactor(admin) ? admin.mfa : null,
+    trustAs: { key: user.key, passwordHash: admin?.passwordHash || null, mfa: admin?.mfa || null, signOut: admin?.signOut },
     onStep: (step) => { if (admin) hostRegistry.hostAdminMfaRecordStep(admin.key, step); },
     onRecovery: (hash) => { if (admin) hostRegistry.hostAdminMfaSpendRecovery(admin.key, hash); },
   };
@@ -2102,7 +2112,7 @@ function stepFactor(user) {
 // Whether a trusted-browser cookie on this request is for this exact person and still current (stepFactor's trustAs).
 function trustedBrowser(req, user) {
   const { trustAs } = stepFactor(user);
-  return Boolean(auth.readSession(store.sessionSecret, auth.sessionToken(req, auth.TRUST_COOKIE), (key, issued) => (key === user.key && !standInGone(user, issued) ? trustAs : null)));
+  return Boolean(auth.readSession(store.sessionSecret, auth.sessionToken(req, auth.TRUST_COOKIE), (key, issued) => (key === user.key && !standInGone(user, issued) ? trustAs : null), auth.TRUST));
 }
 
 // The host admin's stand-in at an environment (GitHub #422): the same rules as the console's own gate (hostMfaGate). Nothing
@@ -2128,7 +2138,7 @@ function standInStep(req, user) {
 function mfaGate(req, user) {
   if (user.hostAdmin) return standInStep(req, user);
   if (!mfaOffered || mfaBypassApplies(user)) return null;
-  const enrolled = Boolean(user.mfa);
+  const enrolled = auth.hasFactor(user);
   if (!enrolled && !store.settings.mfaRequired) return null;
   if (trustedBrowser(req, user)) return null;
   const purpose = enrolled ? 'verify' : 'enrol';
@@ -2137,13 +2147,15 @@ function mfaGate(req, user) {
 
 // Who is enrolling: the signed-in person, or -- with no session yet -- whoever holds a valid 'enrol' pending
 // token (a required account with no factor lands here straight from the first factor, with nothing else to
-// prove who they are). Null when neither is true.
+// prove who they are), and only while they still have none: a step left from before never replaces a factor. Null
+// when neither is true.
 function mfaSubject(req) {
   const user = currentUser(req);
   if (user) return user;
   const token = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = token && auth.readPending(store.sessionSecret, token, { env: currentEnvironment().slug || '', purpose: 'enrol' });
-  return pend ? store.userByKey(pend.u) : null;
+  const person = pend && store.userByKey(pend.u);
+  return person && !auth.hasFactor(person) ? person : null;
 }
 
 // Every enrolment and reset route refuses outright while the feature is turned off server-wide: enrolments
@@ -2171,6 +2183,57 @@ function verifyMfaCode(mfa, code, { onStep, onRecovery }) {
     return true;
   }
   return false;
+}
+
+// Replacing a second factor asks who is asking first: their password, or a code from the factor they have. Answers null when
+// it is them (or they have no factor yet), else the refusal { status, error, reason } (`reason`, for the log, only when what
+// they gave was wrong). A code used here is used up; a recovery code is not, since enabling the new factor replaces them all.
+function replaceRefusal(account, body, { onStep }) {
+  if (!auth.hasFactor(account)) return null;
+  const { password, code } = body || {};
+  if (typeof password === 'string' && password) return auth.checkPassword(password, account.passwordHash) ? null : { status: 401, error: 'wrong password', reason: SIGNIN_SAY.replaceWrongPassword };
+  if (typeof code === 'string' && code) return verifyMfaCode(account.mfa, code, { onStep, onRecovery: () => {} }) ? null : { status: 401, error: 'wrong code', reason: SIGNIN_SAY.replaceWrongCode };
+  return { status: 403, error: 'Enter your password, or a code from your authenticator app, to replace two-step sign-in.' };
+}
+
+// Counting wrong tries at an account's password or codes, for every route that checks one. Three counts, all in memory:
+//   own        the environment's (or the console's) limiter: 10 wrong from one address in 15 minutes, whoever they were at;
+//   addressTries  the same for one address at one login, across every environment and the console, so the host admin's login,
+//              which works at all of them, has one count and not one each;
+//   slowTries  one login from any address: it slows and never refuses (auth.SlowDown). Codes and passwords apart.
+// A login is counted the same whether or not it names an account, so nothing here tells which do. `clear`, only once a sign-in
+// is complete with nothing owed, takes back that account's own failures at that address and no others.
+const addressTries = new auth.LoginLimiter();
+const slowTries = new auth.SlowDown();
+// The login a sign-in is aimed at: none when the password is not text, which is never a guess (server/signin.js refuses it).
+const triedLogin = (body) => (typeof body?.password === 'string' ? body.login : '');
+function signInTries(req, own, login, { codes = false } = {}) {
+  const ip = req.ip || 'unknown';
+  const name = typeof login === 'string' ? cleanLogin(login) : '';
+  const here = own === hostLimiter ? null : store.userByLogin(name);
+  const who = here && !here.hostAdmin ? `${currentEnvironment().slug || ''}:${name}` : `host:${name}`;
+  const pair = `${ip}|${name}`;
+  const slow = name ? `${codes ? 'codes' : 'password'}|${name}` : null; // a try at nobody slows nobody
+  const blocked = () => own.blocked(ip) || addressTries.blocked(pair);
+  return {
+    // Whether this try is refused; waits first when the account has had many wrong ones. Asked again after the wait, so tries
+    // sent together from one address still count one by one, and who is signed in is read afresh.
+    async refused() {
+      if (blocked()) return true;
+      const wait = slow ? slowTries.wait(slow) : 0;
+      if (!wait) return false;
+      await new Promise((done) => setTimeout(done, wait));
+      req._user = undefined;
+      req._hostAdmin = undefined;
+      return blocked();
+    },
+    fail() { own.fail(ip, who); addressTries.fail(pair, who); if (slow) slowTries.fail(slow); },
+    clear() { own.clear(ip, who); addressTries.clear(pair, who); },
+  };
+}
+function tooManyTries(req, res, log, reason) {
+  signinLimitLine(req, log, reason);
+  return res.status(429).json({ error: 'too many attempts, try again in a few minutes' });
 }
 
 function hasStreamKey(req) {
@@ -2273,7 +2336,7 @@ function publicUser(req, u, opts = {}) {
     // at least once, on this way in or an earlier one.
     ...(u.agent ? { agent: true, off: u.off === true, ...(u.offByOwner ? { offByOwner: true } : {}), ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(store.agentLimitsOf(u) ? { limits: store.agentLimitsOf(u) } : {}), used: u.used === true, wayIn: wayInView(u.key) } : {}),
     ...agentTies(req, u, opts),
-    mfaEnrolled: Boolean(u.mfa), // the only mfa field a person other than the account itself ever sees
+    mfaEnrolled: auth.hasFactor(u), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
     ...(maySeeLink(req, u, opts) ? { link: u.linkToken ? `${baseUrl(req)}/j/${u.linkToken}` : null } : {}),
     // Whether they have a calendar feed, for the same people: never its address or its hash (plan-google-calendar.md).
@@ -2679,8 +2742,9 @@ function requestPersonOf(req, env) {
     const admin = hostRegistry && String(req.hostname || '').toLowerCase() === CONSOLE_HOST ? currentHostAdmin(req) : null;
     return admin ? { who: admin.key, role: 'admin' } : {};
   }
-  const user = req._user !== undefined ? req._user : auth.readSession(env.store.sessionSecret, auth.sessionToken(req), (key) => env.store.userByKey(key));
-  return user ? { who: user.key, role: logRoleOf(user) } : {};
+  const user = req._user !== undefined ? req._user : auth.readSession(env.store.sessionSecret, auth.sessionToken(req), (key) => { const found = env.store.userByKey(key); return found && sessionRecord(found); });
+  const person = user && env.store.userByKey(user.key);
+  return person ? { who: person.key, role: logRoleOf(person) } : {};
 }
 // The route a request's line holds: its pattern when one matched (and is plain), else the path's fixed shape from the words of
 // the app's own routes (refusedRoute), read once.
@@ -2872,9 +2936,9 @@ hostRouter.get('/', (_req, res) => res.sendFile(page('host.html')));
 // the lockout bypass (there is no separate role to check, unlike an environment's own admins).
 function hostMfaGate(req, admin) {
   if (!mfaOffered || adminMfaLockoutBypass) return null;
-  const enrolled = Boolean(admin.mfa);
+  const enrolled = auth.hasFactor(admin);
   if (!enrolled && !hostMfaRequired) return null;
-  const trust = auth.readSession(hostRegistry.sessionSecret, auth.sessionToken(req, auth.TRUST_COOKIE), (key, issued) => (key === admin.key && hostRegistry.findAdminByKey(key, issued) ? admin : null));
+  const trust = auth.readSession(hostRegistry.sessionSecret, auth.sessionToken(req, auth.TRUST_COOKIE), (key, issued) => (key === admin.key && hostRegistry.findAdminByKey(key, issued) ? admin : null), auth.TRUST);
   if (trust) return null;
   const purpose = enrolled ? 'verify' : 'enrol';
   return { enrol: !enrolled, pending: auth.issuePending(hostRegistry.sessionSecret, { userKey: admin.key, env: 'host', purpose }) };
@@ -2884,58 +2948,67 @@ function hostMfaSubject(req) {
   if (admin) return admin;
   const token = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = token && auth.readPending(hostRegistry.sessionSecret, token, { env: 'host', purpose: 'enrol' });
-  return pend ? hostRegistry.findAdminByKey(pend.u) : null;
+  const person = pend && hostRegistry.findAdminByKey(pend.u);
+  return person && !auth.hasFactor(person) ? person : null;
 }
-hostRouter.post('/api/host/login', (req, res) => {
-  const ip = req.ip || 'unknown';
-  if (hostLimiter.blocked(ip)) { signinLimitLine(req, hostServerLog, SIGNIN_SAY.hostLimit); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
+hostRouter.post('/api/host/login', async (req, res) => {
+  const tries = signInTries(req, hostLimiter, triedLogin(req.body));
+  if (await tries.refused()) return tooManyTries(req, res, hostServerLog, SIGNIN_SAY.hostLimit);
   const found = hostSignIn({ hostRegistry, login: req.body?.login, password: req.body?.password || '' });
   if (!found) {
-    hostLimiter.fail(ip);
+    tries.fail();
     // Who it was, for the line only, asked after the refusal is decided (as loginRefusalOf does): it changes nothing answered.
     const known = typeof req.body?.login === 'string' ? hostRegistry.findAdminByLogin(req.body.login) : null;
     signinLine(req, { status: 401, ...(known ? { reason: SIGNIN_SAY.hostWrongPassword, who: known.key, role: 'admin' } : { reason: SIGNIN_SAY.hostUnknown }) }, hostServerLog);
     return res.status(401).json({ error: 'wrong username or password' });
   }
-  hostLimiter.clear(ip);
   const gate = hostMfaGate(req, found);
   if (gate) {
     auth.setPendingCookie(req, res, gate.pending);
     return res.json({ mfaRequired: true, enrol: gate.enrol, pending: gate.pending });
   }
+  tries.clear();
   const token = auth.issueSession(hostRegistry.sessionSecret, found);
   auth.setSessionCookie(req, res, token, auth.HOST_COOKIE);
   res.json({ admin: { key: found.key, login: found.login } });
 });
-hostRouter.post('/api/host/login/verify', (req, res) => {
-  const ip = req.ip || 'unknown';
-  if (hostLimiter.blocked(ip)) { signinLimitLine(req, hostServerLog, SIGNIN_SAY.hostLimit); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
+hostRouter.post('/api/host/login/verify', async (req, res) => {
   const pendingToken = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = pendingToken && auth.readPending(hostRegistry.sessionSecret, pendingToken, { env: 'host', purpose: 'verify' });
+  const tries = signInTries(req, hostLimiter, pend ? hostRegistry.findAdminByKey(pend.u)?.login : '', { codes: true });
+  if (await tries.refused()) return tooManyTries(req, res, hostServerLog, SIGNIN_SAY.hostLimit);
   const admin = pend && hostRegistry.findAdminByKey(pend.u);
-  if (!admin || !admin.mfa) { hostLimiter.fail(ip); signinLine(req, { status: 401, reason: SIGNIN_SAY.hostStepEnded }, hostServerLog); return res.status(401).json({ error: 'sign in again' }); }
+  if (!auth.hasFactor(admin)) { tries.fail(); signinLine(req, { status: 401, reason: SIGNIN_SAY.hostStepEnded }, hostServerLog); return res.status(401).json({ error: 'sign in again' }); }
   const ok = verifyMfaCode(admin.mfa, req.body?.code, {
     onStep: (step) => hostRegistry.hostAdminMfaRecordStep(admin.key, step),
     onRecovery: (hash) => hostRegistry.hostAdminMfaSpendRecovery(admin.key, hash),
   });
-  if (!ok) { hostLimiter.fail(ip); signinLine(req, { status: 401, reason: SIGNIN_SAY.hostWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
-  hostLimiter.clear(ip);
+  if (!ok) { tries.fail(); signinLine(req, { status: 401, reason: SIGNIN_SAY.hostWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
+  tries.clear();
   const fresh = hostRegistry.findAdminByKey(admin.key);
   const token = auth.issueSession(hostRegistry.sessionSecret, fresh);
   auth.setSessionCookie(req, res, token, auth.HOST_COOKIE);
   auth.clearSessionCookie(req, res, auth.PENDING_COOKIE);
-  if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(hostRegistry.sessionSecret, fresh), auth.TRUST_COOKIE);
+  if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(hostRegistry.sessionSecret, fresh, auth.TRUST), auth.TRUST_COOKIE);
   res.json({ admin: { key: fresh.key, login: fresh.login } });
 });
-hostRouter.post('/api/host/logout', (req, res) => { auth.clearSessionCookie(req, res, auth.HOST_COOKIE); res.json({ ok: true }); });
+hostRouter.post('/api/host/logout', (req, res) => { auth.clearSessionCookie(req, res, auth.HOST_COOKIE); auth.clearSessionCookie(req, res, auth.TRUST_COOKIE); res.json({ ok: true }); });
 hostRouter.get('/api/host/me', (req, res) => {
   const found = currentHostAdmin(req);
   if (!found) return res.status(401).json({ error: 'sign in first' });
-  res.json({ admin: { key: found.key, login: found.login }, mfaEnrolled: Boolean(found.mfa), mfaRequired: mfaOffered && !adminMfaLockoutBypass && !found.mfa && hostMfaRequired, mfaOffered, mfaBypass: adminMfaLockoutBypass });
+  res.json({ admin: { key: found.key, login: found.login }, mfaEnrolled: auth.hasFactor(found), mfaRequired: mfaOffered && !adminMfaLockoutBypass && !auth.hasFactor(found) && hostMfaRequired, mfaOffered, mfaBypass: adminMfaLockoutBypass });
 });
 hostRouter.post('/api/host/me/mfa/start', requireMfaOffered, async (req, res) => {
+  if (!hostMfaSubject(req)) return res.status(401).json({ error: 'sign in first' });
+  const tries = signInTries(req, hostLimiter, hostMfaSubject(req).login, { codes: true });
+  if (auth.hasFactor(hostMfaSubject(req)) && await tries.refused()) return tooManyTries(req, res, hostServerLog, SIGNIN_SAY.hostLimit);
   const admin = hostMfaSubject(req);
   if (!admin) return res.status(401).json({ error: 'sign in first' });
+  const refusal = replaceRefusal(admin, req.body, { onStep: (step) => hostRegistry.hostAdminMfaRecordStep(admin.key, step) });
+  if (refusal) {
+    if (refusal.reason) { tries.fail(); signinLine(req, { status: refusal.status, reason: refusal.reason, who: admin.key, role: 'admin' }, hostServerLog); }
+    return res.status(refusal.status).json({ error: refusal.error });
+  }
   const secret = auth.totpSecret();
   hostRegistry.hostAdminMfaStart(admin.key, auth.encryptSecret(secret, secretsKeyBuf()));
   const otpauth = auth.otpauthUrl(PRODUCT_NAME, admin.login, secret);
@@ -2963,12 +3036,15 @@ hostRouter.post('/api/host/me/mfa/enable', requireMfaOffered, (req, res) => {
   const out = { recoveryCodes, admin: { key: fresh.key, login: fresh.login }, token };
   res.json(out);
 });
-hostRouter.post('/api/host/me/mfa/disable', requireMfaOffered, requireHostAdmin, (req, res) => {
+hostRouter.post('/api/host/me/mfa/disable', requireMfaOffered, requireHostAdmin, async (req, res) => {
+  const tries = signInTries(req, hostLimiter, currentHostAdmin(req).login, { codes: true });
+  if (await tries.refused()) return tooManyTries(req, res, hostServerLog, SIGNIN_SAY.hostLimit);
   const admin = currentHostAdmin(req);
-  if (!admin.mfa) return res.status(400).json({ error: 'no second factor to disable' });
+  if (!admin) return res.status(401).json({ error: 'sign in first' });
+  if (!auth.hasFactor(admin)) return res.status(400).json({ error: 'no second factor to disable' });
   if (hostMfaRequired && !adminMfaLockoutBypass) return res.status(403).json({ error: 'this deployment requires a second factor for host admins' });
   const ok = verifyMfaCode(admin.mfa, req.body?.code, { onStep: () => {}, onRecovery: () => {} });
-  if (!ok) { signinLine(req, { status: 401, reason: SIGNIN_SAY.disableWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
+  if (!ok) { tries.fail(); signinLine(req, { status: 401, reason: SIGNIN_SAY.disableWrongCode, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong code' }); }
   hostRegistry.hostAdminMfaDisable(admin.key);
   // Same reissue as /api/me/mfa/disable, and for the same reason.
   const token = auth.issueSession(hostRegistry.sessionSecret, hostRegistry.findAdminByKey(admin.key));
@@ -2977,10 +3053,13 @@ hostRouter.post('/api/host/me/mfa/disable', requireMfaOffered, requireHostAdmin,
 });
 // The lockout bypass's own way back in for a host admin: no code, just the account's own password (mirrors
 // POST /api/me/mfa/reset).
-hostRouter.post('/api/host/me/mfa/reset', requireMfaOffered, requireHostAdmin, (req, res) => {
-  const admin = currentHostAdmin(req);
+hostRouter.post('/api/host/me/mfa/reset', requireMfaOffered, requireHostAdmin, async (req, res) => {
   if (!adminMfaLockoutBypass) return res.status(403).json({ error: 'the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on' });
-  if (!auth.checkPassword(req.body?.password || '', admin.passwordHash)) { signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong password' }); }
+  const tries = signInTries(req, hostLimiter, currentHostAdmin(req).login);
+  if (await tries.refused()) return tooManyTries(req, res, hostServerLog, SIGNIN_SAY.hostLimit);
+  const admin = currentHostAdmin(req);
+  if (!admin) return res.status(401).json({ error: 'sign in first' });
+  if (!auth.checkPassword(req.body?.password || '', admin.passwordHash)) { tries.fail(); signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, who: admin.key, role: 'admin' }, hostServerLog); return res.status(401).json({ error: 'wrong password' }); }
   hostRegistry.hostAdminMfaDisable(admin.key);
   const token = auth.issueSession(hostRegistry.sessionSecret, hostRegistry.findAdminByKey(admin.key));
   auth.setSessionCookie(req, res, token, auth.HOST_COOKIE);
@@ -3620,7 +3699,7 @@ async function withDemoRun(env, slug, envWord, run, { doing = 'added', keepStand
       user,
       base: `http://127.0.0.1:${listener.address().port}`,
       headers: { host: `${slug}.${BASE_DOMAIN}`, [DEMO_RUN_HEADER]: mark },
-      session: { cookie: `${auth.COOKIE}=${auth.issueSession(env.store.sessionSecret, user)}` },
+      session: { cookie: `${auth.COOKIE}=${issueUserSession(user, env.store.sessionSecret)}` },
     });
   } finally {
     demoRuns.delete(slug);
@@ -5133,13 +5212,18 @@ app.get('/j/:token', (req, res) => {
     auth.setPendingCookie(req, res, gate.pending);
     return res.redirect(`/login/${gate.enrol ? 'enrol' : 'verify'}`);
   }
-  auth.setSessionCookie(req, res, auth.issueSession(store.sessionSecret, user));
+  auth.setSessionCookie(req, res, issueUserSession(user));
   setEnvHint(req, res);
   res.redirect('/');
 });
 
-app.get('/logout', (req, res) => {
+// Signing out forgets this browser for two-step sign-in too: the next sign-in here asks for a code again.
+function signOutCookies(req, res) {
   auth.clearSessionCookie(req, res);
+  auth.clearSessionCookie(req, res, auth.TRUST_COOKIE);
+}
+app.get('/logout', (req, res) => {
+  signOutCookies(req, res);
   res.redirect('/login');
 });
 
@@ -5480,6 +5564,8 @@ const SIGNIN_SAY = Object.freeze({
   wrongCode: 'A wrong code at the second step of a sign-in.',
   enrolWrongCode: 'A wrong code while turning on two-step sign-in.',
   disableWrongCode: 'A wrong code while turning off two-step sign-in.',
+  replaceWrongCode: 'A wrong code while replacing two-step sign-in.',
+  replaceWrongPassword: 'A wrong password while replacing two-step sign-in.',
   resetWrongPassword: 'A wrong password for the lockout bypass, which turns two-step sign-in off.',
   firstPasswordLink: 'A first-password link that had expired, was used already or is not known.',
   firstPasswordStep: 'A first password was not set: its step had ended, was used already or named another account.',
@@ -5519,16 +5605,15 @@ function loginRefusalOf(login) {
   return { reason: SIGNIN_SAY.unknownAccount };
 }
 
-app.post('/api/login', (req, res) => {
-  const ip = req.ip || 'unknown';
-  if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
+app.post('/api/login', async (req, res) => {
+  const tries = signInTries(req, limiter, triedLogin(req.body));
+  if (await tries.refused()) return tooManyTries(req, res);
   const user = signInWithPassword({ store, hostRegistry, login: req.body?.login, password: req.body?.password || '' });
   if (!user) {
-    limiter.fail(ip);
+    tries.fail();
     signinLine(req, { status: 401, ...loginRefusalOf(req.body?.login) });
     return res.status(401).json({ error: 'wrong username or password' });
   }
-  limiter.clear(ip);
   const gate = mfaGate(req, user);
   if (gate?.refuse) {
     signinLine(req, { status: 403, reason: SIGNIN_SAY.hostStepMissing, ...signinPerson(user) });
@@ -5538,7 +5623,8 @@ app.post('/api/login', (req, res) => {
     auth.setPendingCookie(req, res, gate.pending);
     return res.json({ mfaRequired: true, enrol: gate.enrol, pending: gate.pending });
   }
-  const token = auth.issueSession(store.sessionSecret, user);
+  tries.clear();
+  const token = issueUserSession(user);
   auth.setSessionCookie(req, res, token);
   setEnvHint(req, res);
   res.json({ user: publicUser(req, user, { self: true }), token });
@@ -5548,31 +5634,31 @@ app.post('/api/login', (req, res) => {
 // whoever the pending token (the cookie, or the body for a caller that cannot rely on one) names. On success
 // the real session, plus a trusted-browser cookie when asked -- same shape and cookie handling as a plain
 // sign-in from here on. Rate-limited the same way a wrong password is.
-app.post('/api/login/verify', (req, res) => {
-  const ip = req.ip || 'unknown';
-  if (limiter.blocked(ip)) { signinLimitLine(req); return res.status(429).json({ error: 'too many attempts, try again in a few minutes' }); }
+app.post('/api/login/verify', async (req, res) => {
   const pendingToken = req.body?.pending || auth.parseCookies(req.get('cookie'))[auth.PENDING_COOKIE] || null;
   const pend = pendingToken && auth.readPending(store.sessionSecret, pendingToken, { env: currentEnvironment().slug || '', purpose: 'verify' });
+  const tries = signInTries(req, limiter, pend ? store.userByKey(pend.u)?.login : '', { codes: true });
+  if (await tries.refused()) return tooManyTries(req, res);
   const user = pend && store.userByKey(pend.u);
   // The factor checked: the person's own, or for the host admin's stand-in the host admin's own from the console (#422).
   const factor = user ? stepFactor(user) : null;
   if (!user || !factor.mfa) {
-    limiter.fail(ip);
+    tries.fail();
     signinLine(req, { status: 401, reason: SIGNIN_SAY.stepEnded });
     return res.status(401).json({ error: 'sign in again' });
   }
   const ok = verifyMfaCode(factor.mfa, req.body?.code, factor);
   if (!ok) {
-    limiter.fail(ip);
+    tries.fail();
     signinLine(req, { status: 401, reason: SIGNIN_SAY.wrongCode, ...signinPerson(user) });
     return res.status(401).json({ error: 'wrong code' });
   }
-  limiter.clear(ip);
+  tries.clear();
   const fresh = store.userByKey(user.key);
-  const token = auth.issueSession(store.sessionSecret, fresh);
+  const token = issueUserSession(fresh);
   auth.setSessionCookie(req, res, token);
   auth.clearSessionCookie(req, res, auth.PENDING_COOKIE);
-  if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(store.sessionSecret, stepFactor(fresh).trustAs), auth.TRUST_COOKIE);
+  if (req.body?.remember) auth.setSessionCookie(req, res, auth.issueSession(store.sessionSecret, stepFactor(fresh).trustAs, auth.TRUST), auth.TRUST_COOKIE);
   setEnvHint(req, res);
   res.json({ user: publicUser(req, fresh, { self: true }), token });
 });
@@ -5594,7 +5680,6 @@ app.post('/api/login/first-password', (req, res, next) => {
     signinLine(req, { status: 401, reason: SIGNIN_SAY.firstPasswordLink });
     return res.status(401).json({ error: FIRST_PASSWORD_DEAD });
   }
-  limiter.clear(ip);
   auth.setPendingCookie(req, res, auth.issuePending(store.sessionSecret, { userKey: claimed.user.key, env: currentEnvironment().slug || '', purpose: 'first-password', claim: claimed.claim }));
   res.json({ login: claimed.user.login, displayName: claimed.user.displayName, environmentName: store.settings.environmentName });
 });
@@ -5623,14 +5708,13 @@ app.post('/api/login/first-password/set', (req, res, next) => {
     signinLine(req, { status: 401, reason: SIGNIN_SAY.firstPasswordStep, ...signinPerson(user) });
     return res.status(401).json({ error: FIRST_PASSWORD_DEAD });
   }
-  limiter.clear(ip);
   const gate = mfaGate(req, fresh);
   if (gate) {
     auth.setPendingCookie(req, res, gate.pending); // replaces the first-password step with the second step's
     return res.json({ mfaRequired: true, enrol: gate.enrol });
   }
   auth.clearSessionCookie(req, res, auth.PENDING_COOKIE);
-  auth.setSessionCookie(req, res, auth.issueSession(store.sessionSecret, fresh));
+  auth.setSessionCookie(req, res, issueUserSession(fresh));
   setEnvHint(req, res);
   res.json({ user: publicUser(req, fresh, { self: true }) });
 });
@@ -5645,7 +5729,7 @@ app.post('/api/register', (req, res) => {
   const { login, displayName, password } = req.body || {};
   if (!password) throw new StoreError('a password is required');
   const user = store.addUser({ login, displayName, role: 'member', passwordHash: auth.hashPassword(password) });
-  const token = auth.issueSession(store.sessionSecret, user);
+  const token = issueUserSession(user);
   auth.setSessionCookie(req, res, token);
   setEnvHint(req, res);
   res.status(201).json({ user: publicUser(req, user, { self: true }) });
@@ -5675,14 +5759,14 @@ app.post('/api/invites/:token/accept', (req, res) => {
     if (space) store.updateSpace(spaceId, { members: [...space.members, user.key] });
   }
   store.removeInvite(invite.token);
-  const token = auth.issueSession(store.sessionSecret, user);
+  const token = issueUserSession(user);
   auth.setSessionCookie(req, res, token);
   setEnvHint(req, res);
   res.status(201).json({ user: publicUser(req, user, { self: true }) });
 });
 
 app.post('/api/logout', (req, res) => {
-  auth.clearSessionCookie(req, res);
+  signOutCookies(req, res);
   res.json({ ok: true });
 });
 
@@ -5700,8 +5784,8 @@ app.get('/api/me', requireUser, (req, res) => {
     // else's own account too); mfaRequired is this session's own -- the policy asks something of this person
     // that they have not met yet, so the profile page can show the inline enrolment banner -- and overrides
     // branding()'s own environment-wide mfaRequired above. mfaBypass is only ever true for this exact caller.
-    mfaEnrolled: Boolean(user.mfa),
-    mfaRequired: !user.mfa && mfaPolicyRequires(user),
+    mfaEnrolled: auth.hasFactor(user),
+    mfaRequired: !auth.hasFactor(user) && mfaPolicyRequires(user),
     mfaBypass: mfaBypassApplies(user),
     // Their own linked GitHub account ({ login } or null) and whether one can be linked here (plan-github-full-sync.md, section 4).
     ...githubMeView(user),
@@ -6026,11 +6110,20 @@ app.delete('/api/me/spaces/:spaceId/pin', noGuestPins, requireUser, (req, res) =
 
 // Enrolment (documentation/plans/plan-mfa.md): for the signed-in person, or -- with no session yet -- whoever
 // holds a valid 'enrol' pending token (mfaSubject covers both). start makes a new secret, kept unconfirmed
-// until enable; another start simply replaces it. enable confirms it, makes the recovery codes (shown once,
+// until enable; another start simply replaces it. Someone who has a factor already gives their password or a code from it to
+// start (replaceRefusal), so an open session alone never changes how the account signs in. enable confirms it, makes the recovery codes (shown once,
 // never again), and -- when there was no session to begin with -- signs the person in with the same answer.
 app.post('/api/me/mfa/start', requireMfaOffered, async (req, res) => {
+  if (!mfaSubject(req)) return res.status(401).json({ error: 'sign in first' });
+  const tries = signInTries(req, limiter, mfaSubject(req).login, { codes: true });
+  if (auth.hasFactor(mfaSubject(req)) && await tries.refused()) return tooManyTries(req, res);
   const user = mfaSubject(req);
   if (!user) return res.status(401).json({ error: 'sign in first' });
+  const refusal = replaceRefusal(user, req.body, { onStep: (step) => store.mfaRecordStep(user.key, step) });
+  if (refusal) {
+    if (refusal.reason) { tries.fail(); signinLine(req, { status: refusal.status, reason: refusal.reason, ...signinPerson(user) }); }
+    return res.status(refusal.status).json({ error: refusal.error });
+  }
   const secret = auth.totpSecret();
   store.mfaStart(user.key, auth.encryptSecret(secret, secretsKeyBuf()));
   const otpauth = auth.otpauthUrl(store.settings.environmentName, user.login, secret);
@@ -6057,7 +6150,7 @@ app.post('/api/me/mfa/enable', requireMfaOffered, (req, res) => {
   // caller's session cookie was issued under the old stamp and would otherwise silently stop working the
   // moment this answers, logging them out of the enrolment they just finished. Always reissued, whether or
   // not there was a session to begin with (the pending-enrol-token caller had none at all).
-  const token = auth.issueSession(store.sessionSecret, fresh);
+  const token = issueUserSession(fresh);
   auth.setSessionCookie(req, res, token);
   auth.clearSessionCookie(req, res, auth.PENDING_COOKIE);
   const out = { recoveryCodes, user: publicUser(req, fresh, { self: true }), token };
@@ -6068,20 +6161,23 @@ app.post('/api/me/mfa/enable', requireMfaOffered, (req, res) => {
 });
 // Refused when the policy requires a factor for this person -- they may only replace it (start, then
 // enable), never go without one while it is required.
-app.post('/api/me/mfa/disable', requireMfaOffered, requireUser, (req, res) => {
+app.post('/api/me/mfa/disable', requireMfaOffered, requireUser, async (req, res) => {
+  const tries = signInTries(req, limiter, currentUser(req).login, { codes: true });
+  if (await tries.refused()) return tooManyTries(req, res);
   const user = currentUser(req);
-  if (!user.mfa) return res.status(400).json({ error: 'no second factor to disable' });
+  if (!user) return res.status(401).json({ error: 'sign in first' });
+  if (!auth.hasFactor(user)) return res.status(400).json({ error: 'no second factor to disable' });
   if (mfaPolicyRequires(user)) return res.status(403).json({ error: `this ${word('environment')} requires a second factor for your account` });
   const ok = verifyMfaCode(user.mfa, req.body?.code, {
     onStep: () => {}, // about to be disabled outright -- recording the step used is pointless
     onRecovery: () => {},
   });
-  if (!ok) { signinLine(req, { status: 401, reason: SIGNIN_SAY.disableWrongCode, ...signinPerson(user) }); return res.status(401).json({ error: 'wrong code' }); }
+  if (!ok) { tries.fail(); signinLine(req, { status: 401, reason: SIGNIN_SAY.disableWrongCode, ...signinPerson(user) }); return res.status(401).json({ error: 'wrong code' }); }
   store.mfaDisable(user.key);
   // Disabling changes this account's own userStamp too (mfa.version was folded in, now gone entirely), which
   // would otherwise silently sign this very request's own session out along with the factor -- reissued so
   // disabling stays a smooth, in-session action rather than an accidental sign-out.
-  const token = auth.issueSession(store.sessionSecret, store.userByKey(user.key));
+  const token = issueUserSession(store.userByKey(user.key));
   auth.setSessionCookie(req, res, token);
   res.json({ ok: true, token });
 });
@@ -6089,16 +6185,20 @@ app.post('/api/me/mfa/disable', requireMfaOffered, requireUser, (req, res) => {
 // owner who has a second factor but lost the means to produce a code at all. Only while ADMIN_MFA_LOCKOUT_BYPASS is on,
 // and only for an owner (documentation/plans/plan-mfa.md, "Regaining access"); the host admin's own cross
 // sign-in has no real factor of its own, so it is excluded the same way mfaBypassApplies excludes it.
-app.post('/api/me/mfa/reset', requireMfaOffered, requireUser, (req, res) => {
-  const user = currentUser(req);
+app.post('/api/me/mfa/reset', requireMfaOffered, requireUser, async (req, res) => {
   if (!adminMfaLockoutBypass) return res.status(403).json({ error: 'the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on' });
-  if (!mfaBypassApplies(user)) return res.status(403).json({ error: `only ${word('owner', { a: true })} or the admin can use the lockout bypass` });
+  if (!mfaBypassApplies(currentUser(req))) return res.status(403).json({ error: `only ${word('owner', { a: true })} or the admin can use the lockout bypass` });
+  const tries = signInTries(req, limiter, currentUser(req).login);
+  if (await tries.refused()) return tooManyTries(req, res);
+  const user = currentUser(req);
+  if (!user) return res.status(401).json({ error: 'sign in first' });
   if (!auth.checkPassword(req.body?.password || '', user.passwordHash)) {
+    tries.fail();
     signinLine(req, { status: 401, reason: SIGNIN_SAY.resetWrongPassword, ...signinPerson(user) });
     return res.status(401).json({ error: 'wrong password' });
   }
   store.mfaDisable(user.key);
-  const token = auth.issueSession(store.sessionSecret, store.userByKey(user.key));
+  const token = issueUserSession(store.userByKey(user.key));
   auth.setSessionCookie(req, res, token);
   res.json({ ok: true, token });
 });

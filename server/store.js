@@ -16,6 +16,7 @@ const path = require('path');
 const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const words = require('./words');
+const { newSignOut, hasFactor } = require('./auth');
 const { shortProductName } = require('./product-name');
 const { Layouts, cleanTabs, tabsOf, isSavedLayoutId } = require('./layouts');
 const { isDeclaredShape } = require('./module-workspaces');
@@ -1200,6 +1201,8 @@ class Store {
       hostAdmin: Boolean(u.hostAdmin),
       linkToken: !u.hostAdmin && !agent && typeof u.linkToken === 'string' && u.linkToken ? u.linkToken : null,
       mfa: u.hostAdmin || agent ? null : sanitizeMfa(u.mfa),
+      // Their sign-out mark (auth.userStamp): replaced by every change to how they sign in; left off until the first.
+      ...(!u.hostAdmin && !agent && typeof u.signOut === 'string' && u.signOut ? { signOut: u.signOut } : {}),
       // An agent account, and whether its owner turned it off (its token answers 401 while it is); left off for a person.
       // `kind: "setup"` marks a set-up agent (plan-admin-agent.md, decision 1), chosen when it is made and never changed;
       // absent for the ordinary agent and for every person. `onBehalfOf`: the key of the ordinary agent's person.
@@ -2541,6 +2544,7 @@ class Store {
     }
     if (patch.passwordHash !== undefined) draft.passwordHash = patch.passwordHash || null;
     if (patch.linkToken !== undefined) draft.linkToken = patch.linkToken || null;
+    if (draft.passwordHash !== user.passwordHash || draft.linkToken !== user.linkToken) draft.signOut = newSignOut();
     Object.assign(user, draft);
     if (user.passwordHash) delete user.firstPassword; // a password set any other way ends a first-password link
     this.save();
@@ -2821,6 +2825,7 @@ class Store {
     if (typeof claim !== 'string' || !user.firstPassword?.claim || user.firstPassword.claim !== claim) return null;
     if (typeof passwordHash !== 'string' || !passwordHash) return null;
     user.passwordHash = passwordHash;
+    user.signOut = newSignOut();
     delete user.firstPassword;
     this.save();
     return user;
@@ -2851,16 +2856,18 @@ class Store {
     if (!user) throw new StoreError('no such user', 404);
     if (!user.mfa?.pending) throw new StoreError('start enrolment first');
     user.mfa = { secret: user.mfa.pending.secret, enrolledAt: new Date().toISOString(), recovery: recoveryHashes, version: (user.mfa.version || 0) + 1, lastStep: null, pending: null };
+    user.signOut = newSignOut();
     this.save();
     return user.mfa;
   }
 
-  // Removes the factor entirely -- by the person themselves (a correct code) or an admin's reset. Nulling it
-  // out is itself what signs that person out everywhere: userStamp folds in mfa.version, which only exists
-  // on a non-null mfa, so the stamp changes the moment this runs (documentation/plans/plan-mfa.md, "Resetting").
+  // Removes the factor entirely -- by the person themselves (a correct code) or an admin's reset. The new
+  // sign-out mark is what signs that person out everywhere, and keeps every earlier session and trusted browser
+  // out when a factor is set up again (documentation/plans/plan-mfa.md, "Resetting").
   mfaDisable(key) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
+    if (hasFactor(user)) user.signOut = newSignOut(); // none to remove: nobody is signed out
     user.mfa = null;
     this.save();
   }
@@ -2882,6 +2889,7 @@ class Store {
     if (!user?.mfa) return;
     user.mfa.recovery = user.mfa.recovery.filter((h) => h !== hash);
     user.mfa.version = (user.mfa.version || 0) + 1;
+    user.signOut = newSignOut();
     this.save();
   }
 
@@ -2919,7 +2927,7 @@ class Store {
     if (user.hostAdmin) throw new StoreError("this account is the host admin's");
     if (user.agent) throw new StoreError(AGENT_CANT_BE);
     user.role = 'admin';
-    if (passwordHash !== undefined) user.passwordHash = passwordHash;
+    if (passwordHash !== undefined) Object.assign(user, { passwordHash, signOut: newSignOut() });
     this.save();
     return user;
   }

@@ -9,6 +9,7 @@ const { writePrivate } = require('./private-files');
 const path = require('path');
 const crypto = require('crypto');
 const { cleanText, cleanLogin, randomToken, sanitizeMfa } = require('./store');
+const { newSignOut, hasFactor } = require('./auth');
 const { applyManagedFields, sealKey, openKey, MANAGED_PROVIDERS } = require('./ai');
 
 class HostError extends Error {
@@ -241,7 +242,7 @@ class HostRegistry {
       },
       hostAdmins: Array.isArray(raw.hostAdmins)
         ? raw.hostAdmins.filter((a) => a && typeof a.key === 'string' && typeof a.login === 'string' && typeof a.passwordHash === 'string')
-          .map((a) => ({ key: a.key, login: a.login, passwordHash: a.passwordHash, mfa: sanitizeMfa(a.mfa), ...(a.off === true ? { off: true } : {}), ...(Number.isFinite(a.cut) ? { cut: a.cut } : {}) }))
+          .map((a) => ({ key: a.key, login: a.login, passwordHash: a.passwordHash, mfa: sanitizeMfa(a.mfa), ...(typeof a.signOut === 'string' && a.signOut ? { signOut: a.signOut } : {}), ...(a.off === true ? { off: true } : {}), ...(Number.isFinite(a.cut) ? { cut: a.cut } : {}) }))
         : [],
       // The host admin ADMIN_LOGIN named at the last start (setEnvAdmin), by key.
       envAdmin: typeof raw.envAdmin === 'string' ? raw.envAdmin : null,
@@ -597,7 +598,7 @@ class HostRegistry {
 
   // host admins -----------------------------------------------------------------------------------------------
   listAdmins() {
-    return this.data.hostAdmins.map((a) => ({ key: a.key, login: a.login, mfaEnrolled: Boolean(a.mfa), ...(a.off ? { off: true } : {}) }));
+    return this.data.hostAdmins.map((a) => ({ key: a.key, login: a.login, mfaEnrolled: hasFactor(a), ...(a.off ? { off: true } : {}) }));
   }
 
   // The host admin with this login or key who may act: never a switched-off one (setEnvAdmin), nor, for a session issued
@@ -621,7 +622,9 @@ class HostRegistry {
     if (!clean) throw new HostError('a login is required');
     const taken = this.adminRecord(clean);
     if (taken) throw new HostError(taken.off ? 'that login is a switched-off host admin: remove it first, or name it in ADMIN_LOGIN' : 'that login is already a host admin', 409);
-    const admin = { key: randomKey(), login: clean, passwordHash, mfa: null };
+    // `signOut` (auth.userStamp): from the first, so a session at an environment of an earlier host admin with this login
+    // is never this one's.
+    const admin = { key: randomKey(), login: clean, passwordHash, mfa: null, signOut: newSignOut() };
     this.data.hostAdmins.push(admin);
     this.save();
     return { key: admin.key, login: admin.login, mfaEnrolled: false };
@@ -632,6 +635,7 @@ class HostRegistry {
     const admin = this.data.hostAdmins.find((a) => a.key === key);
     if (!admin) throw new HostError('no such host admin', 404);
     admin.passwordHash = passwordHash;
+    admin.signOut = newSignOut();
     this.save();
   }
 
@@ -678,6 +682,7 @@ class HostRegistry {
     if (!admin) throw new HostError('no such host admin', 404);
     if (!admin.mfa?.pending) throw new HostError('start enrolment first');
     admin.mfa = { secret: admin.mfa.pending.secret, enrolledAt: new Date().toISOString(), recovery: recoveryHashes, version: (admin.mfa.version || 0) + 1, lastStep: null, pending: null };
+    admin.signOut = newSignOut();
     this.save();
     return admin.mfa;
   }
@@ -685,6 +690,7 @@ class HostRegistry {
   hostAdminMfaDisable(key) {
     const admin = this.findAdminByKey(key);
     if (!admin) throw new HostError('no such host admin', 404);
+    if (hasFactor(admin)) admin.signOut = newSignOut(); // none to remove: nobody is signed out
     admin.mfa = null;
     this.save();
   }
@@ -701,6 +707,7 @@ class HostRegistry {
     if (!admin?.mfa) return;
     admin.mfa.recovery = admin.mfa.recovery.filter((h) => h !== hash);
     admin.mfa.version = (admin.mfa.version || 0) + 1;
+    admin.signOut = newSignOut();
     this.save();
   }
 }

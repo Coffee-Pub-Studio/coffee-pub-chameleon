@@ -5,7 +5,9 @@
 // Sessions are signed cookies (no server-side session table): the cookie
 // carries the user key and the issue time, plus an HMAC over both. Logging
 // out just clears the cookie. Deleting a user or changing their password
-// invalidates their sessions because the signature covers a per-user stamp.
+// invalidates their sessions because the signature covers a per-user stamp, and
+// every such change also gives the account a new random sign-out mark
+// (newSignOut), so a stamp that has ended never comes back.
 
 const crypto = require('crypto');
 
@@ -19,10 +21,11 @@ const HOST_COOKIE = 'host_session';
 const SESSION_DAYS = 30;
 // Two-step sign-in (documentation/plans/plan-mfa.md): the short-lived cookie carrying which person is mid-way
 // through the second step (PENDING_MINUTES), and the "remember this browser" cookie (TRUST_COOKIE) that skips
-// it next time -- same shape and lifetime as a real session (see issueSession/readSession below, reused for
-// it directly), just under its own name so it can never be mistaken for one.
+// it next time -- same lifetime as a real session and made by the same functions (issueSession/readSession
+// below), under its own name and with its own purpose signed into it (TRUST), so neither is ever read as the other.
 const PENDING_COOKIE = 'mfa_pending';
 const TRUST_COOKIE = 'mfa_trust';
+const TRUST = 'trust'; // the purpose signed into a remembered browser's value; a session's has none
 const PENDING_MINUTES = 10;
 
 // Every scrypt run in this file goes through here, so scryptRuns() can count them: the seam tools/check-signin-timing.mjs
@@ -63,24 +66,37 @@ function checkPassword(password, stored) {
   return real && same;
 }
 
-// Per-user stamp folded into the session signature, so a password change, a link regeneration, or a second
-// factor being enrolled, reset or newly required (mfa.version, folded in here too -- documentation/plans/
-// plan-mfa.md) logs the user out everywhere, trusted browsers included (mfa_trust is issued and read with
-// this same function, see TRUST_COOKIE below).
+// Per-user stamp folded into the session signature, so a password change, a link made or turned off, or a second
+// factor being enrolled, reset or recovered from (documentation/plans/plan-mfa.md) logs the user out everywhere,
+// trusted browsers included (mfa_trust is issued and read with this same function). The first three parts can return
+// to an earlier value (no link, no factor); `signOut`, a random mark each of those changes replaces (newSignOut), never
+// does. An account with no such change yet has none, and its stamp is the first three alone.
 function userStamp(user) {
-  return crypto.createHash('sha256').update(`${user.passwordHash || ''}|${user.linkToken || ''}|${user.mfa?.version || 0}`).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(`${user.passwordHash || ''}|${user.linkToken || ''}|${user.mfa?.version || 0}${user.signOut ? `|${user.signOut}` : ''}`).digest('hex').slice(0, 16);
+}
+
+// A new sign-out mark for an account record: whoever changes how the account signs in puts it on `signOut`.
+function newSignOut() {
+  return crypto.randomBytes(12).toString('hex');
+}
+
+// Whether this account (or host admin) has a second factor: one whose secret was confirmed with a code. A set-up begun and
+// not finished (only `mfa.pending`) is none: no code could pass it.
+function hasFactor(account) {
+  return Boolean(account?.mfa?.secret);
 }
 
 function sign(secret, payload) {
   return crypto.createHmac('sha256', secret).update(payload).digest('base64url');
 }
 
-function issueSession(secret, user) {
-  const payload = Buffer.from(JSON.stringify({ u: user.key, s: userStamp(user), t: Date.now() })).toString('base64url');
+// A session, or with `purpose` (TRUST) a value good for that alone; readSession takes only the purpose it is asked for.
+function issueSession(secret, user, purpose) {
+  const payload = Buffer.from(JSON.stringify({ u: user.key, s: userStamp(user), t: Date.now(), ...(purpose ? { p: purpose } : {}) })).toString('base64url');
   return `${payload}.${sign(secret, payload)}`;
 }
 
-function readSession(secret, token, lookup) {
+function readSession(secret, token, lookup, purpose) {
   if (typeof token !== 'string') return null;
   const dot = token.indexOf('.');
   if (dot < 0) return null;
@@ -94,6 +110,7 @@ function readSession(secret, token, lookup) {
   } catch (err) {
     return null;
   }
+  if ((data.p || '') !== (purpose || '')) return null;
   if (typeof data.t !== 'number' || Date.now() - data.t > SESSION_DAYS * 86400000) return null;
   const user = lookup(data.u, data.t); // `t`, when it was issued: for a lookup that ends sessions older than something
   if (!user || userStamp(user) !== data.s) return null;
@@ -353,24 +370,24 @@ function recoveryCodes(count = 10) {
   return Array.from({ length: count }, randomRecoveryCode);
 }
 
-// A handful of failed logins per address, then a cool-down.
+// Memory stays bounded however many distinct keys ask: past 1000 entries the ended ones go, and past 10000 the oldest go
+// whatever their age. Map keeps insertion order, so the first keys are the oldest.
+function pruneTries(entries, ended) {
+  if (entries.size <= 1000) return;
+  for (const [key, entry] of entries) if (ended(entry)) entries.delete(key);
+  for (const key of entries.keys()) {
+    if (entries.size <= 10000) break;
+    entries.delete(key);
+  }
+}
+
+// A handful of failed logins per address, then a cool-down. `who` (optional) is the account a failure was aimed at: clear
+// takes back only that account's failures, so one account's sign-in never wipes the count of guesses at another.
 class LoginLimiter {
   constructor(max = 10, windowMs = 15 * 60000) {
     this.max = max;
     this.windowMs = windowMs;
     this.hits = new Map();
-  }
-
-  // Memory stays bounded however many distinct addresses ask: past 1000 entries the expired ones go, and past 10000
-  // the oldest go whatever their age. Map keeps insertion order, so the first keys are the oldest.
-  prune() {
-    if (this.hits.size <= 1000) return;
-    const now = Date.now();
-    for (const [key, entry] of this.hits) if (now - entry.first > this.windowMs) this.hits.delete(key);
-    for (const key of this.hits.keys()) {
-      if (this.hits.size <= 10000) break;
-      this.hits.delete(key);
-    }
   }
 
   blocked(ip) {
@@ -383,18 +400,50 @@ class LoginLimiter {
     return entry.count >= this.max;
   }
 
-  fail(ip) {
-    const entry = this.hits.get(ip);
+  fail(ip, who = '') {
+    let entry = this.hits.get(ip);
     if (!entry || Date.now() - entry.first > this.windowMs) {
       this.hits.delete(ip);
-      this.hits.set(ip, { first: Date.now(), count: 1 });
-      this.prune();
+      entry = { first: Date.now(), count: 0, by: new Map() };
+      this.hits.set(ip, entry);
+      pruneTries(this.hits, (e) => Date.now() - e.first > this.windowMs);
     }
-    else entry.count += 1;
+    entry.count += 1;
+    entry.by.set(who, (entry.by.get(who) || 0) + 1);
   }
 
-  clear(ip) {
-    this.hits.delete(ip);
+  clear(ip, who = '') {
+    const entry = this.hits.get(ip);
+    if (!entry) return;
+    entry.count -= entry.by.get(who) || 0;
+    entry.by.delete(who);
+    if (entry.count <= 0) this.hits.delete(ip);
+  }
+}
+
+// How long a try at one account waits, whichever address it comes from: nothing for the first `free` wrong ones, then 1
+// second, doubling to `maxMs`, until `windowMs` has passed with no wrong one. It only ever slows: a try is never refused here,
+// so nobody can lock someone else out by guessing at their account. Nothing clears it early, a right sign-in included.
+class SlowDown {
+  constructor(free = 10, maxMs = 8000, windowMs = 15 * 60000) {
+    this.free = free;
+    this.maxMs = maxMs;
+    this.windowMs = windowMs;
+    this.hits = new Map();
+  }
+
+  wait(key) {
+    const entry = this.hits.get(key);
+    if (!entry || Date.now() - entry.last > this.windowMs || entry.count < this.free) return 0;
+    return Math.min(this.maxMs, 1000 * 2 ** Math.min(20, entry.count - this.free));
+  }
+
+  fail(key) {
+    const entry = this.hits.get(key);
+    const count = entry && Date.now() - entry.last <= this.windowMs ? entry.count : 0;
+    this.hits.delete(key); // set again below, so the longest quiet is first
+    this.hits.set(key, { last: Date.now(), count: count + 1 });
+    pruneTries(this.hits, (e) => Date.now() - e.last > this.windowMs);
   }
 }
 
@@ -403,6 +452,9 @@ module.exports = {
   HOST_COOKIE,
   PENDING_COOKIE,
   TRUST_COOKIE,
+  TRUST,
+  newSignOut,
+  hasFactor,
   hashPassword,
   checkPassword,
   scryptRuns,
@@ -433,4 +485,5 @@ module.exports = {
   decryptSecret,
   recoveryCodes,
   LoginLimiter,
+  SlowDown,
 };
