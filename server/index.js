@@ -2311,7 +2311,8 @@ function maySeeGuestLink(user, space) {
 // someone who may enter the space, and by its owners through Set up's read and their PATCH's answer.
 // So is the space's own set of phases with its switch and the ones it took out (plan-space-phases.md): anyone else reads the phases in
 // force (/look, GET /api/spaces/:id/phases, a module's context), and hidden ones are nobody's to be told but Set up's.
-const EDITORS_READ = ['budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
+// Who made the space and its guest link (ownerMade, guestLinkByOwner) is the server's own to go by.
+const EDITORS_READ = ['ownerMade', 'guestLinkByOwner', 'budget', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'phaseSet', 'phasesOff', 'phasesGone'];
 function withoutBudget(space) {
   if (!space || !EDITORS_READ.some((k) => k in space)) return space;
   return Object.fromEntries(Object.entries(space).filter(([k]) => !EDITORS_READ.includes(k)));
@@ -2373,7 +2374,8 @@ function moderates(user, space) {
 // of that space), without the budget for anyone else (a member's guest link).
 const answeredSpace = (req, space) => {
   const user = currentUser(req);
-  return withTone(hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(space) : withoutBudget(space));
+  const own = space.guestToken && !maySeeGuestLink(user, space) ? { ...space, guestToken: null, guestLinkByOwner: undefined } : space;
+  return withTone(hasOwnerRights(user) || moderates(user, space) ? withWelcomeChoice(own) : withoutBudget(own));
 };
 // A space as its editors read it: the welcome note's "how often" always stated, the default ones too (stored as nothing).
 function withWelcomeChoice(space) {
@@ -6761,11 +6763,11 @@ function mayAddPerson(user) {
   const ties = tiesOf(user);
   return (key) => key === user.key || (ties.tied(key) && !store.friends.blocked(key, user.key));
 }
-// Who presence tells a person is online: their ties, and the others in a conversation with them. Null for anyone without an account.
+// Who presence tells a person is online: their ties, and the others in a conversation with them (not one either has left or said no to). Null for anyone without an account.
 function tiesForPresence(user) {
   if (!user) return null;
   const ties = tiesOf(user);
-  const talking = new Set(store.asides.filter((a) => isAsidePerson(a, user)).flatMap((a) => a.members));
+  const talking = new Set(store.asides.filter((a) => isInAside(user.key, a)).flatMap((a) => a.members.filter((key) => isInAside(key, a))));
   return (key) => ties.tied(key) || talking.has(key);
 }
 // Whether `user` finds `other` on the Members page: never themselves or an agent; everyone while the owner shows everyone, else
@@ -7213,7 +7215,7 @@ app.post('/api/spaces', (req, res) => {
   const { name, description, members, profile, link, linkIcon, template, starter: wanted } = body;
   // `starter: false` makes the space without its template's starter content (the demo loader's own space).
   if (wanted !== undefined && typeof wanted !== 'boolean') return res.status(400).json({ error: 'starter must be true or false.' });
-  const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key });
+  const made = store.addSpace({ name, description, members, profile, link, linkIcon, template, creator: user.key, byMember: !owner });
   if (!owner) store.setSpacePrefs(user.key, made.id, { permissions: { moderator: true } });
   tellAdded(addedNotices.membersChanged({ space: made, before: [], after: made.members, by: user.key, byName: addedByName(user), userByKey: addedUsers }));
   // Its template's starter content, once, as the person who made it (fillStarter). Nothing awaits between the two, so
@@ -7434,13 +7436,15 @@ function requireSpaceMember(req, res, next) {
   next();
 }
 // Managing the link needs Can Invite for that space (owners always can) --
-// being in the space alone no longer is enough.
+// being in the space alone no longer is enough. With Show everyone off, nobody but an owner has it in a space no owner made
+// (Store#guestLinkBarred).
 function requireCanInvite(req, res, next) {
   if (!store.spacePermissions(currentUser(req).key, req.params.id).canInvite) return res.status(403).json({ error: `you can't invite people to this ${word('space')}` });
   next();
 }
 app.post('/api/spaces/:id/guest-link', requireUser, requireSpaceMember, requireCanInvite, (req, res) => {
-  const guestToken = req.body?.regenerate ? store.regenerateGuestLink(req.params.id) : store.enableGuestLink(req.params.id);
+  const by = { owner: isOwner(req) };
+  const guestToken = req.body?.regenerate ? store.regenerateGuestLink(req.params.id, by) : store.enableGuestLink(req.params.id, by);
   liveAccessChanged(); // a regenerated link's old token ends its live streams now
   res.json({ space: answeredSpace(req, store.spaceById(req.params.id)), guestUrl: `${baseUrl(req)}/guest/${guestToken}` });
 });
@@ -20600,6 +20604,7 @@ app.patch('/api/settings', requireOwner, settingsJson, async (req, res) => {
   }
   if (template === undefined || Object.keys(rest).length) watchTheme(() => store.updateSettings(rest));
   if (['environmentName', 'homeIcon', 'activeThemeId', 'themeMode'].some((k) => rest[k] !== undefined)) store.markLookSaved(); // Get started's "Name it and choose its look"
+  if (rest.showEveryone === false) liveAccessChanged(); // members' own guest links are gone: their guests' streams end now
   if (rest.agents === false) endAgentAsks(); // Agents off: every agent's waiting requests end
   if (rest.agents === false || rest.setupAgents === false) tidySetupAsks(); // and every set-up agent's waiting asks
   // A module frame's inline icons are cached by id (iconSvg); a new icon list may give an id other classes.

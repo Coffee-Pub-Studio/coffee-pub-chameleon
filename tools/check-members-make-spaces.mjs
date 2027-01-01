@@ -17,6 +17,8 @@
  *   - in a real Chromium page at 1280 and 390: "+ New <trip>" shows for a member (the left column's + New; the phone menu) and opens the one
  *     Add form, which makes a space that is in their switcher; a guest has no "+ New"; Manage's Add (the admin) and Home's Add card
  *     (a member) open the same form
+ *   - the call settings' guest link, in the page: there for a member in the space they made, gone while the owner's Show everyone is
+ *     off (the server's rule: check-members.mjs); still there for the admin. Opening it takes a call, so its hidden state is read
  * Without a Chromium the browser part says SKIPPED (set CHROME_PATH); the rest still runs. MMS_SHOTS=<dir> writes the pictures.
  */
 import fs from 'node:fs';
@@ -316,6 +318,21 @@ try {
         await sleep(2500);
         assert.equal(await guest.eval(`Boolean(document.getElementById('menu-new-space') && document.getElementById('menu-new-space').getClientRects().length) || Boolean(document.getElementById('space-nav-add-space')?.getClientRects().length) || [...document.querySelectorAll('.host-menu-item')].some((b) => /New trip/.test(b.textContent)) || Boolean(document.getElementById('spaces-switch') && document.getElementById('spaces-switch').getClientRects().length)`), false, 'a guest');
         await guest.close();
+      });
+
+      await test(`at ${width}: the guest link's controls are hidden in a member's own space while Show everyone is off`, async () => {
+        const id = (await api('POST', '/api/spaces', { name: `Link ${width}` }, 'sam')).json.space.id;
+        const hidden = async (as) => {
+          const tab = await open(`/#join=${id}`, as, width);
+          await tab.waitFor('body.in-space', undefined, 20000);
+          await sleep(1500);
+          const is = await tab.eval(`document.getElementById('guest-section').hidden`);
+          await tab.close();
+          return is;
+        };
+        assert.equal(await hidden('sam'), false, 'on: there');
+        assert.equal((await api('PATCH', '/api/settings', { showEveryone: false })).status, 200);
+        try { assert.deepEqual([await hidden('sam'), await hidden('admin')], [true, false], 'off: gone, but for the admin'); } finally { await api('PATCH', '/api/settings', { showEveryone: true }); }
       });
 
       await test(`at ${width}: Home's Add card (a member) and Manage's Add (the admin) open the same form`, async () => {

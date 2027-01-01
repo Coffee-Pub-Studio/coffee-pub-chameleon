@@ -10,7 +10,7 @@ Every error is `{ "error": "<sentence>" }`. The words for a member and a space a
 
 Two people have a tie when they are friends, or are both on the member list of one space (a closed space counts only when both may enter it). An owner has no tie by being an owner. A tie decides three things:
 
-- **Online.** Only a tie says whether someone is online. `GET /api/members` leaves `state` out for anyone else. In `GET /api/presence` each other person carries `tied`; someone with no tie reads as not online, unless they are in a place the viewer may see. Owners still see everyone in `GET /api/presence`.
+- **Online.** Only a tie says whether someone is online. `GET /api/members` leaves `state` out for anyone else. In `GET /api/presence` each other person carries `tied`; someone with no tie reads as not online, unless they are in a place the viewer may see. Two people in one conversation are told each other, until either leaves it or says no to it. Owners still see everyone in `GET /api/presence`.
 - **Private calls.** Only a tie may be called; see below.
 - **New spaces.** Someone who is not an owner may put only a tie in a space they make; see below.
 
@@ -76,11 +76,22 @@ Two people who share a space can still work out a block: the blocker is missing 
 
 Every other way to put a person in an existing space (its `members`, an invite, a request to enter, a set-up agent's ask) needs an owner. The exception is a space an owner opened to anyone signed in, which people enter on their own.
 
+## Guest links in a member's space
+
+A guest link lets anyone in with just a name. With `showEveryone` off, a space that no owner made has no guest link but an owner's own.
+
+- For anyone who is not an owner, `POST` and `DELETE /api/spaces/:id/guest-link` answer 403 there. Their `effective.canInvite` for that space is false, whatever their role ticks, so the page hides the controls. An owner's link there reads as `guestToken: null` to them.
+- Turning `showEveryone` off removes the links others made there, and their guests are out at once. Turning it on again doesn't bring them back.
+- An owner makes, reads and changes links everywhere. A moderator of a space an owner made keeps what that owner allowed.
+- Who can enter (`entry`), `allowGuests` and `requestAccess` are the owners' to set, always.
+
+The space record keeps `ownerMade` (an owner, the admin, a set-up agent or a template made it) and `guestLinkByOwner`. Only owners read them. A space stored before they were kept counts as not an owner's.
+
 ## Events and storage
 
 - The stream `GET /api/notifications/stream` sends `event: friends` when a friend, a request or a block of mine changes. The page hears it as `app:friends`.
-- The record is `friends` in `app.json`: `pairs`, `requests` and `blocks`. Removing an account removes it from all three. The owner's copy of the environment leaves it out; the host's backup has it.
-- `showEveryone` is an environment setting (`PATCH /api/settings`, owners only), on by default. The Education and School templates start with it off.
+- The record is `friends` in `app.json`: `pairs`, `requests` and `blocks`. Removing an account removes it from all three. The owner's copy of the environment leaves it out, with the bell's notices about a friend or a missed call; the host's backup has both. A restore drops `friends` unless the file is the host's backup.
+- `showEveryone` is an environment setting (`PATCH /api/settings`, owners only), on by default. The Education and School templates start with it off. Off also limits guest links; see above.
 - `GET /api/destinations` lists `members` last for everyone signed in who is not an agent.
 
 ## Checks

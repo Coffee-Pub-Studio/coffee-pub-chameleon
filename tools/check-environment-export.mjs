@@ -87,7 +87,7 @@ function seededApp(secrets = strong) {
       // An agent account, turned off (plan-agent-access.md): the marks are kept in a copy; its token (tokens.json) is not. A
       // `chatPost` left from before the Agent column (plan-agent-matrix.md) is dropped when the record is read.
       // A set-up agent (plan-admin-agent.md): its kind is kept in a copy too.
-      { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', madeBy: 'ownerkey', off: true, used: true, client: 'client0001', limits: { reads: { perMinute: 30 }, writes: { perDay: 100 } }, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
+      { key: 'agentkey', login: 'agent-agentkey', displayName: 'Claude', role: 'member', passwordHash: null, agent: true, kind: 'setup', madeBy: 'ownerkey', off: true, used: true, client: 'client0001', address: 'abc234', limits: { reads: { perMinute: 30 }, writes: { perDay: 100 } }, chatPost: true, createdAt: '2026-01-01T00:00:00.000Z' },
       // An ordinary agent and the person it belongs to (plan-agent-owners.md): kept, or a restore would drop the agent.
       { key: 'agentown', login: 'agent-agentown', displayName: 'ChatGPT', role: 'member', passwordHash: null, agent: true, onBehalfOf: 'ownerkey', off: true, offByOwner: true, createdAt: '2026-01-01T00:00:00.000Z' },
     ],
@@ -97,7 +97,7 @@ function seededApp(secrets = strong) {
         id: 'trip01', name: 'Trip', description: 'A trip', members: ['ownerkey'], createdAt: '2026-01-01T00:00:00.000Z', profile: 'characters',
         link: 'https://example.com/', linkIcon: 'link', guestToken: token(20), allowGuests: true, entry: 'accounts', requestAccess: true, closed: true, welcomeNote: { text: 'Welcome to the **space**.', updatedAt: '2026-01-03T00:00:00.000Z', by: 'ownerkey' }, welcomeShow: 'every', welcomeEvery: 7, defaultLayout: 'lay01', tabsFrom: '0123456789abcdef', tabs: { order: ['conference', 'workspace', 'calendar', 'maps', 'whiteboard', 'documents'], hide: ['maps'] },
         aiOff: true, agentsOff: true, template: 'games', aiSees: { chat: true }, publishCalendar: false, guestsSeeHidden: true, call: { position: 'left' }, phases: { main: { start: '2026-02-01', end: '2026-02-05' } }, phaseDone: { main: true }, phaseSet: { measure: 'goals', phases: [{ id: 'main', label: 'Main', main: true, color: '#1e5fd0' }] }, phasesOff: true, phasesGone: [{ id: 'old', label: 'Old' }],
-        budget: { amount: 1200, currency: 'EUR' }, starterDone: true, tone: '#00796b', opensOn: 'conference', madeBy: 'agentkey', // the set-up agent's mark (plan-admin-agent.md)
+        budget: { amount: 1200, currency: 'EUR' }, starterDone: true, tone: '#00796b', opensOn: 'conference', madeBy: 'agentkey', ownerMade: true, guestLinkByOwner: true, // the set-up agent's mark (plan-admin-agent.md)
       },
     ],
     asides: [{ id: 'asid01', members: ['ownerkey'], origin: 'trip01', private: true, createdAt: '2026-01-01T00:00:00.000Z' }],
@@ -191,7 +191,7 @@ test('the copy carries only allowed fields, keeps each of them as it is, and non
   assert.deepEqual(back.settings.roles.agent, { chat: true, agentMembers: false }, 'and survive a restore of it');
   assert.deepEqual(back.settings.roles.setup, { agentMakeSpaces: true }, 'the set-up column too');
   assert.ok(back.users.every((u) => !('firstPassword' in u)), 'a restored copy carries no first-password link');
-  assert.deepEqual(back.spaces.map((s) => ({ ...s, guestToken: undefined })), data.spaces.map((s) => ({ ...s, guestToken: undefined })));
+  assert.deepEqual(back.spaces.map((s) => ({ ...s, guestToken: undefined })), data.spaces.map(({ guestLinkByOwner: _left, ...s }) => ({ ...s, guestToken: undefined })));
 });
 
 test("a host admin's stand-in keeps no password, personal link or second factor of its own when loaded, and the file is written without them", () => {
@@ -275,6 +275,12 @@ test("a restore's files carry no session or stream key; every other file is as i
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['agent-records.json', other], ['./Agent-Records.json', other], ['agent-records.unreadable-1.json', other]]).map(([n]) => n), ['app.json']);
   assert.deepEqual(ex.restoreEntries([['app.json', app], ['agent-records.json', other]], { backup: true }).map(([n]) => n), ['app.json', 'agent-records.json']);
   assert.ok(JSON.parse(copy[0][1].toString('utf8')).users.every((u) => !('agreed' in u)));
+  // An owner's copy made by hand cannot bring friends or blocks, whatever else it holds; the host's backup keeps them.
+  const withFriends = Buffer.from(JSON.stringify({ users: [], friends: { pairs: [['anna', 'bert']], requests: [], blocks: [] } }));
+  for (const file of ['app.json', './app.json', LEGACY_ENVIRONMENT_RECORD]) {
+    assert.deepEqual(JSON.parse(ex.restoreEntries([[file, withFriends]])[0][1].toString('utf8')), { users: [] }, `${file}: no friends from a copy`);
+    assert.deepEqual(JSON.parse(ex.restoreEntries([[file, withFriends]], { backup: true })[0][1].toString('utf8')).friends.pairs, [['anna', 'bert']], `${file}: kept from a backup`);
+  }
   assert.equal(ex.restoreEntries([['app.json', Buffer.from('not json')]])[0][1].toString(), 'not json');
 });
 
@@ -338,7 +344,7 @@ test("every file the server keeps in an environment's folder is allowed in the c
 });
 
 test('the copy carries exactly the allowed files, app.json made from the data and the AI setting without any key', () => {
-  const files = [...FILES.allowed, ...FILES.leftOut, 'new-thing.json'].map((name) => [name, Buffer.from(name)]);
+  const files = [...FILES.allowed, ...FILES.leftOut, 'new-thing.json'].map((name) => [name, Buffer.from(name === 'modules/notifications.json' ? '{"ownerkey":[]}' : name)]);
   files.push(['app.json', Buffer.from('{"secrets":{"session":"s"}}')], ['modules/assistant/ai.json', Buffer.from(JSON.stringify({ provider: 'anthropic', key: 'aesgcm$sealed' }))]);
   const out = ex.exportEntries(files, seededApp(), { declared });
   assert.deepEqual(out.map(([name]) => name).sort(), ['app.json', 'modules/assistant/ai.json', ...FILES.allowed].sort());
@@ -346,7 +352,12 @@ test('the copy carries exactly the allowed files, app.json made from the data an
   assert.ok(!out.some(([name]) => name === 'modules/secrets.json'), 'the sealed values of secret settings (the AI key) are never in the copy');
   assert.ok(!out.some(([, data]) => data.toString().includes('aesgcm$')), 'no sealed value anywhere in the copy');
   assert.equal('secrets' in JSON.parse(out[0][1].toString()), false);
-  for (const [name, data] of out) if (FILES.allowed.includes(name)) assert.equal(data.toString(), name, `${name} as it is`);
+  // The bells, without the host's notices about a friend or a missed call; a module's own `about` of that name is not one.
+  const bells = { ownerkey: [{ id: 'a', module: '$modules', about: { kind: 'friend', step: 'asked', by: 'x' } }, { id: 'b', module: '$modules', about: { kind: 'missed', by: 'x' } }, { id: 'c', module: '$modules', about: { kind: 'added' } }, { id: 'd', module: 'todo', about: { kind: 'friend' } }, { id: 'e', module: 'todo' }], odd: 'x' };
+  const noticesOf = (text) => ex.exportEntries([['modules/notifications.json', Buffer.from(text)]], seededApp()).filter(([name]) => name !== 'app.json').map(([, data]) => JSON.parse(data.toString()));
+  assert.deepEqual(noticesOf(JSON.stringify(bells)), [{ ownerkey: [bells.ownerkey[2], bells.ownerkey[3], bells.ownerkey[4]] }]);
+  assert.deepEqual([noticesOf('not json'), noticesOf('[]')], [[], []], 'one that cannot be read is left out');
+  for (const [name, data] of out) if (FILES.allowed.includes(name) && name !== 'modules/notifications.json') assert.equal(data.toString(), name, `${name} as it is`);
 });
 
 if (failed) {

@@ -12,7 +12,10 @@
  *     them, with one answer for a stranger, a key nobody has and a block; an owner anyone; what the Add form offers is the same;
  *   - the owner's Show everyone, off: who can't be seen can't be asked; which templates start with it off;
  *   - the bell's notices, and that they go when they no longer hold; a guest and an agent get 403;
- *   - a removed account leaves no friend, request or block, and is off its spaces' calls (GitHub #2182); none of it is in the owner's copy.
+ *   - while it is off, a guest link in a space no owner made: nobody but an owner makes, reads or changes one, and those others
+ *     made there stop; an owner's own, and a moderator's in an owner's space, go on;
+ *   - the owner's copy of the environment, built after all that, read file by file: no friend, request or missed call in it;
+ *   - a removed account leaves no friend, request or block, and is off its spaces' calls (GitHub #2182).
  * There is no call service here, only a stand-in: being rung and a real call are not checked.
  */
 import assert from 'node:assert/strict';
@@ -25,6 +28,7 @@ import { startServer, client, seedSpace, quiet, ROOT } from './presence-harness.
 const require = createRequire(import.meta.url);
 const { Friends, cleanFriends } = require('../server/friends.js');
 const { presenceView } = require('../server/presence-view.js');
+const { exportEntries } = require('../server/environment-export.js');
 
 let n = 0;
 const same = (a, b, what) => { assert.deepEqual(a, b, what); n += 1; };
@@ -58,7 +62,7 @@ const ok = (v, what) => { assert.ok(v, what); n += 1; };
 const dropped = []; // who the call service was asked to drop, as [call, person]
 const standIn = http.createServer((req, res) => { let body = ''; req.on('data', (c) => { body += c; }); req.on('end', () => { if (req.url.endsWith('RemoveParticipant')) { const b = JSON.parse(body); dropped.push([b[['ro', 'om'].join('')], b.identity, Number(b.revokeTokenTs)]); } res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ participants: [], ...{ ['ro' + 'oms']: [] } })); }); });
 await new Promise((resolve) => standIn.listen(0, '127.0.0.1', resolve));
-const server = await startServer('check-members', { LIVEKIT_API_URL: `http://127.0.0.1:${standIn.address().port}` });
+const server = await startServer('check-members', { LIVEKIT_API_URL: `http://127.0.0.1:${standIn.address().port}`, GUEST_DOOR_PER_ADDRESS: '200' });
 const streams = [];
 try {
   const { call, openStream } = client(server.port);
@@ -109,6 +113,15 @@ try {
   const pull = await call('POST', '/api/asides', { who: T.owner, body: { with: [keys.member2], private: true } });
   same([pull.status, pull.json.error], [403, NOT], 'stepping aside privately from a call is a private call');
 
+  // The owner's copy, and what in it is about friends and calls: read before any of it happened, and again below.
+  // A single install has no download, so it is built here from the server's own folder by what the download is built with.
+  const copyOf = () => {
+    const files = fs.readdirSync(server.dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+      .map((e) => path.join(e.parentPath, e.name)).map((f) => [path.relative(server.dir, f).split(path.sep).join('/'), fs.readFileSync(f)]);
+    return Object.fromEntries(exportEntries(files, JSON.parse(fs.readFileSync(path.join(server.dir, 'app.json'), 'utf8'))));
+  };
+  const copyBefore = copyOf();
+
   // Asking, and who may answer.
   same((await ask(T.member, keys.member)).status, 404, 'not myself');
   same((await ask(T.member, keys.agent)).status, 404, 'not an agent');
@@ -149,15 +162,50 @@ try {
   await invite(T.member, keys.mod);
   same((await bell(T.mod)).length, 1, 'called again: one notice, the newest');
 
+  // In the owner's copy none of it: not in any file, and no file but the record of people and spaces differs for it.
+  await ask(T.modB, keys.owner); // one still open, beside the friendship and the missed calls
+  const onDisk = JSON.parse(fs.readFileSync(path.join(server.dir, 'modules/notifications.json'), 'utf8'));
+  const kinds = (bells) => [...new Set(Object.values(bells).flat().map((x) => x.about?.kind).filter((k) => k === 'friend' || k === 'missed'))].sort();
+  same(kinds(onDisk), ['friend', 'missed'], 'the server keeps those notices');
+  const copyAfter = copyOf();
+  const notVersions = Object.entries(copyAfter).filter(([name]) => !/^modules\/[^/]+\/versions\//.test(name));
+  ok(notVersions.length > 3, 'a copy with files in it');
+  same(notVersions.filter(([, data]) => /wants to be friends|is now your friend|Missed call|"kind": ?"(friend|missed)"|"friends"/.test(data.toString('utf8'))).map(([name]) => name), [], 'no file of the copy says who asked, befriended or called whom');
+  const bellsOf = (copy) => Object.values(JSON.parse((copy['modules/notifications.json'] || '{}').toString())).flat().map((x) => x.title);
+  same([bellsOf(copyAfter), bellsOf(copyAfter).length > 0], [bellsOf(copyBefore), true], 'the other notices are kept');
+  same(Object.keys(copyAfter).filter((name) => !copyBefore[name] || !copyBefore[name].equals(copyAfter[name])).filter((name) => !['app.json', 'modules/notifications.json'].includes(name)), [], 'nothing else in it changed');
+  await go('DELETE', T.modB, keys.owner, 'request');
+
+  // A conversation one of them said no to, or left, is no conversation with them.
+  const said = await invite(T.member, keys.other);
+  const alone = await openStream(`/api/live?space=${said.json.aside.id}`, T.member);
+  streams.push(alone);
+
   // Removing.
   same((await go('DELETE', T.member2, keys.other, 'friend')).status, 404, 'not a friend of theirs');
   same((await go('DELETE', T.other, keys.member, 'friend')).json, { friend: 'none' });
+  same(await seen(T.member, keys.other), [true, true], 'asked into a conversation, and not answered yet');
+  await call('POST', `/api/asides/invite/${said.json.invite.id}/decline`, { who: T.other, body: {} });
+  ok((await call('GET', '/api/presence', { who: T.member })).json.asides.some((a) => a.id === said.json.aside.id), 'who asked is still in it');
+  same([await seen(T.member, keys.other), (await seen(T.other, keys.member))[0]], [[false, false], false], 'said no: no tie either way, and who said no does not read as online');
+  await call('POST', `/api/asides/${said.json.aside.id}/leave`, { who: T.member, body: {} });
   same([(await row(T.member, keys.other)).friend, (await invite(T.member, keys.other)).status, await bell(T.member)], ['none', 403, []], 'no longer friends, for both');
   same([(await ask(T.member, keys.other)).status, (await ask(T.member, keys.other)).json.error], [429, 'You have asked Otto a few times. Try again tomorrow.'], 'the same person three times a day');
 
   // Both asked: friends.
   await ask(T.other, keys.member);
   same((await ask(T.member, keys.other)).json, { friend: 'friend' }, 'asking someone who asked is a yes');
+  const came = await invite(T.member, keys.other);
+  const both = [await openStream(`/api/live?space=${came.json.aside.id}`, T.member), await openStream(`/api/live?space=${came.json.aside.id}`, T.other)];
+  streams.push(...both);
+  await go('DELETE', T.member, keys.other, 'friend');
+  same(await seen(T.member, keys.other), [true, true], 'in one together: told, friends or not');
+  await call('POST', `/api/asides/${came.json.aside.id}/leave`, { who: T.member, body: {} });
+  ok((await call('GET', '/api/presence', { who: T.other })).json.asides.some((a) => a.id === came.json.aside.id), 'the other is still in it');
+  same([(await seen(T.member, keys.other))[0], await seen(T.other, keys.member)], [false, [false, false]], 'left: no tie either way, and who left does not read as online');
+  await call('POST', `/api/asides/${came.json.aside.id}/leave`, { who: T.other, body: {} });
+  await ask(T.other, keys.member);
+  same((await ask(T.member, keys.other)).json, { friend: 'friend' });
 
   // Whom a member may put in a new space. mia: otto is a friend, sam and mona share Alpha, mox shares Beta; olive and admin no tie.
   const CANT = 'Not everyone you picked can be added. You can add friends and people in a space you share.';
@@ -225,6 +273,66 @@ try {
   same((await list(T.member2)).members.map((m) => m.name), ['Mia', 'Mona', 'Otto'], 'and whoever asked me');
   await call('PATCH', '/api/settings', { who: T.admin, body: { showEveryone: true } });
 
+  // Guest links while it is off (Thomas, 2027-01-01). sam makes two spaces and a link in one; an owner makes the other's.
+  const showAll = (on) => call('PATCH', '/api/settings', { who: T.admin, body: { showEveryone: on } });
+  const linkIn = (who, id, body = {}, method = 'POST') => call(method, `/api/spaces/${id}/guest-link`, { who, ...(method === 'POST' ? { body } : {}) });
+  const comesIn = async (token) => [(await call('GET', `/api/guest-link/${token}`)).status, (await call('POST', '/api/guest-join', { body: { token, name: 'Visitor' } })).status, (await call('GET', `/api/presence?guest=${token}`)).status === 200, (await call('POST', '/api/call/join', { body: { guest: token } })).status === 404];
+  const WORKS = [200, 200, true, false];
+  const DEAD = [404, 404, false, true];
+  const S1 = (await make(T.member2, [])).json.space.id;
+  const S2 = (await make(T.member2, [])).json.space.id;
+  const readBy = async (who, id) => (await call('GET', '/api/presence', { who })).json.spaces.find((s) => s.id === id);
+  const sams = (await linkIn(T.member2, S1)).json.space.guestToken;
+  const owners2 = (await linkIn(T.owner, S2)).json.space.guestToken;
+  const monas = (await linkIn(T.mod, A, { regenerate: true })).json.space.guestToken; // a moderator's, in a space an owner made
+  same([await comesIn(sams), await comesIn(owners2), await comesIn(monas)], [WORKS, WORKS, WORKS], 'on: as before');
+  same((await readBy(T.member2, S1)).guestToken, sams, 'on: who makes a space reads its link');
+  for (const who of [T.member2, T.mod]) ok((await call('GET', '/api/presence', { who })).json.spaces.every((s) => !('ownerMade' in s) && !('guestLinkByOwner' in s)), 'who made a space or its link is not told');
+  const samsPass = (await call('POST', '/api/guest-join', { body: { token: sams, name: 'Vic' } })).json.guest.pass;
+  const visitor = await openStream(`/api/live?space=${S1}&guest=${sams}&pass=${encodeURIComponent(samsPass)}`);
+  streams.push(visitor);
+  same((await showAll(false)).status, 200);
+  ok(await visitor.until((e) => e.type === 'removed', 700), 'off: a guest who came by it is out at once');
+  same([await comesIn(sams), await comesIn(owners2), await comesIn(monas)], [DEAD, WORKS, WORKS], "off: a member's own link stops; an owner's, and one in an owner's space, go on");
+  const NO_LINK = "you can't invite people to this space";
+  const shut = async (who, id, what) => {
+    for (const r of [await linkIn(who, id), await linkIn(who, id, { regenerate: true }), await linkIn(who, id, {}, 'DELETE')]) same([r.status, r.json], [403, { error: NO_LINK }], what);
+  };
+  await shut(T.member2, S1, 'off: not made, made again or changed by who made the space');
+  await shut(T.member2, S2, "nor an owner's link there");
+  const S3 = (await make(T.member2, [keys.mod])).json.space.id;
+  await shut(T.member2, S3, 'nor in one made since');
+  same([(await readBy(T.member2, S1)).guestToken, (await readBy(T.member2, S2)).guestToken], [null, null], "nor is an owner's read");
+  const edited = await call('PATCH', `/api/spaces/${S2}`, { who: T.member2, body: { closed: false } });
+  same([edited.status, edited.json.space.guestToken], [200, null], "nor in the answer to a moderator's save");
+  for (const body of [{ entry: 'guests' }, { entry: 'accounts' }, { allowGuests: true }, { requestAccess: true }, { guestToken: sams }, { ownerMade: true }, { guestLinkByOwner: true }]) {
+    same([(await call('PATCH', `/api/spaces/${S1}`, { who: T.member2, body })).status, (await call('POST', '/api/spaces', { who: T.member2, body: { name: 'X', ...body } })).status], [403, 403], `nor let guests in another way: ${JSON.stringify(body)}`);
+  }
+  const mayLink = async (who, id) => (await call('GET', '/api/me', { who })).json.user.spaces[id].effective.canInvite;
+  same([await mayLink(T.member2, S1), await mayLink(T.mod, A)], [false, true], 'the page is told, so it shows no control');
+  same((await call('PATCH', '/api/roles/member', { who: T.admin, body: { canInvite: true } })).status, 200);
+  await shut(T.member2, S1, 'whatever the role ticks');
+  const anew = (await linkIn(T.owner, S1)).json.space.guestToken;
+  same([anew !== sams, await comesIn(anew), (await linkIn(T.mod, A)).status], [true, WORKS, 200], "an owner makes one there, a new one; a moderator in an owner's space as before");
+  await showAll(true);
+  same([await comesIn(sams), await comesIn(anew), (await linkIn(T.member2, S1, { regenerate: true })).status], [DEAD, WORKS, 200], 'on again: what stopped stays stopped, and a member makes one again');
+  await showAll(false);
+  same([await comesIn(anew), (await readBy(T.owner, S1)).guestToken], [DEAD, null], "a member's new link in the place of an owner's is a member's");
+  await showAll(true);
+  for (const id of [S1, S2, S3]) await call('DELETE', `/api/spaces/${id}`, { who: T.admin });
+  {
+    // A space from before who made it was kept: not an owner's.
+    const dir = fs.mkdtempSync(path.join(server.dir, 'older-'));
+    const t = (c) => c.repeat(24);
+    fs.writeFileSync(path.join(dir, 'app.json'), JSON.stringify({ version: 2, spaces: [{ id: 'older1', name: 'Older', members: [], guestToken: t('a') }, { id: 'class1', name: 'Class', members: [], guestToken: t('b'), ownerMade: true }, { id: 'owned1', name: 'Theirs', members: [], guestToken: t('c'), guestLinkByOwner: true }] }));
+    const { Store } = require('../server/store.js');
+    const store = new Store(dir);
+    store.updateSettings({ allowReactions: true });
+    same(store.spaces.map((s) => Boolean(s.guestToken)), [true, true, true], 'on: every link stays');
+    store.updateSettings({ showEveryone: false });
+    same(store.spaces.map((s) => Boolean(s.guestToken)), [false, true, true], 'off: one nobody knows the maker of stops');
+  }
+
   // The place in the left nav, and the page.
   const places = async (who) => (await call('GET', '/api/destinations', { who })).json.destinations.filter((d) => d.id === 'members');
   same(await places(T.member), [{ id: 'members', name: 'Members', icon: 'user-group', href: '/members' }]);
@@ -244,7 +352,7 @@ try {
   }
   same([last.status, last.json.error], [429, 'You can ask 20 times an hour. Try again later.']);
 
-  // Kept, and gone with the account; never in the owner's copy.
+  // Kept, and gone with the account.
   await go('PUT', T.modB, keys.member, 'block');
   await quiet(300);
   const stored = () => JSON.parse(fs.readFileSync(path.join(server.dir, 'app.json'), 'utf8')).friends;
@@ -257,8 +365,6 @@ try {
   ok(dropped.every(([, who]) => who === keys.member), 'and nobody else is');
   ok(dropped.every(([, , until]) => Math.abs(until - Date.now() / 1000) < 10), 'and their call tokens from before end');
   ok(!JSON.stringify(stored()).includes(keys.member), 'a removed account leaves none of it');
-  const { APP_LEFT_OUT } = { APP_LEFT_OUT: /const APP_LEFT_OUT = (\[[^\]]*\])/.exec(fs.readFileSync(path.join(ROOT, 'server/environment-export.js'), 'utf8'))[1] };
-  ok(APP_LEFT_OUT.includes("'friends'"), "left out of the owner's copy");
   ok(B, 'Beta');
 } finally {
   for (const s of streams) s.close();
