@@ -1,5 +1,5 @@
 import { nav } from '/nav-bar.js';
-import { openHostMenu, closeHostMenu } from '/host-menu.js';
+import { openHostMenu, closeHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import { mountEnvironmentBanner } from '/environment-banner.js';
 import '/tooltip.js';
 import '/agreement-redirect.js';
@@ -8,6 +8,7 @@ import { validRef, withRef } from '/error-ref.js';
 import { word, envWord, setWords, setVerbs } from '/words.js';
 import { themeButton, setEnvironmentMode, setAccountMode, themeChanged, watchThemeWithoutStream, forgetThemeMode, useDefaultMode, pickThemeMode, themeMode as modeNow } from '/theme-mode.js';
 import { loadWelcome, hasWelcome, showWelcome } from '/welcome-note.js';
+import { readAgreement } from '/agreement-steps.js';
 import { openSpaceAdd } from '/space-add.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 import { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, destinationTools, spaceStatusWords } from '/primary-nav.js';
@@ -586,8 +587,10 @@ function registerSystemTools(header) {
       event.stopPropagation(); // only a label in the header's menu: the menu stays open
       return;
     }
-    openHostMenu(whoami, accountMenuItems());
+    openHostMenu(whoami, accountMenuItems);
+    loadLegal().then((changed) => { if (changed && hostMenuOpen(whoami)) refreshHostMenu(); });
   });
+  whoami.addEventListener('pointerdown', () => { if (!onPhone()) loadLegal(); }); // a moment ahead of the click
   paintWhoami(whoami);
   if (phoneQuery) phoneQuery.addEventListener('change', () => paintWhoami(whoami));
   nav.register({ id: 'whoami-link', bar: 'primary', zone: 'right', group: 'you', groupOrder: 999, order: 999, element: whoami });
@@ -607,6 +610,9 @@ function registerSystemTools(header) {
   nav.register({ id: 'account-welcome', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'hand', label: 'Welcome', visible: () => inMenu() && hasWelcome(), onClick: showWelcome });
   nav.register({ id: 'account-host-console', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'server', label: 'Host console', visible: () => inMenu() && offers('host-console'), onClick: openHostConsole });
   nav.register({ id: 'account-install', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'download', label: 'Install as an app', visible: () => inMenu() && Boolean(installPromptEvent) && !installBarred, onClick: installFromPrompt });
+  // Legal opens the shared menu from its own entry (the header's menu stays open under it: aria-haspopup, wireNavMenu).
+  const legal = nav.register({ id: 'account-legal', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'scale-balanced', label: 'Legal', visible: () => inMenu() && offers('legal'), onClick: () => openHostMenu(byId('account-legal'), legalItems) });
+  legal?.setAttribute('aria-haspopup', 'menu');
   nav.register({ id: 'account-sign-out', bar: 'primary', zone: 'right', group: 'you', order: 999, icon: 'right-from-bracket', label: 'Sign out', visible: inMenu, onClick: signOut });
 }
 
@@ -672,8 +678,29 @@ export function openDestination(href) {
 // The profile menu's entries for whoever is looking (primary-nav.js's profileEntries, a pure function of the role, the
 // install and the browser's offer).
 function profileFor() {
-  if (!account) return account === null ? [] : ['profile', 'sign-out'];
-  return profileEntries({ role: account.role, hostAdmin: account.hostAdmin, hosted: account.hosted, installOffered: Boolean(installPromptEvent) && !installBarred });
+  if (!account) return account === null ? [] : ['profile', ...(legalDocs.length ? ['legal'] : []), 'sign-out'];
+  return profileEntries({ role: account.role, hostAdmin: account.hostAdmin, hosted: account.hosted, installOffered: Boolean(installPromptEvent) && !installBarred, legal: legalDocs.length > 0 });
+}
+
+// Legal: the texts this server asks people to agree to (GET /api/agreements), to read again. Asked as the menu opens, not on
+// every page (the read has a limit for each address), and again once the answer is five minutes old.
+let legalDocs = [];
+let legalAt = 0;
+let legalAsked = null;
+function loadLegal() { // resolves true when the list changed
+  if (legalAt && Date.now() - legalAt < 5 * 60000) return Promise.resolve(false);
+  legalAsked ||= api('GET', '/api/agreements').then((a) => {
+    const before = JSON.stringify(legalDocs);
+    legalDocs = Array.isArray(a.docs) ? a.docs : [];
+    legalAt = Date.now();
+    return JSON.stringify(legalDocs) !== before;
+  }, () => false).finally(() => { legalAsked = null; });
+  return legalAsked;
+}
+const legalItems = () => legalDocs.map((doc) => ({ label: doc.title, onPick: () => showLegal(doc) }));
+function showLegal(doc) {
+  closeNavMenu({ focus: true }); // on a phone: the window takes the menu's place, the keyboard back on its button after
+  readAgreement(doc, headerEl?.ownerDocument || document).catch((err) => noticeToast(err.message, { kind: 'danger' }));
 }
 
 // A page to open: the space page takes it (app:open-page) and opens it over the call, so the call keeps running;
@@ -929,7 +956,7 @@ function signOut() {
 
 // The profile menu under your picture, on a wider screen, by role (decisions 4 and 17; profileEntries() in
 // primary-nav.js): View profile, Host console for the host admin's stand-in on a hosted server, Install as an app only
-// while the browser offers it (never a guest), Sign out last.
+// while the browser offers it (never a guest), Legal (a flyout) while there is a text, Sign out last.
 function accountMenuItems() {
   const has = new Set(profileFor());
   return [
@@ -938,6 +965,7 @@ function accountMenuItems() {
     ...(hasWelcome() ? [{ icon: 'hand', label: 'Welcome', onPick: () => setTimeout(showWelcome, 0) }] : []),
     ...(has.has('host-console') ? [{ icon: 'server', label: 'Host console', onPick: openHostConsole }] : []),
     ...(installPromptEvent && !installBarred ? [{ icon: 'download', label: 'Install as an app', onPick: installFromPrompt }] : []),
+    ...(has.has('legal') ? [{ icon: 'scale-balanced', label: 'Legal', items: legalItems }] : []),
     { icon: 'right-from-bracket', label: 'Sign out', onPick: signOut },
   ];
 }
@@ -998,6 +1026,7 @@ function wireNavMenu(header) {
   const isOpen = () => header.classList.contains('menu-open');
   const setOpen = (on, { focus = false } = {}) => {
     const wasOpen = isOpen();
+    if (on && !wasOpen) loadLegal().then((changed) => { if (changed && isOpen()) nav.draw('primary'); });
     if (on) nav.draw('primary'); // what shows in it is decided as it opens (View profile and Sign out follow your picture)
     header.classList.toggle('menu-open', on);
     toggle.setAttribute('aria-expanded', String(on));

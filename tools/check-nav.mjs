@@ -1374,6 +1374,8 @@ test('the profile menu by role: owners get Manage; the single install\'s admin M
   assert.deepEqual(profileEntries({ role: 'admin', hosted: false, hostAdmin: true }), [...base, 'manage', 'sign-out'], 'no host console without a hosted server');
   assert.deepEqual(profileEntries({ role: 'admin', hosted: true, hostAdmin: true }), [...base, 'manage', 'host-console', 'sign-out']);
   assert.deepEqual(profileEntries({ role: 'admin', hosted: true, hostAdmin: true, installOffered: true }), [...base, 'manage', 'host-console', 'install', 'sign-out']);
+  assert.deepEqual(profileEntries({ role: 'member', installOffered: true, legal: true }), [...base, 'install', 'legal', 'sign-out'], 'Legal while there is a text, before Sign out');
+  assert.deepEqual(profileEntries({ role: 'guest', legal: true }), [], 'a guest: no Legal');
   assert.deepEqual(profileEntries({ role: 'guest', installOffered: true }), [], 'a guest: no menu, no install');
   assert.deepEqual(profileEntries({}), []);
   // Model 6 (Thomas, 2026-12-20; replaces plan-one-bar.md decision 6): the environment's pages are the left column's, not the menu's.

@@ -76,6 +76,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'check-agreements-'));
 const write = (name, data) => { const file = path.join(tmp, name); fs.writeFileSync(file, data); return file; };
 const termsFile = write('terms.md', TERMS_1);
 const ndaFile = write('nda.md', NDA_1);
+const PRIVACY_1 = '# Placeholder privacy\n\nA placeholder text.\n';
+const privacyFile = write('privacy.md', PRIVACY_1);
 
 // --- unit: the texts ------------------------------------------------------------------------------------------------
 await test('the texts: a version is the first 16 hex of the SHA-256 of the text, and only what is set is asked', () => {
@@ -87,6 +89,12 @@ await test('the texts: a version is the first 16 hex of the SHA-256 of the text,
   assert.deepEqual(both.docs.map((d) => [d.id, d.title, d.version, d.text]), [['terms', 'Terms of service', sha16(TERMS_1), TERMS_1], ['nda', 'Beta NDA', sha16(NDA_1), NDA_1]]);
   assert.deepEqual(both.versions, { terms: sha16(TERMS_1), nda: sha16(NDA_1) });
   for (const d of both.docs) assert.match(d.version, /^[0-9a-f]{16}$/);
+  // Privacy is read between the terms and the NDA, whatever order they are set in (plan-legal-signup.md, decision 1).
+  const three = lib.readTexts({ NDA_FILE: ndaFile, PRIVACY_FILE: privacyFile, TERMS_FILE: termsFile });
+  assert.deepEqual(three.docs.map((d) => [d.id, d.title, d.version]), [['terms', 'Terms of service', sha16(TERMS_1)], ['privacy', 'Privacy', sha16(PRIVACY_1)], ['nda', 'Beta NDA', sha16(NDA_1)]]);
+  assert.equal(lib.versionsMatch(both.versions, three.docs), false, 'agreeing without the privacy text is refused');
+  assert.equal(lib.versionsMatch(three.versions, three.docs), true);
+  assert.deepEqual(lib.cleanAgreed([{ doc: 'privacy', version: sha16(PRIVACY_1), at: '2026-11-11T10:00:00.000Z' }]).map((a) => a.doc), ['privacy']);
   const one = lib.readTexts({ NDA_FILE: ndaFile });
   assert.deepEqual(one.docs.map((d) => d.id), ['nda'], 'one text set: one text asked');
   // A byte order mark and Windows line ends are how a file was saved, not what it says.
@@ -108,7 +116,7 @@ await test('the texts: a file that is set and cannot be used is refused with one
     ['a NUL byte', write('nul.md', Buffer.from('Terms\u0000more')), /is not text/],
   ];
   for (const [what, file, sentence] of cases) {
-    for (const variable of ['TERMS_FILE', 'NDA_FILE']) {
+    for (const variable of ['TERMS_FILE', 'PRIVACY_FILE', 'NDA_FILE']) {
       assert.throws(() => lib.readTexts({ [variable]: file }), (err) => err instanceof lib.AgreementTextError && sentence.test(err.message) && err.message.startsWith(`${variable}=`), `${variable}: ${what}`);
     }
   }
@@ -372,7 +380,7 @@ const guestFiles = (dir) => filesUnder(dir).filter((f) => /(^|\/)agreements[^/]*
 
 // --- a file that cannot be used stops the start ----------------------------------------------------------------------
 await test('a text that is set and cannot be read stops the start with one sentence, before anything is written', async () => {
-  for (const [variable, file, sentence] of [['TERMS_FILE', path.join(tmp, 'no-such-file.md'), /is not a file this server can read/], ['NDA_FILE', path.join(tmp, 'empty.md'), /is empty/], ['TERMS_FILE', path.join(tmp, 'big.md'), /is over 256 KB/]]) {
+  for (const [variable, file, sentence] of [['TERMS_FILE', path.join(tmp, 'no-such-file.md'), /is not a file this server can read/], ['NDA_FILE', path.join(tmp, 'empty.md'), /is empty/], ['PRIVACY_FILE', path.join(tmp, 'empty.md'), /is empty/], ['TERMS_FILE', path.join(tmp, 'big.md'), /is over 256 KB/]]) {
     const dataDir = path.join(tmp, `never-${crypto.randomBytes(4).toString('hex')}`);
     let stopped = null;
     try {
@@ -388,7 +396,7 @@ await test('a text that is set and cannot be read stops the start with one sente
 });
 
 await test('a text variable that is set but blank stops the start with one sentence, before anything is written', async () => {
-  for (const variable of ['TERMS_FILE', 'NDA_FILE']) {
+  for (const variable of ['TERMS_FILE', 'PRIVACY_FILE', 'NDA_FILE']) {
     for (const blank of [' ', '\t', '   \t ']) {
       assert.throws(() => lib.readTexts({ [variable]: blank }), (err) => err instanceof lib.AgreementTextError && err.message === `${variable} is set but blank. Name a file, or remove ${variable} to ask nobody.`, `${variable}: ${JSON.stringify(blank)}`);
     }

@@ -7,19 +7,21 @@ import { FACE_MAX } from './space-people.js';
 
 // The profile menu's entries, in order, as a pure function of the account, the install and the browser's offer
 // (decisions 4 and 17):
-//   - every account: View profile, Install as an app while the browser offers it, Sign out last;
+//   - every account: View profile, Install as an app while the browser offers it, Legal while the server has a text to read
+//     (the terms, privacy, the beta NDA), Sign out last;
 //   - an owner: Manage;
 //   - the admin on a single install (not hosted): Manage only, which holds the server's settings there;
 //   - the host admin's stand-in on a hosted server: Manage and Host console;
 //   - a member (a moderator is a member with rights in a space): nothing more.
 // No account, or a guest: no menu at all. The environment's Calendar, To-do and Map are not here: they are the left column's
 // places (plan-top-level-models.md, Model 6; public/space-nav.js, columnPlaces), which replace plan-one-bar.md decision 6.
-export function profileEntries({ role, hostAdmin = false, hosted = false, installOffered = false } = {}) {
+export function profileEntries({ role, hostAdmin = false, hosted = false, installOffered = false, legal = false } = {}) {
   if (!role || role === 'guest') return [];
   const out = ['profile'];
   if (role === 'owner' || role === 'admin') out.push('manage');
   if (role === 'admin' && hosted && hostAdmin) out.push('host-console');
   if (installOffered) out.push('install');
+  if (legal) out.push('legal');
   out.push('sign-out');
   return out;
 }

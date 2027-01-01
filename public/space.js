@@ -1307,7 +1307,7 @@ async function enterFromCard(spaceId, place = '') {
 }
 
 let presenceRead = false; // presence has answered once: a space not in it is not mine
-// The texts a guest agrees to by typing their name (TERMS_FILE, NDA_FILE), shown on a guest link's form one at a time, the name
+// The texts a guest agrees to by typing their name (TERMS_FILE, PRIVACY_FILE, NDA_FILE), shown on a guest link's form one at a time, the name
 // with the last (agreement-steps.js, as on the agreement page). The versions go with the name; the server records them.
 let guestDocs = [];
 let guestSteps = null;

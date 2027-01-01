@@ -54,7 +54,7 @@ const states = (answer) => Object.fromEntries(answer.connections.map((c) => [c.i
 
 // --- part 1: the pieces -----------------------------------------------------------------------------------------------------
 const ADDRESSES = { google: 'https://a.example/g', github: 'https://a.example/h', billing: 'https://a.example/b' };
-const FACTS = { call: false, callAddressOk: true, google: false, github: { configured: false, state: 'off' }, agents: false, setupAgents: false, runner: { mode: 'auto', uploadedMayRun: false }, ai: 'off', guestDoor: false, agreements: false, mfa: false, billing: false };
+const FACTS = { call: false, callAddressOk: true, google: false, github: { configured: false, state: 'off' }, agents: false, setupAgents: false, runner: { mode: 'auto', uploadedMayRun: false }, ai: 'off', guestDoor: false, agreements: [], mfa: false, billing: false };
 const view = (env = {}, facts = {}, hosted = false) => {
   const answer = connectionsView({ env, hosted, facts: { ...FACTS, ...facts }, addresses: ADDRESSES });
   plain(answer, Object.values(ADDRESSES));
@@ -91,6 +91,13 @@ await test('all set and not working says why, and a wrong value is pointed out',
   assert.deepEqual([flags.agents.problem, flags['setup-agents'].problem, flags.guests.state], ['not-true', 'needs-agents', 'off']);
   assert.deepEqual(['on', 'module-off', 'key-unreadable', 'off'].map((ai) => view({}, { ai }).ai.state), ['on', 'half', 'broken', 'off']);
   assert.deepEqual([{ mode: 'namespace', uploadedMayRun: true }, { mode: 'namespace', uploadedMayRun: false }, { mode: 'auto', uploadedMayRun: false }].map((runner) => view({}, { runner })['uploaded-actions'].state), ['on', 'half', 'off']);
+});
+
+await test('the terms, privacy and the beta NDA each say for themselves whether they are set up', () => {
+  const ids = ['agreement-terms', 'agreement-privacy', 'agreement-nda'];
+  const all = view({}, { agreements: ['privacy'] });
+  assert.deepEqual(ids.map((id) => [all[id].state, ...all[id].settings]), [['off', 'TERMS_FILE'], ['on', 'PRIVACY_FILE'], ['off', 'NDA_FILE']]);
+  assert.deepEqual(Object.keys(all).filter((id) => id.startsWith('agreement')), ids, 'in the order people read them');
 });
 
 // --- part 2: real servers ---------------------------------------------------------------------------------------------------
@@ -162,7 +169,8 @@ await test('a server of one environment: its owners and admin read it, nobody el
     plain(r.json, own);
     noValue(r.bytes.toString(), FULL);
     const all = states(r.json);
-    for (const id of ['call', 'google', 'github', 'agents', 'setup-agents', 'guests', 'agreements', 'two-step']) assert.equal(all[id], 'on', `${who}: ${id}`);
+    for (const id of ['call', 'google', 'github', 'agents', 'setup-agents', 'guests', 'agreement-nda', 'two-step']) assert.equal(all[id], 'on', `${who}: ${id}`);
+    assert.deepEqual([all['agreement-terms'], all['agreement-privacy']], ['off', 'off'], 'only the NDA is set');
     assert.equal(all.billing, undefined);
     assert.deepEqual([byId(r.json).google.address, byId(r.json).github.address], own);
   }
@@ -204,7 +212,7 @@ await test('a server with environments: the host admin alone, on the console, an
   noValue(r.bytes.toString(), { ...env, BASE_DOMAIN: '', PRODUCT_DOMAIN: '', ADMIN_LOGIN: '' }, [['the AI key', AI_KEY]]);
   const c = byId(r.json);
   assert.deepEqual([c.google.address, c.github.address, c.billing.address], own);
-  assert.deepEqual([c.ai.state, c.billing.state, c.agreements.state, c.guests], ['on', 'on', 'off', undefined]);
+  assert.deepEqual([c.ai.state, c.billing.state, c['agreement-nda'].state, c.guests], ['on', 'on', 'off', undefined]);
 
   assert.equal((await read('admin', '')).status, 401, 'nobody');
   assert.equal((await read('admin', olga)).status, 401, 'an owner at the console');

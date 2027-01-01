@@ -264,11 +264,12 @@ const {
   VAULT_SLOW_CUTOFFS = '',
   VAULT_SLOW_MINUTES = '',
   // Agreements (documentation/plans/plan-access-bundle.md, step 1; server/agreements.js): the paths of the terms of
-  // service and the beta NDA, two text files (plain or Markdown, UTF-8, at most 256 KB) on the server, read once at
-  // start. With either set, every account but the host admin's stand-in agrees to the current texts before it can use
-  // anything; with neither set nobody is asked and nothing changes. One that is set and cannot be read, is empty or is
+  // service, the privacy notice and the beta NDA, text files (plain or Markdown, UTF-8, at most 256 KB) on the server, read once at
+  // start. With any set, every account but the host admin's stand-in agrees to the current texts before it can use
+  // anything; with none set nobody is asked and nothing changes. One that is set and cannot be read, is empty or is
   // too big stops the start.
   TERMS_FILE = '',
+  PRIVACY_FILE = '',
   NDA_FILE = '',
   // The guest door (plan-access-bundle.md, step 4; server/guest-door.js). ENABLE_GUEST_DOOR is the host's switch on a
   // single-environment install (off unless 'true'; on a hosted server the host console's per-environment switch is the
@@ -677,16 +678,16 @@ const PRODUCT_SITE = (() => {
   }
   return url.href;
 })();
-// The texts people agree to before entering (TERMS_FILE, NDA_FILE; server/agreements.js): read once, here, before
-// anything is written. { required, docs: [{ id, title, version, text }], versions }; with neither set, required is false
+// The texts people agree to before entering (TERMS_FILE, PRIVACY_FILE, NDA_FILE; server/agreements.js): read once, here, before
+// anything is written. { required, docs: [{ id, title, version, text }], versions }; with none set, required is false
 // and nobody is asked. A file that is set and cannot be used stops the start with one sentence.
 const agreementTexts = (() => {
   try {
-    return agreementsLib.readTexts({ TERMS_FILE, NDA_FILE });
+    return agreementsLib.readTexts({ TERMS_FILE, PRIVACY_FILE, NDA_FILE });
   } catch (err) {
     if (!(err instanceof agreementsLib.AgreementTextError)) throw err;
     console.error(err.message);
-    return stopStart(START_SAY.agreementText(/^NDA_FILE/.test(err.message) ? 'NDA_FILE' : 'TERMS_FILE'));
+    return stopStart(START_SAY.agreementText(/^[A-Z_]+/.exec(err.message)[0]));
   }
 })();
 if (agreementTexts.required) console.log(`Agreements are on: ${agreementTexts.docs.map((d) => `${d.title} (version ${d.version})`).join(', ')}. Every account agrees before entering${BASE_DOMAIN ? ", except the host admin's" : ''}.`);
@@ -17816,7 +17817,7 @@ function serverConnections(req) {
       runner: moduleActions.network,
       ai: hostRegistry ? (managedAi() ? 'on' : 'off') : !aiWhy ? 'on' : aiWhy === 'key-unreadable' ? aiWhy : aiWhy === 'module-off' && ai.hasActiveService() ? aiWhy : 'off',
       guestDoor: ENABLE_GUEST_DOOR === 'true',
-      agreements: agreementTexts.required,
+      agreements: agreementTexts.docs.map((d) => d.id),
       mfa: mfaOffered,
       billing: Boolean(BILLING_SECRET),
     },
