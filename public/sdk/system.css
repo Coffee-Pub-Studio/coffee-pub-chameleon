@@ -8795,7 +8795,7 @@ dialog.sdk-bottom-sheet:not([open]) { display: none; }
 /* The module's select (host.header.set, kind 'select'): a divider, then the current choice and a caret, after the title, as the
    primary nav's space selector looks (bare, the caret small, a fill while its menu is open). Its words are cut before the title is. */
 .mf-titlebar.has-select > .mf-titlebar-title { flex: 0 1 auto; }
-.mf-titlebar-select { display: flex; flex: 0 100 auto; align-items: center; gap: var(--space-2); min-width: var(--mf-select-min); margin-inline-end: auto; }
+.mf-titlebar-select { display: flex; flex: 0 10000 auto; align-items: center; gap: var(--space-2); min-width: var(--mf-select-min); margin-inline-end: auto; }
 .mf-titlebar-divider { flex: none; width: 1px; height: var(--icon-16); background: var(--mf-edge); }
 .mf-titlebar-select-btn {
   position: relative; display: inline-flex; align-items: center; gap: var(--space-1); box-sizing: border-box; min-width: 0; max-width: var(--mf-select-max);

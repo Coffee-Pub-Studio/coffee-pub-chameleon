@@ -12,8 +12,8 @@
     "hash": "bd2213ccd3e7064b"
   },
   "documents": {
-    "version": "0.12.39",
-    "hash": "b6dfb12836c67aa4"
+    "version": "0.12.40",
+    "hash": "c660317c52b649ae"
   },
   "goals": {
     "version": "0.1.21",
@@ -68,7 +68,7 @@
     "hash": "3dfa1847f46761f3"
   },
   "whiteboard": {
-    "version": "0.2.21",
-    "hash": "e7758938290e4464"
+    "version": "0.2.22",
+    "hash": "a602c79923e0c33d"
   }
 }

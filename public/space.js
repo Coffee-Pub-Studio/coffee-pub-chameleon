@@ -3898,8 +3898,11 @@ function paintSpaceSwitcher(seg, icon) {
 const spaceSetup = createSpaceSetup({ openMenu: openHostMenu, api, word, envWord, verb, icons: getIcons, iconClasses, switchListHtml, wireSwitchList, escapeHtml, renderModuleSettings, onLayouts: (id) => { if (layoutSpaceId() === id) refreshLayouts(); } });
 let settingUp = false;
 let setupEntry = null; // Set up's history entry while it is open (sheet-history.js)
-const setupNameInput = document.createElement('input');
-setupNameInput.type = 'text';
+// A textarea, so a long name wraps onto a second line and is read whole (a name is one line: Enter and pasted line breaks add none).
+const setupNameInput = document.createElement('textarea');
+setupNameInput.rows = 2;
+setupNameInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+setupNameInput.addEventListener('input', () => { if (/[\r\n]/.test(setupNameInput.value)) setupNameInput.value = setupNameInput.value.replace(/[\r\n]+/g, ' '); });
 setupNameInput.id = 'setup-bar-name';
 setupNameInput.className = 'setup-bar-name';
 setupNameInput.maxLength = 40;

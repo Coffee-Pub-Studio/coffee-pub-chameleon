@@ -317,7 +317,7 @@
       thumb.style.setProperty('--thumb-pad', [g.mt, g.mr, g.mb, g.ml].map((m) => `${((m / g.w) * 100).toFixed(2)}%`).join(' ')); // the margins as shares of the page's width: padding in % is of the width
     }
     const page = el('div', 'page');
-    page.append(dlBuild(pg.layout === 'paper' ? dlDescribe(dlThumbPreview(dlThumbText(rec)), lex) : thumbDesc(rec), doc));
+    page.append(dlBuild(pg.layout === 'paper' ? dlDescribe(dlThumbPreview(dlThumbText(rec)), lex) : thumbDesc(rec), doc, { picture: drawThumbPicture }));
     for (const a of page.querySelectorAll('a')) { a.removeAttribute('href'); a.removeAttribute('target'); }
     thumb.append(page);
     box.append(thumb);
@@ -1230,6 +1230,21 @@
   function drawPicture(img) {
     img.addEventListener('load', schedulePaginate);
     pictureSrc(img.getAttribute('data-id')).then((src) => { if (src) img.setAttribute('src', src); });
+  }
+  // A thumbnail's picture: the small copy (the whole one when there is none). The tile is hidden from a screen reader and the
+  // document's title names it, so the picture has no words of its own to show while it loads.
+  const thumbUrls = new Map(); // id -> the promise of the small picture's address
+  function drawThumbPicture(img) {
+    const id = img.getAttribute('data-id');
+    img.setAttribute('alt', '');
+    const whole = () => pictureSrc(id).then((src) => { if (src) img.setAttribute('src', src); });
+    const vault = dlPictureIsFile(id);
+    if (vault || !thumbUrls.has(id)) {
+      const small = Promise.resolve().then(() => (vault ? host.files.src(filePointer(id), { thumb: true }) : host.uploads.url(id, { scope: 'space', thumb: true })));
+      thumbUrls.set(id, small.then((u) => String(u || ''), () => ''));
+    }
+    img.addEventListener('error', whole, { once: true });
+    thumbUrls.get(id).then((src) => { if (src) img.setAttribute('src', src); else whole(); });
   }
   // Resolves when every picture in `root` has loaded or failed, or after a few seconds: a printout waits for its pictures, not for ever.
   function picturesLoaded(root) {

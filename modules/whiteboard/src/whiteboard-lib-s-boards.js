@@ -233,11 +233,11 @@
     const st = stats instanceof Map ? stats : new Map();
     const live = wbBoardList(records).map((r) => {
       const s = st.get(r.id) || { count: null, last: '' };
-      return { id: r.id, name: r.name, author: wbBoardAuthor(r), madeBy: r.madeBy, at: s.last || r.at || '', blocks: s.count, trashed: null };
+      return { id: r.id, name: r.name, author: wbBoardAuthor(r), maker: r.madeByName || '', madeBy: r.madeBy, at: s.last || r.at || '', blocks: s.count, trashed: null };
     });
     const gone = canEdit ? wbTrashedBoards(records, now).map((g) => {
       const s = st.get(g.id) || { count: null, last: '' };
-      return { id: g.id, name: g.name, author: wbBoardAuthor(g.record), madeBy: g.record.madeBy, at: g.record.trashedAt || '', blocks: s.count, trashed: { left: g.left, record: g.record } };
+      return { id: g.id, name: g.name, author: wbBoardAuthor(g.record), maker: g.record.madeByName || '', madeBy: g.record.madeBy, at: g.record.trashedAt || '', blocks: s.count, trashed: { left: g.left, record: g.record } };
     }) : [];
     return [...live, ...gone];
   }

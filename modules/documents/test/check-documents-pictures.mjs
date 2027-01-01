@@ -5,7 +5,7 @@
  * 1. THE ONE FORM. Only ![words](upload:<24 hex>) is a picture: no title, words of at most 200 characters. Any other picture
  *    (another address, a short or capital id, a title, an outside address) stays source text, written back word for word.
  * 2. THE READER. A picture is an <img> only when the page gives dlBuild a picture hook; with none (a thumbnail) it is its words,
- *    and nothing is fetched. Search and excerpts see the words ("Picture" when there are none).
+ *    and nothing is fetched. Search and excerpts see the words it was given, if any.
  * 3. THE ADD ORDER. dlPicturesAdd with a stand-in for the host's uploads: prepare, then put, then thumb (none when prepare made
  *    none), and only then is a picture handed back; a refusal at any step leaves nothing for the text; the sentence is the host's own;
  *    a file that fails does not stop the next one; a wait on a 429 goes through retry.
@@ -191,9 +191,10 @@ test('with the page\'s hook a picture is an <img> with its id and words, and the
   assert.deepEqual(seen, [{ id: ID, alt: 'the map' }]);
   assert.equal(img.className, 'dl-picture');
 });
-test('search and excerpts see the words, "Picture" when there are none', () => {
+test('search and excerpts see the words a picture was given, and nothing when there are none', () => {
   assert.equal(L.dlDescribedText(L.dlDescribe(`![the map](upload:${ID})`, lex)).trim(), 'the map');
-  assert.equal(L.dlDescribedText(L.dlDescribe(`![](upload:${ID})`, lex)).trim(), 'Picture');
+  assert.equal(L.dlDescribedText(L.dlDescribe(`![](upload:${ID})`, lex)).trim(), '');
+  assert.equal(L.dlDescribedText(L.dlDescribe(`# ![](upload:${ID})Past tense`, lex)).trim(), 'Past tense');
 });
 
 // ---- 3. the add order ---------------------------------------------------------------------------------------------------------

@@ -707,7 +707,7 @@ export function createSpaceSetup(deps) {
         ${switchRow('setup-request-access', 'People can ask to come in', 'They see the name, picture and description, and can ask.')}`, { titleId: 'setup-entry-heading' }));
       parts.push(groupHtml('waiting', 'Waiting to come in', '<div id="setup-waiting"></div><p class="setup-links-status" id="setup-waiting-status" role="status" aria-live="polite"></p>'));
     }
-    parts.push(groupHtml('guests', esc(guests), switchRow('setup-guests-see-hidden', `${esc(guests)} can see costs and booking codes`)));
+    parts.push(groupHtml('guests', esc(guests), switchRow('setup-guests-see-hidden', `${esc(guests)} can see costs and private details`)));
     parts.push(groupHtml('links', 'Links', `
         <div class="sdk-field" role="group" aria-labelledby="setup-invite-heading"><span class="sdk-label" id="setup-invite-heading">Invite to sign up</span>
           <div class="setup-link-row">
@@ -1511,11 +1511,9 @@ export function createSpaceSetup(deps) {
     set('#setup-entry-guests', sw.visiting, closed || state.door === false);
     const open = q('#setup-open-label');
     if (open) {
-      // "Members of <this space's saved name>", as text (never markup); a long name is cut with an ellipsis, the whole in the title.
+      // "Members of <this space's saved name>", as text (never markup), the whole name: a long one wraps.
       const full = String((state.before && state.before.name) || state.space.name || '').trim() || spaceWord();
-      const chars = [...full];
-      open.textContent = `${membersWord(true)} of ${chars.length > 30 ? `${chars.slice(0, 29).join('')}…` : full}`;
-      open.dataset.tip = `${membersWord(true)} of ${full}`;
+      open.textContent = `${membersWord(true)} of ${full}`;
     }
     const name = q('#setup-environment-name');
     if (name) name.textContent = state.environmentName || word('environment');

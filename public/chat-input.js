@@ -1232,7 +1232,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     if (conversation()) return [];
     const byName = new Map();
     if (!isGuest() && !aiState.moduleOff) {
-      byName.set('ai', [{ name: 'ai', label: aiState.known && !aiState.available ? `Ask the AI (${aiLine().replace(/\.$/, '').toLowerCase()})` : 'Ask the AI', moduleName: '', word: '', icon: '', hint: 'Ask the AI a question' }]);
+      byName.set('ai', [{ name: 'ai', label: 'Ask the AI', why: aiState.known && !aiState.available ? aiLine() : '', moduleName: '', word: '', icon: '', hint: 'Ask the AI a question' }]);
     }
     for (const c of commandList()) {
       if (!byName.has(c.name)) byName.set(c.name, []);
@@ -1242,7 +1242,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     for (const [name, group] of byName) {
       for (const c of group) {
         const forms = commandForms(name, group[0].word);
-        out.push({ name, label: c.label, hint: c.hint, icon: c.icon, text: `${group.length > 1 && c.moduleName ? `${forms} (${c.moduleName})` : forms} \u2014 ${c.label}` });
+        out.push({ name, label: c.label, why: c.why || '', hint: c.hint, icon: c.icon, text: `${group.length > 1 && c.moduleName ? `${forms} (${c.moduleName})` : forms} \u2014 ${c.label}` });
       }
     }
     return out;
@@ -1267,6 +1267,12 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
       b.type = 'button';
       b.className = 'chat-command-item';
       b.textContent = c.text;
+      if (c.why) { // why it cannot answer yet, on a line of its own, as the + menu's hint
+        const why = document.createElement('span');
+        why.className = 'host-menu-hint';
+        why.textContent = c.why;
+        b.appendChild(why);
+      }
       b.addEventListener('click', () => useCommand(c));
       menu.appendChild(b);
     }
@@ -1287,6 +1293,7 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     const items = commandChoices().map((c) => ({
       icon: c.icon || 'terminal',
       label: c.text,
+      hint: c.why,
       onPick: () => useCommand(c),
     }));
     if (view === 'discussion' && addPicture && canAddPicture()) {
