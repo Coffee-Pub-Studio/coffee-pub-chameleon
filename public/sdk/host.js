@@ -8564,8 +8564,8 @@
     // `"share": { "page": true }` and declares a `share` permission; a person without it is told they can't. The module builds the page
     // as a plain document and the host draws the one share sheet over the page: what is included (a switch for each kind of detail and
     // a "Leave out" for each object), a preview of exactly what leaves the server, a name, when it ends (Never, 7, 30 or 90 days),
-    // an optional password, Make link (the address is shown once, with Copy) and the links already made (Update the shared copy,
-    // Turn off). The link keeps a copy as of the day it was made; the maker updates it.
+    // an optional password, Make link (the address, with Copy) and the links already made (Copy link, Update the shared copy,
+    // Turn off). Your module never gets a link's address: the copying is the host's. The link keeps a copy as of the day it was made; the maker updates it.
     //   page({ title?, list, build, words?, about? })  opens the sheet. Resolves true when it is up (false when the person may not share).
     //     list    the kinds of detail: [{ id, label, note?, icon?, on? }] -- `id` lower case letters, digits and dashes; `label` and `note`
     //             the plain words beside the switch; `on` whether it starts on (the module's defaults). At most 30.
@@ -8587,7 +8587,7 @@
     //     about   the module's own id of what it shares (an invoice's, a document's): letters, digits and _ : . -, at most 64. The links
     //             are made about it, and the sheet's "Links already made" and links() show only its links. Without it, every link of
     //             the module in the space.
-    //   links()  opens the list of the links already made (Update the shared copy, Turn off); Update needs the last page() call's list and
+    //   links()  opens the list of the links already made (Copy link, Update the shared copy, Turn off); Update needs the last page() call's list and
     //            build, and the list keeps that call's `about`.
     //   blocks(markdown, { kind }) -> [block]  (not a promise) Markdown turned into blocks for a row's `blocks`, each of kind `kind`:
     //            headings (# to ###; deeper ones are ###), paragraphs (a line break kept), **bold**, *italic* or _italic_, ~~strike~~,

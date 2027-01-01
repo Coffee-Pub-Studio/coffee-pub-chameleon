@@ -3,11 +3,11 @@
 // host.library.shares, answered by module-host.js) and a file window's Share button (public/file-viewer.js). Both draw in the page's document, so
 // Copy works (a module's frame may not use the clipboard).
 //
-//   shareFiles({ doc, place, ids, onChange, returnFocus })   the sheet for these files (ids in the library); Make link shows the address once
-//   shareLinks({ doc, place, onChange, returnFocus })        the list of the space's share links: Turn off, Edit (name and files), Make a link
+//   shareFiles({ doc, place, ids, onChange, returnFocus })   the sheet for these files (ids in the library); Make link shows the address
+//   shareLinks({ doc, place, onChange, returnFocus })        the list of the space's share links: Copy link (its maker), Edit (name and files), Turn off
 //   sharePage({ doc, place, spec, link?, onChange, onDone, returnFocus })   the sheet for a page of a module (host.share.page; plan-share-link.md): what is
 //                                                            included, the preview, Make link; with `link`, Update the shared copy of that link
-//   pageLinks({ doc, place, spec, onChange, returnFocus })   the list of a module's page links: Update the shared copy, Turn off
+//   pageLinks({ doc, place, spec, onChange, returnFocus })   the list of a module's page links: Copy link and Update the shared copy (its maker), Turn off
 //   `spec` is { title, list: [{ id, label, note, icon, on }], words: { section, row }, about?, build({ included, leftOut }) -> document }. With
 //   `about` (the module's id of what it shares) the links are made about that, and the list shows only that page's links.
 //   A row marked `required` (or every row of a section marked so) has no Leave out: it reads "Always shown".
@@ -15,6 +15,7 @@
 import { api, showNote } from '/brand.js';
 import { actionBar } from '/action-bar.js';
 import { confirmDialog } from '/confirm.js';
+import { copyOrShow } from '/prompt.js';
 import { KINDS, kindOf, size, h, fa, btn } from '/file-viewer-views.js';
 import { switchListHtml, wireSwitchList } from '/switch-list.js';
 import { drawDocument, keep, rowLabel } from '/shared-document.js';
@@ -172,7 +173,27 @@ async function copyText(doc, text, input) {
   try { input.focus(); input.select(); return doc.execCommand('copy'); } catch { return false; }
 }
 
-// "Link made": the address, shown once (the server keeps only a hash of it), with Copy, for every kind of link.
+// Copy link on a link already made, for both lists: a button for its maker (the server gives the address to nobody else), or, where the
+// link was made before its address could be copied again, the line that says so. `url` is the route that answers { url }. What happened is
+// said on the card (a toast would be behind this dialog): answers that line, for the end of the row, or null.
+function copyLink(doc, s, me, url, row, cardBody) {
+  if (s.by !== me) return null;
+  if (!s.canCopy) { cardBody.append(h('p', 'sdk-card-sub', 'This link was made before links could be copied again. Make a new link to get one you can copy.')); return null; }
+  const copy = btn('btn btn-small', { label: 'Copy link', icon: 'copy', aria: `Copy link to ${s.name}` });
+  copy.type = 'button';
+  const said = h('span', 'sdk-hint sh-said', '');
+  said.setAttribute('role', 'status');
+  copy.addEventListener('click', async () => {
+    said.textContent = '';
+    let address;
+    try { address = new URL((await api('GET', url)).url, doc.defaultView.location.origin).href; } catch (err) { said.textContent = err.message; return; }
+    if (await copyOrShow(address, doc)) said.textContent = 'Copied.';
+  });
+  row.append(copy);
+  return said;
+}
+
+// "Link made": the address, with Copy, for every kind of link.
 function madeView(doc, { dlg, form, finish, made, above = [], lead, facts = [], note = '' }) {
   const address = new URL(made.url, doc.defaultView.location.origin).href;
   form.replaceChildren();
@@ -283,10 +304,9 @@ export async function shareFiles({ doc = document, place, ids, onChange, returnF
   for (const el of [nameIn, pw]) el.addEventListener('input', () => { bar.refresh(); if (el === nameIn && nameIn.hasAttribute('aria-invalid')) { nameIn.removeAttribute('aria-invalid'); nameHint.className = 'sdk-hint'; nameHint.textContent = 'Only you and the people with the link see it.'; } });
   form.addEventListener('submit', (e) => { e.preventDefault(); bar.save(); });
 
-  // The address, shown once (the server keeps only a hash of it).
   function made_(made) {
     const s = made.share;
-    madeView(doc, { dlg, form, finish, made, above: [filesStrip(place, files), ...(restricted(files) ? [restrictLine(true)] : [])], lead: 'Anyone with this address can open these files, without an account. This is the only time it is shown. Copy it now.',
+    madeView(doc, { dlg, form, finish, made, above: [filesStrip(place, files), ...(restricted(files) ? [restrictLine(true)] : [])], lead: 'Anyone with this address can open these files, without an account. Copy it now, or later from Share links.',
       facts: [tag('clock', `Ends ${longDay(s.ends)}`), tag(s.hasPassword ? 'key' : 'lock-open', s.hasPassword ? 'Password on' : 'No password'), tag(s.download ? 'download' : 'eye', s.download ? 'Download allowed' : 'View only')] });
   }
 
@@ -351,6 +371,7 @@ export async function shareLinks({ doc = document, place, onChange, returnFocus,
       cardBody.append(tags, h('p', 'sdk-card-sub', `Made by ${byWord(s.by)}, ${shortDay(s.at)}`));
       if (!over) {
         const row = h('div', 'sh-link-actions');
+        const said = copyLink(doc, s, me, sharesUrl(place, `/${enc(s.id)}/address`), row, cardBody);
         if (s.by === me || owner) {
           const edit = btn('btn btn-small', { label: 'Edit', icon: 'pen-to-square', aria: `Edit ${s.name}` });
           edit.type = 'button';
@@ -363,6 +384,7 @@ export async function shareLinks({ doc = document, place, onChange, returnFocus,
           off.addEventListener('click', () => turnOff(s, off));
           row.append(off);
         }
+        if (said) row.append(said);
         if (row.childElementCount) cardBody.append(row);
       }
       li.append(head, cardBody);
@@ -635,7 +657,7 @@ export async function sharePage({ doc = document, place, spec, link = null, onCh
         const made = await api('POST', pageUrl(place), { ...body, name, days: end.value(), ...(pw.value ? { password: pw.value } : {}) });
         if (onChange) onChange();
         const l = made.link;
-        madeView(doc, { dlg, form, finish, made, lead: 'Anyone with this address can read this copy, without an account. This is the only time it is shown. Copy it now.',
+        madeView(doc, { dlg, form, finish, made, lead: 'Anyone with this address can read this copy, without an account. Copy it now, or later from Links already made.',
           facts: [tag('clock', l.ends ? `Ends ${longDay(l.ends)}` : 'Never ends'), tag(l.hasPassword ? 'key' : 'lock-open', l.hasPassword ? 'Password on' : 'No password'), tag('camera', 'A copy as of today')],
           note: 'This is a copy as of today. Changes to the page do not appear until you update the shared copy.' });
         return true;
@@ -658,7 +680,7 @@ export async function sharePage({ doc = document, place, spec, link = null, onCh
   return true;
 }
 
-// The list of a module's page links: when each ends, what it shares and leaves out, how often it was opened; Update the shared copy (its maker) and Turn off.
+// The list of a module's page links: when each ends, what it shares and leaves out, how often it was opened; Copy link and Update the shared copy (its maker) and Turn off.
 export async function pageLinks({ doc = document, place, spec = null, onChange, returnFocus }) {
   let cx; let names; let got;
   const about = (spec && spec.about) || null;
@@ -715,6 +737,7 @@ export async function pageLinks({ doc = document, place, spec = null, onChange, 
         cardBody.append(h('p', 'sdk-card-sub', `Shares ${on.length ? listOf(on) : 'the basics only'}. ${off.length ? `Leaves out ${listOf(off)}.` : 'Leaves nothing out.'}`));
       }
       const row = h('div', 'sh-link-actions');
+      const said = copyLink(doc, s, me, pageUrl(place, `/${enc(s.id)}/address`), row, cardBody);
       if (spec && s.by === me) {
         const upd = btn('btn btn-small', { label: 'Update the shared copy', icon: 'rotate', aria: `Update the shared copy of ${s.name}` });
         upd.addEventListener('click', () => sharePage({ doc, place, spec, link: s, onChange, onDone: () => reload(s.id), returnFocus: () => (upd.isConnected ? upd : null) }));
@@ -725,6 +748,7 @@ export async function pageLinks({ doc = document, place, spec = null, onChange, 
         off.addEventListener('click', () => turnOff(s, off));
         row.append(off);
       }
+      if (said) row.append(said);
       if (row.childElementCount) cardBody.append(row);
       li.append(head, cardBody);
       ul.append(li);

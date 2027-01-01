@@ -7,11 +7,11 @@
 //      tools/check-share-blocks.mjs.
 //   2. Live (headless Chromium, the screenshot seed, a throwaway server; the Itinerary's manifest is the module that shares a page): the sheet
 //      opened by a real module (the Itinerary's own host) through host.share.page, its build asked for and answered over the bridge; the switches taking lines out of
-//      the preview at once, Leave out and Put back, the plain sentence; Make link (30 days chosen first, Never allowed), the address shown once;
+//      the preview at once, Leave out and Put back, the plain sentence; Make link (30 days chosen first, Never allowed), the address and where to copy it again;
 //      a row marked required has no Leave out ("Always shown"), nor has a row of a required section; `about` lists only that page's links;
 //      text such as <img src=x onerror=...> in a paragraph, a table cell, a list entry, a stamp and a link's words draws as characters;
 //      the public page in a fresh context (title, who shared it, the date of the copy, when it ends, plain text, Print hidden on paper, no
-//      sideways scroll at 390, no console error, no policy violation, no request to another site, no inline style); the list of links, Update the
+//      sideways scroll at 390, no console error, no policy violation, no request to another site, no inline style); the list of links, Copy link (the same address), Update the
 //      shared copy (same address, new copy) and Turn off ("This link has ended.").
 // SHARE_UI_SHOTS=<folder> keeps pictures at 1280 and 390, light and dark. Usage: node tools/check-share-page-ui.mjs. No Chromium: SKIPPED, exit 0.
 import fs from 'node:fs';
@@ -183,7 +183,7 @@ async function main() {
       await tab.waitFor(`${D} .sh-address`);
       madeAddress = await tab.eval(`document.querySelector('${D} .sh-address').value`);
       const made = await tab.eval(`document.querySelector('${D}').innerText`);
-      if (!/Link made/.test(made) || !/Copy address/.test(made) || !/This is the only time it is shown/.test(made) || !/A copy as of today/.test(made) || !/Ends \d/.test(made)) fail(`the made sheet reads "${made.replace(/\n/g, ' ').slice(0, 300)}"`);
+      if (!/Link made/.test(made) || !/Copy address/.test(made) || !/Copy it now, or later from Links already made/.test(made) || !/A copy as of today/.test(made) || !/Ends \d/.test(made)) fail(`the made sheet reads "${made.replace(/\n/g, ' ').slice(0, 300)}"`);
       if (!madeAddress.startsWith(`${S.base}/shared/`)) fail(`the address shown is "${madeAddress}"`);
       say(`a link made through the Itinerary's own host: ${madeAddress.replace(/[A-Za-z0-9_-]{43}/, '<token>')}`);
       await tab.click(`${D} button`, 'Close');
@@ -342,8 +342,12 @@ async function main() {
       await tab.click(`${D} .sh-side button`, 'Links already made');
       await tab.waitFor(`${D} .sh-links`);
       const list = await tab.eval(`[...document.querySelectorAll('dialog[open]')].pop().innerText`);
-      for (const need of ['Family', 'Made by You', 'A copy as of today', 'Opened', 'Update the shared copy', 'Turn off', 'Shares the plan, booking references and people', 'Leaves out notes, costs and 1 thing']) if (!list.includes(need)) fail(`the list of links lacks "${need}" ("${list.replace(/\n/g, ' ').slice(0, 400)}")`);
+      for (const need of ['Family', 'Made by You', 'A copy as of today', 'Opened', 'Copy link', 'Update the shared copy', 'Turn off', 'Shares the plan, booking references and people', 'Leaves out notes, costs and 1 thing']) if (!list.includes(need)) fail(`the list of links lacks "${need}" ("${list.replace(/\n/g, ' ').slice(0, 400)}")`);
       await shot(tab, 'links-390-dark');
+      await tab.eval(`(() => { window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }); return true; })()`);
+      await tab.click(`${D}.sh-list-sheet .sh-link-actions button`, 'Copy link');
+      if ((await until(tab, 'window.__copied', Boolean)) !== madeAddress) fail('Copy link did not copy the address the link was made with');
+      if (!(await until(tab, `document.querySelector('${D}.sh-list-sheet .sh-said')?.innerText === 'Copied.'`, Boolean))) fail('Copy link does not say on the card that it copied');
       await tab.click(`${D}.sh-list-sheet .sh-link-actions button`, 'Update the shared copy');
       await tab.waitFor(`dialog.sh-page-sheet .sd-doc`, 'Rome in May (new)');
       await sleep(400);

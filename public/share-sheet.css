@@ -14,7 +14,8 @@
 .sh-pick { max-height: 240px; overflow: auto; }
 .sh-link.is-ended { opacity: 0.7; }
 .sh-link-body { display: flex; flex-direction: column; gap: var(--space-2); }
-.sh-link-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.sh-link-actions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sh-said:empty { position: absolute; } /* no room taken until Copy link has something to say */
 @media (pointer: coarse), (max-width: 640px) {
   .sh-sheet input:not([type="checkbox"]) { font-size: var(--text-16); }
   .sh-link-actions .btn, .sh-sheet .sdk-editor-actions .btn { min-height: 44px; }

@@ -201,7 +201,8 @@ try {
   const sharesFile = path.join(S.dataDir, 'modules', 'vault', 'library', `space-${trip.id}.shares.json`);
   const stored = fs.readFileSync(sharesFile, 'utf8');
   ok(!stored.includes(view.json.token) && !stored.includes(dl.json.token) && !stored.includes('open sesame'), 'neither token nor password is in the data file');
-  ok(stored.includes(sha256(view.json.token)) && /"passwordHash":"scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}"/.test(stored), 'only the token\'s SHA-256, and the password as scrypt');
+  ok((stored.match(/"tokenSealed":"aesgcm\$/g) || []).length === 3, 'each token is also sealed with the secrets key');
+  ok(stored.includes(sha256(view.json.token)) && /"passwordHash":"scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}"/.test(stored), 'the token\'s SHA-256, and the password as scrypt');
   ok(!fs.readFileSync(path.join(S.dataDir, 'modules', 'vault', 'library', `space-${trip.id}.json`), 'utf8').includes('tokenHash'), 'share links are not in the files\' records');
 
   // A member, once Roles gives members `share`; and a download link only for someone who may download.
@@ -216,7 +217,34 @@ try {
   const listed = await send(S, 'GET', shares(trip.id), { cookie: people.mo.token });
   same(listed.status, 200, 'the moderator lists the links');
   same(listed.json.shares.map((s) => s.name).sort(), ['Admin link', 'Pat\'s', 'Rome photos', 'Tickets'], 'every link of the space');
-  ok(!listed.text.includes('tokenHash') && !listed.text.includes('passwordHash') && !listed.text.includes(view.json.token), 'no token, hash or password in the list');
+  ok(!JSON.stringify(listed.json).includes('tokenSealed') && !listed.text.includes('tokenHash') && !listed.text.includes('passwordHash') && !JSON.stringify(listed.json).includes(view.json.token), 'no token, hash or password in the list');
+  // Copy link: the address again, for its maker only.
+  {
+    same(Object.fromEntries(listed.json.shares.map((s) => [s.name, s.canCopy])), { 'Rome photos': true, Tickets: false, 'Admin link': false, 'Pat\'s': false }, 'the list offers Copy link for your own links only');
+    const addr = (cookie, sid = view.json.share.id) => send(S, 'GET', shares(trip.id, `${sid}/address`), { cookie });
+    const mine = await addr(people.mo.token);
+    same([mine.status, mine.json, mine.headers['cache-control']], [200, { url: view.json.url }, 'private, no-store'], 'its maker copies the address again');
+    for (const [who, cookie] of [['another moderator', people.max.token], ['an owner', people.ola.token], ['the admin', admin]]) {
+      const r = await addr(cookie);
+      same([r.status, r.json], [403, { error: 'Only the person who made this link can copy it.' }], `${who} can't`);
+    }
+    for (const [label, cookie, status] of [['signed out', undefined, 401], ['outside the space', people.lou.token, 404], ['a member without share, his own link', people.pat.token, 403]]) {
+      const r = await addr(cookie, cookie === people.pat.token ? patMade.json.share.id : undefined);
+      ok(r.status === status && !r.json.url, `${label}: ${status} (${r.status})`);
+    }
+    // A link that allows download, its maker no longer allowed to: it does not open, so it is not copied.
+    same((await json('PATCH', '/api/roles/moderator', admin, { 'module.vault.download': true })).status, 200, 'moderators may download');
+    const may = await make(people.mo.token, { ...goodBody, name: 'May download', download: true });
+    same([may.status, (await addr(people.mo.token, may.json.share.id)).json], [201, { url: may.json.url }], 'a download link is copied while it opens');
+    same((await json('PATCH', '/api/roles/moderator', admin, { 'module.vault.download': false })).status, 200, 'then they may not');
+    same((await json('PATCH', '/api/roles/member', admin, { 'module.vault.download': false })).status, 200, 'nor may members');
+    const shut = await addr(people.mo.token, may.json.share.id);
+    same([shut.status, shut.json], [409, { error: 'This link doesn\'t open right now, so it can\'t be copied.' }], 'and it is not copied');
+    same((await json('PATCH', '/api/roles/moderator', admin, { 'module.vault.download': roles.moderator['module.vault.download'] })).status, 200, 'Roles back');
+    same((await json('PATCH', '/api/roles/member', admin, { 'module.vault.download': true })).status, 200, 'for members too');
+    same((await send(S, 'DELETE', shares(trip.id, may.json.share.id), { cookie: people.mo.token })).status, 200, 'turned off');
+    same((await addr(people.mo.token, may.json.share.id)).json, { error: 'There is no such share link.' }, 'a link turned off has no address');
+  }
   const asMo = (await send(S, 'GET', lib(trip.id), { cookie: people.mo.token })).json.files;
   same(Object.fromEntries(asMo.map((f) => [f.name, f.shared])), { 'beach.png': true, 'notes.md': true, 'ticket.pdf': true, 'locked.pdf': true, 'walk.mp4': true, 'private.md': false }, 'the files list marks what is shared, for someone with share');
   const asPat = (await send(S, 'GET', lib(trip.id), { cookie: people.pat.token })).json.files;

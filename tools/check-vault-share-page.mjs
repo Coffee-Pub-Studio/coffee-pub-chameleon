@@ -157,7 +157,7 @@ async function main() {
       const made = await tab.eval(TEXT(DIALOG));
       if (!/Link made/.test(made) || !/Copy address/.test(made)) fail(`the made sheet reads "${made.replace(/\n/g, ' ').slice(0, 200)}"`);
       if (!madeAddress.startsWith(`${S.base}/shared/`)) fail(`the address shown is "${madeAddress}", not the full address of the link`);
-      if (!/This is the only time it is shown/.test(made)) fail('the made sheet does not say the address is shown once');
+      if (!/Copy it now, or later from Share links/.test(made)) fail('the made sheet does not say where the address can be copied again');
       say(`a member with share made a link through the sheet: ${madeAddress.replace(/[A-Za-z0-9_-]{43}/, '<token>')}`);
       await tab.click(`${DIALOG} button`, 'Close');
       await until(tab, COUNT(DIALOG), (v) => v === 0);
@@ -489,6 +489,15 @@ async function main() {
       const listText = await tab.eval(TEXT(DIALOG));
       for (const need of ['Share links', 'Two things', 'Rome photos', 'Opened', 'Turn off', 'View only', 'Download allowed', 'Password']) if (!listText.includes(need)) fail(`the list of share links lacks "${need}"`);
       const count = await tab.eval(COUNT(`${DIALOG} .sh-link`));
+      // Copy link: on your own links, and it puts the link's whole address on the clipboard.
+      {
+        const seen = await tab.eval(`[...document.querySelectorAll('${DIALOG} .sh-link')].map((c) => ({ mine: /Made by You/.test(c.innerText), copy: [...c.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Copy link') }))`);
+        if (!seen.some((c) => c.mine) || seen.some((c) => c.copy !== c.mine)) fail(`Copy link is not on your own links only: ${JSON.stringify(seen)}`);
+        await tab.eval(`(() => { window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t) => { window.__copied = t; } } }); return true; })()`);
+        await tab.click(`${DIALOG} .sh-link button`, 'Copy link');
+        const copied = await until(tab, 'window.__copied', Boolean);
+        if (!new RegExp(`^${S.base.replace(/[.]/g, '\\.')}/shared/[A-Za-z0-9_-]{43}$`).test(copied || '')) fail('Copy link did not copy the link\'s whole address');
+      }
       // Turn off the one just made
       await tab.click(`${DIALOG} .sh-link button`, 'Turn off');
       await tab.waitFor('dialog[open] .confirm-actions, dialog[open] button.btn-danger');

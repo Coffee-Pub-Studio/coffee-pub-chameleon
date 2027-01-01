@@ -10,7 +10,7 @@ A module can give a person a link anyone may open without an account. There are 
 
 The plans are [plan-shared-pages-rich](../plans/plan-shared-pages-rich.md), [plan-share-link](../plans/plan-share-link.md) and [plan-booking-pages](../plans/plan-booking-pages.md). Each route was read from `server/page-share.js`, `server/booking.js` and `server/share-links.js`. None was called live for this page.
 
-Every `:id` below is a module's id. The token in a link is shown once, in the answer that makes it, and is never put in this document.
+Every `:id` below is a module's id. The token in a link is in the answer that makes it, and after that only in the answer to its maker's `GET .../address`. No list, export or other answer holds it. It is kept as its SHA-256 and sealed with the server's secrets key.
 
 ## The signed-in routes
 
@@ -33,9 +33,10 @@ A module that declares `share.page` in its manifest offers these. They need `?sp
 | `GET /api/modules/:id/shared-pages?space=&about=` | 200 `{ links: [link] }`. `about` keeps only links about one object (an id of letters, digits and `_ : . -`). |
 | `POST /api/modules/:id/shared-pages?space=` | Body `{ name, days?, password?, about?, included, leftOut, document }` as JSON up to 1 MB. `days` is 7, 30, 90 or `null` for never (default 30). `document` is checked field by field against the one shape, then every block whose kind is not in `included` and every row in `leftOut` is dropped. 201 `{ link, token, url }`, where `url` is `/shared/<token>`. 400 with the sentence for what is wrong, 413 over 1 MB, 429 `There are already 20 links here. Turn one off first.` |
 | `PUT /api/modules/:id/shared-pages/:lid?space=` | Updates a link: `included`, `leftOut` and `document` are required; `name` and `about` are optional. Only the person who made the link. 200 `{ link }`. 403 `Only the person who made this link can update it.`, 404 `There is no such share link.` |
+| `GET /api/modules/:id/shared-pages/:lid/address?space=` | **Copy link**: the address of a link already made. Only the person who made the link, and only while it opens. 200 `{ url }`, where `url` is `/shared/<token>`, with `Cache-Control: private, no-store`. 403 `Only the person who made this link can copy it.` for anyone else, an owner, the admin and a moderator included. 404 `There is no such share link.`, also once it has ended or is turned off. 409 `This link can't be copied again. Make a new link to get one you can copy.` for a link made before addresses were sealed, or whose sealed copy can't be read with this server's key. 409 `This link doesn't open right now, so it can't be copied.` |
 | `DELETE /api/modules/:id/shared-pages/:lid?space=` | Turns a link off. The maker, an owner or the admin, or a moderator of the space. 200 `{ ok: true }`. 403 for anyone else, 404 `There is no such share link.` |
 
-A `link` is `{ id, name, about, by, at, updated, ends, hasPassword, opened, included, leftOutCount, canTurnOff }`. The password is never returned.
+A `link` is `{ id, name, about, by, at, updated, ends, hasPassword, opened, included, leftOutCount, canTurnOff, canCopy }`. `canCopy` is true when the person asking made the link and its address can be copied again. The password and the token are never returned.
 
 ### Booking pages
 
