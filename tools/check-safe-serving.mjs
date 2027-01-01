@@ -21,7 +21,7 @@ import { createRequire } from 'node:module';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { plainData } from './lib/plain-data.mjs';
-import { exifTiff, jpeg, png, webp } from './lib/photo-makers.mjs';
+import { exifTiff, jpeg, plainPng, png, webp } from './lib/photo-makers.mjs';
 
 const require = createRequire(import.meta.url);
 const { readTiff } = require('../server/image-clean.js');
@@ -147,6 +147,14 @@ try {
       clean(back.bytes, `chat ${type}`);
     }
     is((await call('POST', `/api/spaces/${space}/chat/pictures?file=a`, { cookie, body: jpeg().subarray(0, 60), type: 'image/jpeg' })).status, 415, 'chat: not a whole picture');
+
+    // One person's pictures wait four at a time; the rest are told to try again, and the line is free after.
+    const heavy = plainPng(8 * 1024 * 1024);
+    const many = await Promise.all(Array.from({ length: 12 }, () => call('PUT', '/api/me/images/profile', { cookie, body: heavy, type: 'image/png' })));
+    const told = many.map((r) => r.status);
+    ok(told.filter((s) => s === 200).length >= 4 && told.includes(429) && told.every((s) => s === 200 || s === 429), `twelve at once: ${told}`);
+    is(many.find((r) => r.status === 429).json, { error: 'You sent too many pictures at once; try again in a moment.' }, 'and why');
+    is((await call('PUT', '/api/me/images/profile', { cookie, body: heavy, type: 'image/png' })).status, 200, 'one after them is taken');
 
     // --- headers
     for (const url of ['/login', '/space.html', '/popout.html', '/diag.html', '/brand.js', '/style.css', '/sdk/host.js', '/theme.css', '/fa/css/all.min.css', '/healthz', '/api/branding', '/api/nothing-here', '/nothing-here', '/manifest.webmanifest', '/favicon.ico', '/lib/livekit-client.esm.mjs']) {

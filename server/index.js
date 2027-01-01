@@ -2932,8 +2932,8 @@ async function cleanPicture(req, res, next) {
     req.picture = { bytes: req.body, type: req.get('content-type') };
     return next();
   }
-  const cleaned = await cleanPictureOffThread(req.body, Object.keys(IMAGE_TYPES), false);
-  if (cleaned.error) return res.status(400).json({ error: cleaned.error });
+  const cleaned = await cleanPictureOffThread(req.body, Object.keys(IMAGE_TYPES), false, pictureSender(req));
+  if (cleaned.error) return res.status(cleaned.status || 400).json({ error: cleaned.error });
   req.picture = cleaned.clean;
   next();
 }
@@ -12326,8 +12326,8 @@ app.post('/api/spaces/:id/chat/pictures', chatPictureFirst, rawChatPicture, asyn
   if (chatPostLimited(who.user ? who.user.key : `guest:${space.id}`)) return res.status(429).json({ error: 'too many messages, slow down' });
   countChatPicture(sender, req.body.length);
   // What rides along is taken out (the camera, where it was taken); who may send is asked again after it, as after the body.
-  const cleaned = await cleanPictureOffThread(req.body, CHAT_PICTURE_TYPES, false);
-  if (cleaned.error) return res.status(415).json({ error: cleaned.error });
+  const cleaned = await cleanPictureOffThread(req.body, CHAT_PICTURE_TYPES, false, sender);
+  if (cleaned.error) return res.status(cleaned.status || 415).json({ error: cleaned.error });
   if (!chatSpaceFor(req, res, 'sendPictures', { aside: true })) return;
   const { bytes } = cleaned.clean;
   const id = crypto.randomBytes(6).toString('hex');
@@ -16243,8 +16243,24 @@ app.post('/api/modules/:id/ai', async (req, res) => {
 
 // --- files a module's people upload ---------------------------------------------------------------------------------------
 // A picture held in memory, checked and cleaned in the scan worker (server/vault-scan.js) so the main thread never walks
-// its bytes: { clean, pixels } or { error } (a sentence).
-async function cleanPictureOffThread(bytes, allowed, keepPosition) {
+// its bytes: { clean, pixels } or { error, status } (a sentence, and the status where it is not the caller's own). `who` (who sent
+// it) may have PICTURE_CHECKS_EACH waiting or under way at once: one more is a 429, so nobody fills the line or the memory.
+const PICTURE_CHECKS_EACH = 4;
+const pictureChecks = new Map(); // `${slug}|${who}` -> how many
+const pictureSender = (req) => currentUser(req)?.key || `ip|${req.ip || 'unknown'}`;
+async function cleanPictureOffThread(bytes, allowed, keepPosition, who = '') {
+  if (!who) return checkPicture(bytes, allowed, keepPosition);
+  const key = `${chatSlug()}|${who}`;
+  const mine = pictureChecks.get(key) || 0;
+  if (mine >= PICTURE_CHECKS_EACH) return { error: 'You sent too many pictures at once; try again in a moment.', status: 429 };
+  pictureChecks.set(key, mine + 1);
+  try {
+    return await checkPicture(bytes, allowed, keepPosition);
+  } finally {
+    addHeld(pictureChecks, key, -1);
+  }
+}
+async function checkPicture(bytes, allowed, keepPosition) {
   // Only the picture's own bytes go to the worker, never the rest of a shared buffer it sits in.
   const picture = bytes.byteOffset === 0 && bytes.buffer.byteLength === bytes.length ? bytes : new Uint8Array(bytes);
   const r = await vaultScanner.scan({ picture, allowed, keepPosition });
@@ -16274,8 +16290,8 @@ app.post('/api/modules/:id/uploads', rawUpload, checkStorageCap, async (req, res
   if (overLimit(ctx.manifest.id, ctx.by, 'upload')) return res.status(429).json({ error: limitMessage() });
   if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'send the picture itself, as a JPEG, PNG or WebP' });
   const keepPosition = req.query.keepPosition === '1';
-  const cleaned = req.body.length ? await cleanPictureOffThread(req.body, ctx.manifest.uploads.types, keepPosition) : null;
-  if (cleaned && cleaned.error) return res.status(400).json({ error: cleaned.error });
+  const cleaned = req.body.length ? await cleanPictureOffThread(req.body, ctx.manifest.uploads.types, keepPosition, pictureSender(req)) : null;
+  if (cleaned && cleaned.error) return res.status(cleaned.status || 400).json({ error: cleaned.error });
   const file = moduleUploads.put(ctx.manifest.id, ctx.scopeKey, ctx.manifest.uploads, { bytes: req.body, name: req.query.name, by: ctx.by, keepPosition, cleaned: cleaned && cleaned.clean, words: { space: word('space'), environment: word('environment'), module: word('module') } });
   res.status(201).json({ file: uploadView(file) });
 });
@@ -16295,8 +16311,8 @@ app.put('/api/modules/:id/uploads/:fid/thumb', rawUpload, checkStorageCap, async
   if (!meta) return res.status(404).json({ error: 'no such file' });
   if (meta.by !== ctx.by && !hasOwnerRights(ctx.who.user)) return res.status(403).json({ error: 'only the person who added it can do that' });
   if (!Buffer.isBuffer(req.body)) return res.status(415).json({ error: 'send the thumbnail itself, as a JPEG, PNG or WebP' });
-  const cleaned = req.body.length && req.body.length <= 400 * 1024 ? await cleanPictureOffThread(req.body, ctx.manifest.uploads.types, false) : null;
-  if (cleaned && cleaned.error) return res.status(400).json({ error: cleaned.error });
+  const cleaned = req.body.length && req.body.length <= 400 * 1024 ? await cleanPictureOffThread(req.body, ctx.manifest.uploads.types, false, pictureSender(req)) : null;
+  if (cleaned && cleaned.error) return res.status(cleaned.status || 400).json({ error: cleaned.error });
   res.json({ file: uploadView(moduleUploads.putThumb(ctx.manifest.id, ctx.scopeKey, ctx.manifest.uploads, req.params.fid, req.body, cleaned && cleaned.clean)) });
 });
 function sendUpload(req, res, thumb) {

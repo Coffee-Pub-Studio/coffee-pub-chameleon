@@ -69,6 +69,44 @@ export const progressive = () => Buffer.concat([
   jpeg(),
   Buffer.from('ftypmp42 a clip after the picture'),
 ]);
+// `head`, then `part` over and over, then `tail`: `size` bytes at most, or `times` parts. A picture made of very many tiny parts.
+export const repeated = (head, part, tail, size, times = Infinity) => {
+  const n = Math.min(times, Math.floor((size - head.length - tail.length) / part.length));
+  const b = Buffer.alloc(head.length + n * part.length + tail.length);
+  head.copy(b);
+  b.fill(part, head.length, head.length + n * part.length);
+  tail.copy(b, head.length + n * part.length);
+  return b;
+};
+const hex = (s) => Buffer.from(s.replace(/ /g, ''), 'hex');
+const PNG_START = hex('89504e470d0a1a0a');
+const PNG_END = hex('00000000 49454e44 00000000');
+export const TINY_PARTS = {
+  'JPEG restarts': [hex('ffd8'), hex('ffd0'), hex('ffda000211ffd9')],
+  'JPEG scans': [hex('ffd8'), hex('ffda0002'), hex('ffd9')],
+  'JPEG segments': [hex('ffd8'), hex('ffe00002'), hex('ffda000211ffd9')],
+  'JPEG segments, every other one kept': [hex('ffd8'), hex('ffe00002 fffe0002'), hex('ffda000211ffd9')],
+  'PNG chunks': [PNG_START, hex('00000000 49444154 00000000'), PNG_END],
+  'PNG chunks, every other one kept': [PNG_START, hex('00000000 49444154 00000000 00000000 74455874 00000000'), PNG_END],
+  'PNG EXIF chunks': [PNG_START, hex('00000000 65584966 00000000'), PNG_END],
+  'GIF frames': [Buffer.concat([Buffer.from('GIF89a'), hex('01000100000000')]), hex('2c 0000 0000 0100 0100 00 02 00'), hex('3b')],
+};
+// A JPEG, a PNG and a WebP with a colour profile, and hidden data beside it.
+export const PROFILE = Buffer.from('a colour profile, as Display P3 is');
+export const withProfile = () => {
+  const j = jpeg();
+  const chunk = (t, d) => { const b = Buffer.alloc(12 + d.length); b.writeUInt32BE(d.length, 0); b.write(t, 4, 'latin1'); d.copy(b, 8); return b; };
+  const p = png(1, 1, exifTiff());
+  const w = webp(exifTiff());
+  const icc = Buffer.alloc(8 + PROFILE.length); icc.write('ICCP', 0, 'latin1'); icc.writeUInt32LE(PROFILE.length, 4); PROFILE.copy(icc, 8);
+  const wp = Buffer.concat([w.subarray(0, 30), icc, w.subarray(30)]);
+  wp.writeUInt32LE(wp.length - 8, 4);
+  return [
+    ['image/jpeg', Buffer.concat([j.subarray(0, 2), seg(0xe2, Buffer.concat([Buffer.from('ICC_PROFILE\0\x01\x01', 'latin1'), PROFILE])), seg(0xe2, Buffer.from('MPF\0hidden')), j.subarray(2)])],
+    ['image/png', Buffer.concat([p.subarray(0, 33), chunk('iCCP', PROFILE), p.subarray(33)])],
+    ['image/webp', wp],
+  ];
+};
 // A whole PNG with nothing riding along, of exactly `size` bytes (57 at least): what goes in comes back byte for byte.
 export const plainPng = (size) => {
   const ihdr = Buffer.alloc(13, 0); ihdr.writeUInt32BE(1, 0); ihdr.writeUInt32BE(1, 4); ihdr[8] = 8; ihdr[9] = 2;

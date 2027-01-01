@@ -9,11 +9,27 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { exifTiff, jpeg, png, webp, progressive } from './lib/photo-makers.mjs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { exifTiff, jpeg, png, webp, progressive, repeated, withProfile, PROFILE, TINY_PARTS } from './lib/photo-makers.mjs';
 
 const require = createRequire(import.meta.url);
-const { cleanImage, inspectHead, readTiff } = require('../server/image-clean.js');
+const { cleanImage, inspectHead, readTiff, MAX_PARTS } = require('../server/image-clean.js');
 const { ModuleUploads } = require('../server/module-uploads.js');
+const ALL_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+// Run as `--memory <case> <how many parts>` in a process of its own: how far the check of one picture, as an upload's is run (in
+// its worker), takes the process's memory above what it held with the picture in hand, in MB.
+if (process.argv[2] === '--memory') {
+  const { createScanner } = require('../server/vault-scan.js');
+  const [head, part, tail] = TINY_PARTS[process.argv[3]];
+  const made = repeated(head, part, tail, 20 * 1024 * 1024, Number(process.argv[4]) || Infinity);
+  const picture = new Uint8Array(made.buffer, made.byteOffset, made.length);
+  const scanner = createScanner({ seconds: 20 });
+  const before = process.memoryUsage().rss;
+  const r = await scanner.scan({ picture, allowed: ALL_TYPES, keepPosition: false });
+  console.log(JSON.stringify({ grew: Math.round(process.resourceUsage().maxRSS / 1024 - before / 1048576), refused: r.refuse ? r.refuse.message || r.refuse.reason : null, size: made.length }));
+  process.exit(0);
+}
 let n = 0;
 const test = (name, fn) => { fn(); n += 1; };
 
@@ -97,6 +113,39 @@ test('a JPEG of several scans is kept whole, and nothing between them or after i
   // One cut off in its picture data is still a picture, as a browser shows it.
   const cut = cleanImage(progressive().subarray(0, 105), ALL, false).bytes;
   assert.ok(cut.subarray(-2).equals(Buffer.from([0xff, 0xd9])));
+});
+
+test('a colour profile is kept, and nothing beside it', () => {
+  for (const [type, bytes] of withProfile()) {
+    const r = cleanImage(bytes, ALL, false);
+    assert.equal(r.type, type);
+    assert.ok(r.bytes.includes(PROFILE), `${type}: the profile`);
+    for (const gone of ['hidden', 'MPF', 'Acme', 'secret', 'XMP ']) assert.ok(!r.bytes.toString('latin1').includes(gone), `${type}: ${gone}`);
+    if (type === 'image/webp') {
+      assert.equal(r.bytes[20] & 0x2c, 0x28, 'the flags name the profile and the turn, not XMP');
+      assert.equal(r.bytes.readUInt32LE(4), r.bytes.length - 8);
+    }
+    assert.ok(cleanImage(r.bytes, ALL, false).bytes.equals(r.bytes), `${type}: cleaning it again changes nothing`);
+  }
+});
+
+test('a picture of very many tiny parts takes no more memory than a picture, and too many are refused', () => {
+  const run = (name, times) => {
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--memory', name, String(times)], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+    return JSON.parse(r.stdout);
+  };
+  for (const name of Object.keys(TINY_PARTS)) {
+    const full = run(name, 0); // 20 MB of them
+    assert.match(String(full.refused), /too many parts/, name);
+    assert.ok(full.grew < 100, `${name}, ${full.size} bytes: ${full.grew} MB`);
+    const most = run(name, MAX_PARTS / 2 - 5); // as many as are taken
+    assert.equal(most.refused, null, name);
+    assert.ok(most.grew < 100, `${name}, as many as are taken: ${most.grew} MB`);
+  }
+  // What is handed on is a buffer of its own size: nothing larger is held behind it.
+  const small = cleanImage(Buffer.concat([jpeg(), Buffer.alloc(1024 * 1024)]), ALL, false).bytes;
+  assert.ok(small.length < 400 && small.buffer.byteLength === small.length);
 });
 
 test('what is not a whole picture of an allowed type is refused', () => {

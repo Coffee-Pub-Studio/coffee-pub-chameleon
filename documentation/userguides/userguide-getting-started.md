@@ -280,7 +280,7 @@ To switch environments on, with the server already running as above:
 **Behind a proxy, and the limits.** `TRUST_PROXY_HOPS` says how many reverse proxies stand in front of the container.
 It defaults to `1`, the Nginx Proxy Manager. Sign-in and guest limits count by the address the
 nearest proxy saw, so nobody can choose their own with a made-up header. Two in a row (say Cloudflare, then Nginx Proxy
-Manager) is `2`; reached directly with no proxy, `0`. A value that is not a whole number logs a line and uses `1`. If
+Manager) is `2`; reached directly with no proxy, `0`. On a hosted install, a proxy that replaces the `Host` header must send the real name in `X-Forwarded-Host`, and this must be set (to 1 or more) for the server to read it. A value that is not a whole number logs a line and uses `1`. If
 the count is wrong, every visitor can look like the proxy's own address and share one limit. The Vault's public share links depend on it most: their limit on wrong passwords counts by this address, so set it to the real number of proxies, and to `0` when the container is exposed directly. `SHARE_UNLOCKS_PER_MINUTE` (60) caps how many password checks the environment does a minute. Four more switches are in
 the [Settings reference](userguide-settings-reference.md), and the defaults are usually right: `LIVE_STREAMS_PER_PERSON` (50, the live streams
 one signed-in person may hold open, about one a browser tab), `LIVE_STREAMS_PER_GUEST_LINK` (25, for one guest link in
