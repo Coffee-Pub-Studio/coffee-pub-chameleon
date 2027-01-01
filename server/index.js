@@ -35,6 +35,7 @@ const { cleanFacts, iconKnown } = require('./facts');
 const { TagError, runnerTags, agentTagsRefusal, tagNotHere } = require('./tags');
 const { mountComments, objectAlive: commentObjectAlive, AGENT_SAY: COMMENT_AGENT_SAY } = require('./comments');
 const { mountToday } = require('./today');
+const { getStarted: makeGetStarted } = require('./get-started');
 const { mountSpaceDashboard } = require('./space-dashboard');
 const { mountSearch } = require('./search');
 const { FIXED_WORKSPACE_SETTINGS } = require('./fixed-workspaces');
@@ -5690,6 +5691,8 @@ app.get('/api/me', requireUser, (req, res) => {
     // Email (plan-added-notices.md, step 5): whether this server can send it, their own address ({ address, confirmed } or
     // null; only ever in this answer, which is their own) and their notice switches.
     ...mailMeView(user),
+    // How many rows of Get started (server/get-started.js) are open, for the account menu; null for who has no list.
+    getStartedLeft: getStarted.view(user)?.left ?? null,
   });
 });
 
@@ -14341,6 +14344,20 @@ const todayParts = {
   // Phase 5, read_today: the agent asking, through its own token (the gate sets req.agent), or null.
   agentOf: (req) => (req.agent && req.agent.user && req.agent.user.agent ? req.agent.user : null),
 };
+// Get started (GitHub #2270; server/get-started.js): the list of what is still to set up, in Today's answer.
+const getStarted = makeGetStarted({
+  store: () => store,
+  word,
+  currentUser,
+  guestOf,
+  hasStreamKey,
+  hasOwnerRights,
+  mayPicture: (user) => Boolean(store.roleSet(user.role).image_profile),
+  terms: (user) => (agreementTexts.required ? !mustAgree(user) : null),
+  agents: (user) => (agentsRefusal() !== null || agentsHeld(user) ? null : store.agentsOf(user.key).some((a) => a.used === true || Boolean(wayInView(a.key)))),
+});
+todayParts.getStarted = getStarted.view;
+getStarted.mount(app);
 mountToday(app, todayParts);
 // --- Search (documentation/plans/plan-global-search.md, step 1; server/search.js) ----------------------------------------------
 // GET /api/search: what the signed-in person's words find in every space they are in and among what is in no space, through
@@ -20198,6 +20215,7 @@ app.patch('/api/settings', requireOwner, settingsJson, async (req, res) => {
     if (problem) return res.status(400).json({ error: problem });
   }
   if (template === undefined || Object.keys(rest).length) watchTheme(() => store.updateSettings(rest));
+  if (['environmentName', 'homeIcon', 'activeThemeId', 'themeMode'].some((k) => rest[k] !== undefined)) store.markLookSaved(); // Get started's "Name it and choose its look"
   if (rest.agents === false) endAgentAsks(); // Agents off: every agent's waiting requests end
   if (rest.agents === false || rest.setupAgents === false) tidySetupAsks(); // and every set-up agent's waiting asks
   // A module frame's inline icons are cached by id (iconSvg); a new icon list may give an id other classes.

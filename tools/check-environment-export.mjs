@@ -68,6 +68,8 @@ function seededApp(secrets = strong) {
         agreed: [{ doc: 'terms', version: hex(8), at: '2026-01-04T00:00:00.000Z' }],
         // When they marked the welcome note read: left out of the copy, so people in a restored copy see it again.
         welcomeSeen: '2026-01-05T00:00:00.000Z',
+        // What they did with Get started (server/get-started.js): left out, as the other marks are.
+        getStarted: { hidden: true, skipped: ['ai'], app: true },
         welcomeSpaces: { trip01: { v: 'abcdef012345', n: 4 } },
         pinnedSpaces: ['trip01'],
         // Their linked GitHub account (plan-github-full-sync.md, section 4): only ever theirs to see, so left out of the copy.
