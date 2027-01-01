@@ -7352,7 +7352,7 @@ app.patch('/api/spaces/:id', requireUser, (req, res) => {
   if (body.members !== undefined) endCallsOfRemoved(space, membersBefore);
   if (body.members !== undefined || body.madeBy !== undefined) tidySetupAsks(); // a set-up agent's asks end with its reach (Keep, taken off)
   liveAccessChanged(); // guests turned off, say: their live streams end now
-  res.json({ space: answeredSpace(req, space) });
+  res.json({ space: { ...answeredSpace(req, space), phaseStamp: phaseStampOf(space.id) } }); // the stamp its presence record will say: the page reads the look once for it
 });
 // The main phase's end moved later to cover `day` (YYYY-MM-DD), every later boundary shifted by the same number of
 // days (public/phases.js coverMain; plan-one-bar.md step 1), for anyone who can write in a module that is on in this
