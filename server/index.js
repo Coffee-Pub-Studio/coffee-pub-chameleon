@@ -7742,8 +7742,11 @@ function endWaysIn(person, by) {
   currentEnvironment().endAgentsWaysIn(person.key, by.key);
   endAgentAsks();
 }
+// An owner can read the access key, so taking one away may also replace it (Thomas, 2027-01-01): only when asked, as every OBS link
+// made with the old key stops working. Asked for anything but an owner leaving the role, it is refused.
+const REPLACE_KEY_SAY = () => `replaceKey is only for taking ${word('owner', { a: true })} away.`;
 app.patch('/api/users/:key', requireManagerOf, (req, res) => {
-  const { login, displayName, role, password, player, off, limits, agentsOff } = req.body || {};
+  const { login, displayName, role, password, player, off, limits, agentsOff, replaceKey } = req.body || {};
   // The demo mark is set only when a demo load makes the account (POST /api/users), never changed afterwards.
   if ((req.body || {}).demo !== undefined) return res.status(400).json({ error: "demo can't be changed here" });
   // An agent belongs to the person who made it, for good (plan-agent-owners.md).
@@ -7782,6 +7785,10 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   if (password !== undefined && store.userByKey(req.params.key)?.hostAdmin) {
     throw new StoreError('this account signs in through the host console; its password cannot be changed here');
   }
+  if (replaceKey !== undefined) {
+    if (typeof replaceKey !== 'boolean') return res.status(400).json({ error: 'replaceKey is true or false.' });
+    if (replaceKey && !(store.userByKey(req.params.key)?.role === 'owner' && role !== undefined && role !== 'owner')) return res.status(400).json({ error: REPLACE_KEY_SAY() });
+  }
   const patch = {};
   if (login !== undefined) patch.login = login;
   if (displayName !== undefined) patch.displayName = displayName;
@@ -7795,6 +7802,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const roleBefore = store.userByKey(req.params.key)?.role;
   const managed = hasOwnerRights(store.userByKey(req.params.key));
   let user = store.updateUser(req.params.key, patch);
+  if (replaceKey === true) store.regenerateStreamKey();
   // Someone who stops being an owner keeps their agents, with a member's reach (endOwnerReach, server/environment.js).
   if (managed && !hasOwnerRights(user)) {
     currentEnvironment().endOwnerReach(user.key, self.key);
@@ -7823,9 +7831,13 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
   if (store.userByKey(req.params.key)?.offByOwner && !isOwner(req)) return res.status(403).json({ error: offByOwnerSay('delete it') });
   const gone = [req.params.key, ...store.agentsOf(req.params.key).map((a) => a.key)]; // a person's agents go with them (plan-agent-owners.md)
   const person = store.userByKey(req.params.key);
+  const { replaceKey } = req.query; // ?replaceKey=1: an owner goes, and the access key is replaced with them
+  if (replaceKey !== undefined && replaceKey !== '0' && replaceKey !== '1') return res.status(400).json({ error: 'replaceKey is 1 or 0.' });
+  if (replaceKey === '1' && person && person.role !== 'owner') return res.status(400).json({ error: REPLACE_KEY_SAY() });
   // Every call they could be on, read while they are still here: their spaces (each one, for an owner) and their asides.
   const theirs = person && !person.agent ? [...store.spaces.filter((s) => hasOwnerRights(person) || s.members.includes(person.key)), ...store.asides.filter((a) => isAsidePerson(a, person))].map((s) => s.id) : [];
   store.removeUser(req.params.key);
+  if (replaceKey === '1') store.regenerateStreamKey();
   for (const id of theirs) endCallOf(req.params.key, id, 'access'); // off it whatever their pages said (GitHub #2182)
   currentEnvironment().endSetupWaysIn(req.params.key, currentUser(req).key); // and the set-up agents' tokens and connections they made
   for (const key of gone) {

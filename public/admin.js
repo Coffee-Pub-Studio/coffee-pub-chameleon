@@ -2224,6 +2224,8 @@ $('manage').addEventListener('click', async (event) => {
 $('module-install').addEventListener('click', async () => {
   const file = $('module-file').files[0];
   if (!file) return say($('modules-status'), 'choose a zip file first', true);
+  // The sandbox does not stop a module sending out through a link or a direct connection, so that is said before it installs (Thomas, 2027-01-01).
+  if (!await confirmDialog({ title: `Install this ${word('module')}?`, message: `An uploaded ${word('module')} can send data outside this ${word('environment')}, through links or direct connections (WebRTC). Install it only if you trust who made it.`, action: 'Install', kind: 'destructive' })) return;
   say($('modules-status'), 'installing...');
   try {
     const { module } = await api('POST', '/api/modules', file, 'application/zip');
