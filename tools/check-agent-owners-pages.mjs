@@ -10,6 +10,9 @@
  *     said before the form, where their own agents can still be connected again;
  *   - Chat's chip says whose agent it is, by the name the person has now; a reply quotes the agent by its label; a long name neither
  *     widens the page nor pushes the time out;
+ *   - Profile > Connections with no agents: the example and a row for each app, each opening Add agent with "Which app?" chosen; every
+ *     app's link, address and steps on a public address (an https one answered by this server), and "Needs a server on the internet" on
+ *     this plain one; the same question in Manage; off here, an owner reads where to turn agents on and a member has no section;
  *   - Profile > Connections as a member: in the list only on their own Profile while agents are on; Add agent (agent-add.js, the piece Manage
  *     has) with its "Shows as" line, 90 days at most and no set-up kind, the cap said before the form and the hourly limit's sentence; the agent's page there (one markup, agent-page.js): rename, the spaces ticked at
  *     once with a refusing space's two lines, Reconnect, no limits; an owner's Off (no Turn on, no Delete, no
@@ -35,6 +38,7 @@ import { stopBrowser } from './browser-launch.mjs';
 import { findBrowser, launch, freePort, startServer, stopServer, Tab, sleep } from './shots.mjs';
 import { waitForPage } from './lib/page-wait.mjs';
 import { PASSWORD } from './shots-seed.mjs';
+import { onInternet } from '../public/agent-apps.js';
 import { agentMark, agentName, numberedAgentName, showsAsText } from '../public/agent-name.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,6 +51,11 @@ const SHOTS = shotsArg ? path.resolve(shotsArg.slice('--shots='.length)) : '';
 const LIMIT = 4;
 const LONG = 'Bartholomew Featherstonehaugh-Wellington'; // 40 characters, the most a name may have
 const jarOf = (res) => res.headers.getSetCookie().map((c) => { const [nv] = c.split(';'); const i = nv.indexOf('='); return { name: nv.slice(0, i), value: nv.slice(i + 1) }; });
+
+// --- which addresses an app's maker could reach (public/agent-apps.js) ---
+const reach = (url) => onInternet(new URL(url));
+for (const url of ['https://pub.example.com/', 'https://pub.example.com:443/', 'https://8.8.8.8/', 'https://172.32.0.1/', 'https://100.128.0.1/', 'https://[2606:4700::1111]/', 'https://localhost.example.com/']) expect(reach(url), `${url} is said not to be on the internet`);
+for (const url of ['http://pub.example.com/', 'https://pub.example.com:8443/', 'https://localhost/', 'https://app.localhost/', 'https://pub.local/', 'https://pub.lan/', 'https://pub.internal/', 'https://pub.home.arpa/', 'https://pub/', 'https://127.0.0.1/', 'https://10.1.2.3/', 'https://172.16.0.1/', 'https://172.31.9.9/', 'https://192.168.1.5/', 'https://169.254.1.1/', 'https://100.64.0.1/', 'https://[::1]/', 'https://[fd00::1]/', 'https://[fe80::1]/']) expect(!reach(url), `${url} is said to be on the internet`);
 
 // --- the helper, and that it is the only one ---
 const thomas = { key: 'p1', name: 'Thomas' };
@@ -238,7 +247,7 @@ async function main() {
     const seen = (tab, sel) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return Boolean(e) && e.getClientRects().length > 0; })()`);
     const until = async (tab, expression, what) => expect(await waitForPage(tab, expression, { soft: true }), what);
     const put = (tab, sel, value) => tab.eval(`(() => { const n = document.querySelector(${JSON.stringify(sel)}); n.value = ${JSON.stringify(value)}; n.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    const profile = async (size, mode, as, hash = '#connections') => { const tab = await open(size, mode, as, `${server.base}/profile${hash}`); await until(tab, `document.querySelector('#own-agents-empty:not([hidden]), #own-agents .sdk-row, #agent-page:not([hidden]) [data-agent-space], #agent-add select, [data-agent-add-no]')`, `Connections did not open for ${as} at ${size}`); await tab.settle(); return tab; };
+    const profile = async (size, mode, as, hash = '#connections') => { const tab = await open(size, mode, as, `${server.base}/profile${hash}`); await until(tab, `document.querySelector('#connect-apps:not([hidden]), #own-agents-held:not([hidden]), #own-agents .sdk-row, #agent-page:not([hidden]) [data-agent-space], #agent-add select, [data-agent-add-no]')`, `Connections did not open for ${as} at ${size}`); await tab.settle(); return tab; };
     const pick = (tab, sel, value) => tab.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('change', { bubbles: true })); })()`);
     // The token's window: copied (the clipboard stood in for), then closed.
     const closeToken = async (tab) => {
@@ -248,15 +257,93 @@ async function main() {
       await tab.click('[data-agent="token-done"]');
       await until(tab, `!document.querySelector('dialog[open]')`, 'the token window did not close');
     };
+    // The same pages as if this server were on the internet: an https address whose every request is answered by it (GET only is needed).
+    const PUBLIC = 'https://pub.example.com';
+    const onPublic = async (size, mode, as, url) => {
+      const tab = await open(size, mode, as, 'about:blank');
+      tab.fetchHook = (m) => { // Tab.close takes it off
+        if (m.method !== 'Fetch.requestPaused' || m.sessionId !== tab.sid) return;
+        const { requestId, request } = m.params;
+        const at = new URL(request.url);
+        const answer = async () => {
+          if (/stream/.test(at.pathname)) return tab.cdp.send('Fetch.failRequest', { requestId, errorReason: 'Failed' }, tab.sid);
+          const res = await fetch(`${server.base}${at.pathname}${at.search}`, { method: request.method, redirect: 'manual', headers: { cookie: jars[as].map((c) => `${c.name}=${c.value}`).join('; '), accept: request.headers.Accept || '*/*' } });
+          const body = Buffer.from(await res.arrayBuffer()).toString('base64');
+          const responseHeaders = [...res.headers].filter(([n]) => !/^(content-encoding|content-length|transfer-encoding|connection|set-cookie)$/i.test(n)).map(([name, value]) => ({ name, value }));
+          return tab.cdp.send('Fetch.fulfillRequest', { requestId, responseCode: res.status, responseHeaders, body }, tab.sid);
+        };
+        answer().catch(() => {});
+      };
+      tab.cdp.listeners.push(tab.fetchHook);
+      await tab.cdp.send('Fetch.enable', { patterns: [{ urlPattern: `${PUBLIC}/*` }] }, tab.sid);
+      await tab.cdp.send('Page.navigate', { url: `${PUBLIC}${url}` }, tab.sid);
+      await sleep(400);
+      return tab;
+    };
+    const ALLOW = 'Press Allow on the page that opens. You name the agent and choose its spaces there.';
+    const QUESTION = 'First question=Use the chameleon tools. Which spaces can you see, and what is in the to-do list?';
+    const NOTHING = 'Nothing is added until you press Allow.';
+    const appNow = (tab) => tab.eval(`(() => { const v = document.querySelector('[data-agent-app-view]'); return { app: v.dataset.agentAppView, steps: [...v.querySelectorAll(':scope > ol > li')].map((l) => l.firstChild.textContent), open: [...v.querySelectorAll('ol a.btn')].map((a) => [a.textContent, a.href, a.target, a.rel]), copies: [...v.querySelectorAll('ol .agent-copy')].map((c) => c.querySelector('.hint').textContent + '=' + c.querySelector('.agent-copy-text').textContent), more: [...v.querySelectorAll('details')].map((d) => [d.querySelector('summary').textContent, d.open, ...[...d.querySelectorAll('.agent-copy')].map((c) => c.querySelector('.hint').textContent + '=' + c.querySelector('.agent-copy-text').textContent)]), hints: [...v.querySelectorAll(':scope > .hint')].map((h) => h.textContent) }; })()`);
+    const WAS = (await must(200, 'admin', 'GET', '/api/settings')).settings.environmentName;
+    const NAMED = 'Mum & Dad\u2019s caf\u00e9 #1'; // a name that needs encoding in the link
+    await must(200, 'admin', 'PATCH', '/api/settings', { environmentName: NAMED });
+    for (const [size, mode] of [[1280, 'light'], [1280, 'dark'], [390, 'light'], [390, 'dark']]) {
+      const t = await onPublic(size, mode, 'lou', '/profile#connections');
+      await until(t, `document.querySelector('#connect-apps [data-agent-app]') && !document.getElementById('agents-main').hidden`, `Connections did not open on a public address at ${size}`);
+      same(await t.eval(`[...document.querySelectorAll('#connect-apps [data-agent-app]')].map((r) => r.querySelector('.sdk-row-sub').textContent + '>' + r.querySelector('a').getAttribute('href')).join('|')`), 'Opens Claude with the form filled in>#connections&add&app=claude|In Codex, with your ChatGPT account>#connections&add&app=codex|Anything else that takes a connector or a token>#connections&add&app=other', `the apps on a public address at ${size}`);
+      expect(await wide(t) <= 1 && await t.eval(`[...document.querySelectorAll('#connect-apps .sdk-row-sub, #connect-apps .sdk-row-title')].every((e) => e.scrollWidth <= e.clientWidth + 1)`), `the apps are cut, or the page scrolls sideways, at ${size}`);
+      await shot(t, `connect-rows-${size}-${mode}`);
+      await press(t, '[data-agent-app="claude"] .sdk-open');
+      await t.waitFor('#agent-add select[data-agent-app]');
+      const claude = await appNow(t);
+      const address = (claude.more[0] || [])[2]?.replace('Address=', '') || '';
+      expect(/^https:\/\/pub\.example\.com\/mcp\/[a-z2-9]{6}$/.test(address), `Claude's address is "${address}"`);
+      const link = new URL(claude.open[0][1]);
+      same(JSON.stringify([link.origin + link.pathname, ...link.searchParams]), JSON.stringify(['https://claude.ai/customize/connectors', ['modal', 'add-custom-connector'], ['connectorName', NAMED], ['connectorUrl', address]]), "Claude's link");
+      same(JSON.stringify([claude.open.map((o) => [o[0], o[2], o[3]]), claude.steps, claude.copies, claude.more, claude.hints]), JSON.stringify([[['Open Claude', '_blank', 'noopener noreferrer']], ['Open Claude. The name and the address are filled in.', 'In Claude, check the form and add it. Then press Connect.', ALLOW, 'Then ask it:'], [QUESTION], [['Paste the address instead', false, `Address=${address}`]], ['A free Claude account can have one connector. On a Team or Enterprise plan, your Claude admin adds it first.', NOTHING]]), 'the steps for Claude');
+      const views = { claude };
+      if (size === 390) expect(await t.eval(`document.querySelector('[data-agent-app-view] ol a.btn').getBoundingClientRect().height`) >= 44, 'Open Claude is under 44px tall on a phone');
+      await shot(t, `connect-claude-${size}-${mode}`);
+      for (const id of ['codex', 'other']) { await pick(t, '#agent-add select[data-agent-app]', id); views[id] = await appNow(t); expect(await wide(t) <= 1, `the steps for ${id} scroll sideways at ${size}`); await shot(t, `connect-${id}-${size}-${mode}`); }
+      // One address for as long as the form is up, whichever app is chosen.
+      same(JSON.stringify(views.codex), JSON.stringify({ app: 'codex', steps: ['In Codex, open Settings, then MCP servers, then Add server, and choose Streamable HTTP.', 'Type this in Name.', 'Paste this in URL.', 'Save, select Restart, then Authenticate.', ALLOW, 'Then ask it:'], open: [], copies: ['Name=chameleon', `URL=${address}`, QUESTION], more: [['Use a terminal instead', false, `Add it=codex mcp add chameleon --url ${address}`, 'Sign in=codex mcp login chameleon']], hints: ["Use Codex with your ChatGPT account. A chat in ChatGPT can't connect.", NOTHING] }), 'the steps for Codex');
+      same(JSON.stringify(views.other), JSON.stringify({ app: 'other', steps: ['Copy this address.', 'In the app, add a connector and paste it. Leave any token empty.', ALLOW, 'Then ask it:'], open: [], copies: [`Address=${address}`, QUESTION], more: [], hints: [NOTHING] }), 'the steps for another app');
+      await close(t, 'Connections on a public address');
+    }
+    { // Manage > Agents has the same question.
+      const t = await onPublic(1280, 'light', 'admin', '/admin#agents/add');
+      await t.waitFor('#agent-add [data-agent-route]');
+      await pick(t, '#agent-add [data-agent-route]', 'signin');
+      const m = await appNow(t);
+      same([await t.eval(`[...document.querySelectorAll('#agent-add select[data-agent-app] option')].map((o) => o.textContent).join()`), m.app, new URL(m.open[0][1]).searchParams.get('connectorName')].join('|'), `Claude,Codex,Another app|claude|${NAMED}`, 'Which app? in Manage');
+      await shot(t, 'connect-manage-1280-light');
+      await close(t, 'Manage, Add agent on a public address');
+    }
+    await must(200, 'admin', 'PATCH', '/api/settings', { environmentName: WAS });
     let own = null;
     {
       const t = await profile(1280, 'light', 'lou');
-      expect(await seen(t, '#own-agents-empty') && await text(t, '#own-agent-add') === 'Add agent', 'with no agent, Connections does not say so with Add agent');
+      // None yet: the written example and a row for each app, in place of Add agent. This server is plain http on a port of its own, so the
+      // one that connects from its maker's servers (Claude) says so and opens nothing.
+      const rowsNow = (tab) => tab.eval(`[...document.querySelectorAll('#connect-apps [data-agent-app]')].map((r) => [r.dataset.agentApp, r.querySelector('.sdk-row-title').textContent, r.querySelector('.sdk-row-sub').textContent, r.querySelector('a')?.getAttribute('href') || ''].join('/')).join('|')`);
+      same(await rowsNow(t), 'claude/Claude/Needs a server on the internet/|codex/Codex/In Codex, with your ChatGPT account/#connections&add&app=codex|other/Another app/Anything else that takes a connector or a token/#connections&add&app=other', 'the apps');
+      expect(await seen(t, '#connect-apps') && !(await seen(t, '#own-agent-add')) && !(await seen(t, '#own-agents')), 'with no agent, Connections shows Add agent or an empty list, or no apps');
+      same(await text(t, '#own-agents-title'), 'Connect your AI', 'the heading with no agent');
+      same(await t.eval(`[...document.querySelectorAll('#connect-example > *')].map((e) => e.textContent).join('|')`), 'Example|What is still to do in our space?|Two tasks are open: book the venue and send the invitations. In Chat, Mia asked if Friday still works.', 'the example');
       same(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').textContent.trim()`), 'Connections', 'the section');
       await shot(t, 'connections-empty-1280-light');
-      await press(t, '#own-agent-add');
-      await t.waitFor('#agent-add select');
-      same(await t.eval('location.hash'), '#connections&add', 'the address of Add agent');
+      // A row opens Add agent with its app chosen, and a reload keeps it.
+      await press(t, '[data-agent-app="codex"] .sdk-open');
+      await t.waitFor('#agent-add [data-agent-app]');
+      const addNow = () => t.eval(`[location.hash, document.querySelector('#agent-add [data-agent-route]').value, document.querySelector('#agent-add select[data-agent-app]').value, document.querySelector('[data-agent-app-view]').dataset.agentAppView].join()`);
+      same(await addNow(), '#connections&add&app=codex,signin,codex,codex', "a row's Add agent");
+      await t.cdp.send('Page.reload', {}, t.sid); await sleep(500); await t.settle();
+      await t.waitFor('#agent-add select[data-agent-app]');
+      same(await addNow(), '#connections&add&app=codex,signin,codex,codex', 'Add agent after a reload');
+      await shot(t, 'connections-add-codex-1280-light');
+      await pick(t, '#agent-add select[data-agent-app]', 'claude');
+      same(await t.eval(`document.querySelector('[data-agent-app-view]').textContent`), `Needs a server on the internet. Claude connects from its own servers, and can't reach ${new URL(server.base).host}.`, 'Claude on a server it cannot reach');
+      await shot(t, 'connections-add-claude-unreachable-1280-light');
       await pick(t, '#agent-add [data-agent-route]', 'code');
       same(await text(t, '[data-agent-new-shows]'), "Shows as Claude (Lou's agent).", 'the line under the new name');
       same(await t.eval(`[...document.querySelectorAll('#agent-add [data-agent-lifetime] option')].map((o) => o.value).join()`), '30d,60d,90d', "a member's lifetimes");
@@ -537,14 +624,23 @@ async function main() {
       expect((await call('lou', 'GET', `/api/users/${own.key}`)).status === 404, 'the agent was not deleted');
       await close(t, 'Delete');
     }
-    // Agents off here: an owner's Profile has no Connections, and Set up no agents part where there is nothing to see.
+    // Agents off here: an owner's Connections says so and where to turn them on, a member has none, and Set up has no agents part where
+    // there is nothing to see.
     await must(200, 'admin', 'PATCH', '/api/settings', { agents: false });
     {
       const t = await open(1280, 'light', 'admin', `${server.base}/profile#connections`);
       await until(t, `document.getElementById('f-name').textContent !== ''`, 'Profile did not load');
       await t.settle(); await sleep(600);
-      expect(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), 'Connections shows while agents are off');
+      const shown = (tab) => tab.eval(`[...document.getElementById('agents-main').children].filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()).join('|')`);
+      same(await shown(t), `Connect your AI|Agents are off for ${await text(t, '[data-brand="environmentName"]')}. Turn them on in Manage, Agents.`, "an owner's Connections while agents are off");
+      same(await t.eval(`document.querySelector('#own-agents-off a').getAttribute('href')`), '/admin#agents', 'where agents are turned on');
+      for (const [size, mode] of [[1280, 'dark'], [390, 'light'], [390, 'dark'], [1280, 'light']]) { const o = await open(size, mode, 'admin', `${server.base}/profile#connections&add`); await until(o, `!document.getElementById('agents-main').hidden`, 'Connections did not open for an owner while agents are off'); await o.settle(); same(await o.eval('location.hash'), '#connections&add', 'the address'); expect(!(await seen(o, '#agent-add')) && await wide(o) <= 1, `Add agent shows while agents are off, or the page scrolls sideways at ${size}`); await shot(o, `connections-off-${size}-${mode}`); await close(o, 'agents off, pictures'); }
       await close(t, 'agents off');
+      const z = await open(1280, 'light', 'mia', `${server.base}/profile#connections`);
+      await until(z, `document.getElementById('f-name').textContent !== ''`, 'Profile did not load for a member');
+      await z.settle(); await sleep(600);
+      expect(await z.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), 'a member sees Connections while agents are off');
+      await close(z, 'agents off, a member');
       const s = await open(1280, 'light', 'admin', `${server.base}/?setup=${encodeURIComponent((await must(200, 'admin', 'POST', '/api/spaces', { name: 'Bare', description: '', members: [] })).space.id)}#members`);
       await s.waitFor(`[data-member="${mia.key}"]`); await sleep(600);
       expect(!(await seen(s, '[data-section="agents"]')), 'Set up offers agents while they are off here');
@@ -557,6 +653,12 @@ async function main() {
     await signIn('zoe');
     {
       const t = await open(1280, 'light', 'zoe', `${server.base}/profile`);
+      // Off on the server: nothing an owner could turn on either.
+      const o = await open(1280, 'light', 'admin', `${server.base}/profile#connections`);
+      await until(o, `document.getElementById('f-name').textContent !== ''`, 'Profile did not load for the admin without agents');
+      await o.settle(); await sleep(600);
+      expect(await o.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), 'an owner sees Connections on a server without agents');
+      await close(o, 'no agents on the server, an owner');
       await until(t, `document.getElementById('f-name').textContent === 'Zoe'`, 'Profile did not load without agents');
       await t.settle(); await sleep(600);
       expect(await t.eval(`document.querySelector('#profile-tabs [data-tab="connections"]').hidden`), 'a member sees Connections on a server without agents');

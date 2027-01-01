@@ -405,7 +405,11 @@ async function main() {
     await choose(tab, '#agent-add [data-agent-route]', 'signin');
     f = await formNow();
     const ORIGIN = await tab.eval('location.origin');
-    expect(f.labels.join() === 'What are you connecting?' && !f.buttons.length && f.steps.join('|') === 'Copy this address.|In the app, add a connector and paste it. Leave any token empty.|Press Allow on the page that opens. You name the agent and choose its spaces there.|Then ask it:' && new RegExp(`^Address=${ORIGIN}/mcp/[a-z2-9]{6}$`).test(f.boxes[0]) && f.hints.join() === 'Nothing is added until you press Allow.', `an app that signs in reads ${JSON.stringify(f)}`);
+    // This server is plain http on a port of its own: Claude, the first app, can't reach it and says so, with no address to paste.
+    expect(f.labels.join('|') === 'What are you connecting?|Which app?' && !f.steps.length && !f.boxes.length && (await text(tab, '[data-agent-app-view="claude"]')) === `Needs a server on the internet. Claude connects from its own servers, and can't reach ${new URL(ORIGIN).host}.`, `Claude on a server it can't reach reads ${JSON.stringify(f)}`);
+    await choose(tab, '#agent-add select[data-agent-app]', 'other');
+    f = await formNow();
+    expect(f.labels.join('|') === 'What are you connecting?|Which app?' && !f.buttons.length && f.steps.join('|') === 'Copy this address.|In the app, add a connector and paste it. Leave any token empty.|Press Allow on the page that opens. You name the agent and choose its spaces there.|Then ask it:' && new RegExp(`^Address=${ORIGIN}/mcp/[a-z2-9]{6}$`).test(f.boxes[0]) && f.hints.join() === 'Nothing is added until you press Allow.', `an app that signs in reads ${JSON.stringify(f)}`);
     expect((await agentsNow()).length === 0, 'choosing an app that signs in added an agent');
     await choose(tab, '#agent-add [data-agent-route]', 'form');
     expect(await tab.eval(`document.querySelector('[data-agent-new-name]').value`) === 'Codex', "the name does not start as the app's");

@@ -93,6 +93,12 @@ export function productName() {
   return product;
 }
 
+// This environment's own name, as the top bar shows it; '' until loadBranding() has answered.
+let environment = '';
+export function environmentName() {
+  return environment;
+}
+
 // The product's mark (public/assets/images/brand/): the full-colour one on a light page, the -dark one on a dark page,
 // where the full-colour one's navy shape would not show. Never recoloured; the default only, since an environment's
 // own icon wins wherever it has one. Any <img data-product-mark> follows the mode showing, and changes with it.
@@ -209,6 +215,7 @@ export async function loadBranding() {
 
 // The environment's name and logo, wherever this page draws them (the top bar's branding, the phone menu's heading).
 function paintBrand(b) {
+  environment = b.environmentName || '';
   qsa('[data-brand="environmentName"]').forEach((el) => (el.textContent = b.environmentName));
   qsa('[data-brand="home-icon"]').forEach((el) => {
     el.className = `${iconClasses(b.homeIcon || 'couch')} fa-fw`;

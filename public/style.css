@@ -12692,7 +12692,7 @@ dialog.sdk-dialog-pick.agent-review-sheet { height: fit-content; }
 .made-mark-box > .made-mark { flex: 0 1 auto; min-width: 0; height: auto; min-height: var(--chip-h); padding-block: var(--space-1); white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .agent-name-field { max-width: none; flex-basis: 100%; }
-  .agent-token-dialog .row .btn, .agent-copy-line .btn { --btn-h: 44px; }
+  .agent-token-dialog .row .btn, .agent-copy-line .btn, .agent-steps .btn { --btn-h: 44px; }
   .agent-route-pick select { --btn-h: 44px; }
   .agent-ask, .agent-change { flex-direction: column; align-items: stretch; }
   .agent-ask-buttons .btn, .agent-change-buttons .btn, .made-mark-box .btn { --btn-h: 44px; }
