@@ -258,6 +258,14 @@ function storedLevel(r) {
   if (SPACE_LEVELS.includes(r.level)) return r.level === 'member' ? null : r.level;
   return r.permissions?.moderator === true ? 'moderator' : null;
 }
+// The flags ticked or unticked for a person in one space, { <flag key>: boolean }, or null for none. Whether the space's template
+// declares a key is not asked here: one it does not is kept, and shown again when a template that does is back (Store#personFlags).
+const FLAG_KEY_RE = /^[a-z][a-z0-9_]{0,23}$/;
+function cleanFlags(raw) {
+  if (!isPlainObject(raw)) return null;
+  const kept = Object.entries(raw).filter(([k, on]) => FLAG_KEY_RE.test(k) && typeof on === 'boolean');
+  return kept.length ? Object.fromEntries(kept) : null;
+}
 // A user's own second factor (documentation/plans/plan-mfa.md), or null. `secret` and `pending.secret` are
 // already encrypted by the time they reach here -- this only checks the shape, never the plaintext, which
 // this class never sees. A pending-only enrolment (no confirmed secret yet, `start` called but not `enable`)
@@ -1188,6 +1196,7 @@ class Store {
           useDefaultImages: typeof r.useDefaultImages === 'boolean' ? r.useDefaultImages : Object.keys(spaceImages).length === 0,
           ...(!agent && storedLevel(r) ? { level: storedLevel(r) } : {}), // an agent has no level of its own
           ...(!agent && !storedLevel(r) && r.leftVisitor === true ? { leftVisitor: true } : {}), // no longer in it, and a visitor when they were (endMembership)
+          ...(!agent && cleanFlags(r.flags) ? { flags: cleanFlags(r.flags) } : {}), // nor a flag
           // How they came in, when they came in on their own through a space's "anyone" setting.
           ...(r.joined && (r.joined.by === 'self' || r.joined.by === 'request') && typeof r.joined.at === 'string' ? { joined: { by: r.joined.by, at: r.joined.at } } : {}),
           // Their address for this one space (plan-space-calendars.md, section 1): the SHA-256 of its token, never the
@@ -1492,6 +1501,7 @@ class Store {
   //   words, verbs: as wordsOf(); verbs are locked
   //   phases, phaseMeasure: the set in force (phasesInForce): the space's own, else the template's, as stored; none while the space
   //          hides them; an aside has none of its own, so it reads the environment's
+  //   flags: [{ key, one, many }], the flags its template declares for the people in it (flagsOf); [] at Home
   //   modules: the module ids enabled for this environment, in the catalog's order (enabledModuleIds), whatever the template
   //            lists: the template names and sets up modules, it never decides which are on (plan-template-modules.md,
   //            decision 3). Whether one is on in this place is ModuleManager#onInSpace (enabled)
@@ -1554,6 +1564,7 @@ class Store {
       verbs: this.resolvedVerbs(),
       phases,
       phaseMeasure: (typeof inForce.measure === 'string' && inForce.measure) || 'dates',
+      flags: this.flagsOf(place).map(({ key, one, many }) => ({ key, one, many })),
       modules: enabled,
       names,
       labels: byModule('labels'),
@@ -3900,6 +3911,21 @@ class Store {
     return user.spaces?.[spaceId]?.level || 'member';
   }
 
+  // The flags a space's own template declares, [{ key, one, many, on }]; [] for none, for a space on no template and for Home.
+  flagsOf(spaceId) {
+    return this.spaceTemplateFor(spaceId)?.flags || [];
+  }
+
+  // The keys of the flags a person in a space has on, in the template's order (plan-space-roles.md, "Flags"): what was ticked or
+  // unticked for them, else the template's own start (`on`). A flag the template does not declare is stored and not told. An agent
+  // has none, whatever is stored, and neither has someone not in the space. Nothing that decides a right may read this.
+  personFlags(key, spaceId) {
+    const user = this.userByKey(key);
+    if (!user || user.agent || !this.data.spaces.some((r) => r.id === spaceId && r.members.includes(key))) return [];
+    const own = user.spaces?.[spaceId]?.flags || {};
+    return this.flagsOf(spaceId).filter((f) => (Object.hasOwn(own, f.key) ? own[f.key] : f.on === 'joining')).map((f) => f.key);
+  }
+
   setSpacePrefs(key, spaceId, patch) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
@@ -3908,7 +3934,17 @@ class Store {
     if (!space.members.includes(key)) throw new StoreError(`not ${this.word('member', { a: true })} of that ${this.word('space')}`);
     if (patch.level !== undefined && !SPACE_LEVELS.includes(patch.level)) throw new StoreError(`level must be one of ${SPACE_LEVELS.join(', ')}.`);
     if (user.agent && patch.level !== undefined && patch.level !== 'member') throw new StoreError(AGENT_CANT_BE);
+    if (patch.flags !== undefined) {
+      if (user.agent) throw new StoreError('An agent has no flags.');
+      if (!isPlainObject(patch.flags) || !Object.keys(patch.flags).length) throw new StoreError('flags must be an object of flag keys, each true or false.');
+      const declared = this.flagsOf(spaceId).map((f) => f.key);
+      for (const [flag, on] of Object.entries(patch.flags)) {
+        if (!declared.includes(flag)) throw new StoreError(`There is no flag called "${flag.slice(0, 40)}" in this ${this.word('space')}.`);
+        if (typeof on !== 'boolean') throw new StoreError('flags must be an object of flag keys, each true or false.');
+      }
+    }
     const entry = this.spaceEntry(user, spaceId);
+    if (patch.flags !== undefined) entry.flags = { ...entry.flags, ...patch.flags };
     if (patch.useDefaultImages !== undefined) entry.useDefaultImages = Boolean(patch.useDefaultImages);
     if (patch.level === 'member') delete entry.level;
     else if (patch.level !== undefined) entry.level = patch.level;
@@ -3929,7 +3965,7 @@ class Store {
   }
 
   // What ends with a person's membership of a space, without saving: their address for it, `joined` (so someone an owner
-  // adds later is not still marked as having come in on their own) and their level (so a moderator who left or was taken
+  // adds later is not still marked as having come in on their own), their flags and their level (so a moderator who left or was taken
   // off is not one again by joining). That they were a visitor is kept (`leftVisitor`), so coming back does not make them
   // more until an owner names a level (startLevel).
   endMembership(user, spaceId) {
@@ -3938,6 +3974,7 @@ class Store {
     if (entry?.joined) delete entry.joined;
     if (entry?.level === 'visitor') entry.leftVisitor = true;
     if (entry?.level) delete entry.level;
+    if (entry?.flags) delete entry.flags;
   }
 
   // How a member came into a space on their own: { by: 'self' | 'request', at }, or null (an owner added them).

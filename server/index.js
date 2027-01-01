@@ -2317,6 +2317,7 @@ function publicUser(req, u, opts = {}) {
       images: Object.fromEntries(SLOTS.map((slot) => [slot, !!u.spaces[space.id]?.images?.[slot]])),
       useDefaultImages: u.spaces[space.id]?.useDefaultImages !== false,
       level: store.spaceLevel(u.key, space.id), // moderator, member or visitor there
+      flags: store.personFlags(u.key, space.id), // the keys of the flags they have on there
       effective: store.spacePermissions(u.key, space.id), // what they can actually do there
       // Whether they hold an address for this space (plan-space-calendars.md, section 1), for the same people who see
       // the personal one: never its hash.
@@ -2486,7 +2487,7 @@ function branding() {
 // again: on the space's record in GET /api/presence (plan-space-phases.md, "Everyone else in the space").
 const phaseStampOf = (spaceId) => fingerprint(store.phasesInForce(spaceId));
 
-// What a space reads, as the pages and a guest's link paint it (lookOf): { words, verbs, phases, phaseMeasure, reactions,
+// What a space reads, as the pages and a guest's link paint it (lookOf): { words, verbs, phases, phaseMeasure, flags, reactions,
 // icons }, the phases as branding() shows them; the reactions and icons are the environment's own lists and then the additions of
 // the template the space reads (plan-templates-redesign.md, decision 12). Never the template's id or name, and never its
 // modules: which modules a person sees there is /api/modules/for-space's, by their permissions.
@@ -2503,7 +2504,7 @@ function lookView(spaceId, guest = false) {
     if (Array.isArray(workspace.shared)) workspace.shared = workspace.shared.map((w) => guestShape(w, guest, spaceId));
   }
   // `opensOn`: what entering the space opens on, the value in force (a workspace's id or "dashboard"); a guest is told none.
-  return { words: look.words, verbs: look.verbs, phases: phaseView(look.phases), phaseMeasure: look.phaseMeasure, call: { ...CALL_DEFAULTS, ...look.call }, ...(guest ? {} : { opensOn: look.opensOn }), reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, workspace, phone: look.phone };
+  return { words: look.words, verbs: look.verbs, phases: phaseView(look.phases), phaseMeasure: look.phaseMeasure, flags: look.flags, call: { ...CALL_DEFAULTS, ...look.call }, ...(guest ? {} : { opensOn: look.opensOn }), reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, workspace, phone: look.phone };
 }
 // The phases a space reads, for the rules that walk them (the AI's rollup, covering the main phase).
 const phasesOfSpace = (spaceId) => { const p = store.lookOf(spaceId).phases; return Array.isArray(p) ? p : []; };
@@ -6921,6 +6922,8 @@ function presenceViewer(req) {
 }
 // { <key>: level } of a space's members, told with the member list and to the same people (owners and the admin read as moderators).
 const levelsIn = (space) => Object.fromEntries(space.members.map((key) => [key, store.spaceLevel(key, space.id)]));
+// { <key>: [flag keys] } of those members who have a flag on, told the same way.
+const flagsIn = (space) => Object.fromEntries(space.members.map((key) => [key, store.personFlags(key, space.id)]).filter(([, flags]) => flags.length));
 app.get('/api/presence', async (req, res) => {
   const viewer = presenceViewer(req);
   if (!viewer) return res.status(401).json({ error: 'sign in first' });
@@ -6936,7 +6939,7 @@ app.get('/api/presence', async (req, res) => {
     online: byKey,
     present: isPresent,
     describeUser: presenceUser,
-    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? { ...shownSpace(req, r), levels: levelsIn(r), phaseStamp: phaseStampOf(r.id) } : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher; `phaseStamp`: phaseStampOf
+    describeSpace: (r) => ({ ...(viewer.all || viewer.owner || viewer.guestSpace || spaceAccess.isMember(viewer, r) ? { ...shownSpace(req, r), levels: levelsIn(r), flags: flagsIn(r), phaseStamp: phaseStampOf(r.id) } : spaceAccess.openSpaceView(r, store.spaceTones())), icon: spaceIcon(r) }), // `icon`: the one rule for a space's icon (spaceIcon), for the space switcher; `phaseStamp`: phaseStampOf
     activeSpace: activeSpaceId(byKey),
     tones: store.spaceTones(),
   });
@@ -7283,7 +7286,7 @@ app.use('/api/spaces/:id', (req, res, next) => {
   if (!space || !viewer || !spaceAccess.mayEnter(viewer, space)) return next();
   return spaceContext.run({ env: envContext.getStore(), spaceId: space.id }, next);
 });
-// GET /api/spaces/:id/look: what a space reads, { look: { words, verbs, phases, phaseMeasure, reactions, icons } } (lookView), for anyone who may enter it: a member, a
+// GET /api/spaces/:id/look: what a space reads, { look: { words, verbs, phases, phaseMeasure, flags, reactions, icons } } (lookView), for anyone who may enter it: a member, a
 // moderator, an owner, the admin, a link guest of that space, a door guest who may enter it. No template id is told. Anyone
 // else gets what an id that does not exist gets: 404 and the same sentence, in the environment's words, whatever the reason
 // (an outsider, a closed space, an aside, an unknown id, no session, the access key).
@@ -9584,19 +9587,34 @@ app.delete('/api/users/:key/images/:slot', requireOwner, (req, res) => {
 // Per-space settings for one member: which pictures apply there, and what
 // their level there (on their profile's Spaces tab). Owners and the admin only.
 // `level` is moderator, member or visitor there (400 for anything else, and for an agent anything but member).
+// `flags` is { <flag key>: true | false }, for flags the space's template declares (400 for any other, and for an agent): that
+// space's moderators may send it too, on its own. They are answered only that person's key and flags there, since the account and
+// its other spaces are not theirs to read, and 404 for someone not in the space.
 // { member: true } instead adds an agent to the space, by its person only and only into a space they are in
 // (plan-agent-owners.md, decision 3); DELETE /api/spaces/:id/members/:key takes it off.
-app.patch('/api/users/:key/spaces/:spaceId', requireManagerOf, (req, res) => {
+const ticksFlagsAsModerator = (req) => {
+  const sent = Object.keys(req.body || {});
+  return !isOwner(req) && sent.length === 1 && sent[0] === 'flags' && moderates(currentUser(req), store.spaceById(req.params.spaceId));
+};
+const requireManagerOrFlags = (req, res, next) => (ticksFlagsAsModerator(req) ? next() : requireManagerOf(req, res, next));
+app.patch('/api/users/:key/spaces/:spaceId', requireManagerOrFlags, (req, res) => {
   if ((req.body || {}).member !== undefined) return addOwnAgentToSpace(req, res);
+  if (ticksFlagsAsModerator(req)) {
+    const { key, spaceId } = req.params;
+    if (!store.spaceById(spaceId).members.includes(key)) return res.status(404).json({ error: 'no such user' });
+    store.setSpacePrefs(key, spaceId, { flags: req.body.flags });
+    tellLivePresence([spaceId]);
+    return res.json({ user: { key, spaces: { [spaceId]: { flags: store.personFlags(key, spaceId) } } } });
+  }
   if (!isOwner(req)) return requireOwner(req, res);
-  const { level, useDefaultImages } = req.body || {};
-  if (level === undefined && useDefaultImages === undefined) return res.status(400).json({ error: 'Send a level or useDefaultImages: there is nothing to change.' });
+  const { level, flags, useDefaultImages } = req.body || {};
+  if (level === undefined && flags === undefined && useDefaultImages === undefined) return res.status(400).json({ error: 'Send a level, flags or useDefaultImages: there is nothing to change.' });
   const levelBefore = store.spaceLevel(req.params.key, req.params.spaceId);
   store.setSpacePrefs(req.params.key, req.params.spaceId, req.body || {});
   const levelNow = store.spaceLevel(req.params.key, req.params.spaceId);
   tellAdded(addedNotices.roleChanged({ person: req.params.key, space: store.spaceById(req.params.spaceId), from: levelBefore, to: levelNow, by: currentUser(req).key, byName: addedByName(currentUser(req)), userByKey: addedUsers }));
   liveAccessChanged(); // their level: what they may read there is asked again now
-  if (levelNow !== levelBefore) tellLivePresence([req.params.spaceId]); // presence tells everyone there their level
+  if (levelNow !== levelBefore || flags !== undefined) tellLivePresence([req.params.spaceId]); // presence tells everyone there their level and flags
   res.json({ user: publicUser(req, store.userByKey(req.params.key)) });
 });
 function addOwnAgentToSpace(req, res) {
@@ -19673,8 +19691,9 @@ app.get('/api/modules/:id/context', (req, res) => {
     // while none is set. This is how a member reads it (plan-budget-module.md, decision 3): through the module, never
     // the general space lists. Always null for a guest (moduleAccess has already refused anyone not in the space or
     // without the module's read permission). `guestsSeeHidden`: true while an owner lets this space's guests see the fields
-    // modules keep from guests (costs and booking codes), so a page can say what a guest sees.
-    space: here ? { id: here.id, name: here.name, createdAt: here.createdAt, phases: shownDates, budget: (who.user && here.budget) || null, guestsSeeHidden: here.guestsSeeHidden === true } : null,
+    // modules keep from guests (costs and booking codes), so a page can say what a guest sees. `flags`: [{ key, one, many }], the
+    // flags its template declares for the people in it (host.people() says who has which).
+    space: here ? { id: here.id, name: here.name, createdAt: here.createdAt, phases: shownDates, budget: (who.user && here.budget) || null, flags: look.flags, guestsSeeHidden: here.guestsSeeHidden === true } : null,
     // `phases` carry their state under the measure (host.phases(): `done`, `goals`, `work`, `current`; see server/phase-measure.js) and
     // `phaseMeasure` is the set's: dates, goals, progress or parallel. Outside a space there is no state to carry. `gone`: the phases
     // that left the space's set, [{ id, label }], to name one an object still names; [] while phases are hidden and outside a space.

@@ -2415,10 +2415,12 @@
     return api;
   }
 
-  // host.ui.peoplePicker(el,{ people?, value?, multiple?, name?, none?, gone?, onChange(keys) }) -> { get(), set(keys), setPeople(list), ready, destroy() }.
+  // host.ui.peoplePicker(el,{ people?, value?, multiple?, flag?, name?, none?, gone?, onChange(keys) }) -> { get(), set(keys), setPeople(list), ready, destroy() }.
   // The people of the space as the same chips the Planner's owners use (a tick box or a radio in a label). `people` is [{ key, name }];
   // left out, host.people() is asked. `value` is the keys chosen. A chosen key that is no longer in the list shows as `gone` ("No longer here")
   // so it can be taken off. One person only (`multiple: false`) adds `none` ("No one") as the first choice.
+  // `flag` (a key of host.space().flags) lists only the people who have that flag on, and anyone already chosen; in a space whose template
+  // does not declare it nobody could have it, so everyone is listed.
   let peopleSeq = 0;
   function createPeoplePicker(el, o, deps) {
     if (!el || el.nodeType !== 1) throw new Error('host.ui.peoplePicker needs an element');
@@ -2426,7 +2428,8 @@
     const doc = el.ownerDocument;
     const many = options.multiple !== false;
     const group = `sdk-people-${++peopleSeq}`;
-    const clean = (list) => (Array.isArray(list) ? list : []).filter((p) => p && typeof p.key === 'string' && p.key && p.key.length <= 200).map((p) => ({ key: p.key, name: typeof p.name === 'string' && p.name ? p.name : p.key }));
+    const clean = (list) => (Array.isArray(list) ? list : []).filter((p) => p && typeof p.key === 'string' && p.key && p.key.length <= 200).map((p) => ({ key: p.key, name: typeof p.name === 'string' && p.name ? p.name : p.key, flags: Array.isArray(p.flags) ? p.flags : [] }));
+    const flag = typeof options.flag === 'string' && options.flag && deps.flags().some((f) => f.key === options.flag) ? options.flag : null;
     let people = clean(options.people);
     const keys = (v) => [...new Set((Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []).filter((k) => typeof k === 'string' && k && k.length <= 200))].slice(0, many ? 500 : 1);
     let chosen = keys(options.value);
@@ -2449,7 +2452,7 @@
       const known = new Set(people.map((p) => p.key));
       const rows = [];
       if (!many) rows.push(chip('', typeof options.none === 'string' && options.none ? options.none : 'No one', !chosen.length));
-      for (const p of people) rows.push(chip(p.key, p.name, chosen.includes(p.key)));
+      for (const p of people) if (!flag || p.flags.includes(flag) || chosen.includes(p.key)) rows.push(chip(p.key, p.name, chosen.includes(p.key)));
       for (const k of chosen) if (!known.has(k)) rows.push(chip(k, typeof options.gone === 'string' && options.gone ? options.gone : 'No longer here', true));
       el.replaceChildren(...rows);
     }
@@ -7168,9 +7171,9 @@
       // ({ state, code, words, high, low, rain }), `units` and `credit` the answer's. Only `forecast` and `past` draw; anything else draws
       // nothing. A press (or Enter or Space) opens the popover. See createDayWeather above.
       dayWeather: (el, o) => createDayWeather(el, o, { root: env.root, icon: (name) => menuIcon(name), menu: (args) => showMenu(args) }),
-      // The people of the space as chips to tick (one or more): peoplePicker(el, { value, multiple?, onChange(keys) }) ->
-      // { get(), set(keys), setPeople(list), ready, destroy() }. It asks host.people() unless `people` ([{ key, name }]) is given.
-      peoplePicker: (el, o) => createPeoplePicker(el, o, { people: () => call('people') }),
+      // The people of the space as chips to tick (one or more): peoplePicker(el, { value, multiple?, flag?, onChange(keys) }) ->
+      // { get(), set(keys), setPeople(list), ready, destroy() }. It asks host.people() unless `people` ([{ key, name, flags? }]) is given.
+      peoplePicker: (el, o) => createPeoplePicker(el, o, { people: () => call('people'), flags: () => (info && info.space && info.space.flags) || [] }),
       // A button in the same toolbar row as the view switches (a chooser that opens a menu, say: Research's Tags),
       // drawn after the switches made before it. { id, label?, icon?, iconOnly?, on?, disabled?, zone?, onClick }. `zone: 'end'`
       // puts it in the row's right zone, after the search and Filters, in the order made ('start' or none: the left; any other value is ignored). onClick gets the
@@ -7435,13 +7438,14 @@
     // load the icon font). Read stored data across them with storage.list(prefix, { scope: 'spaces' }),
     // which returns each item with its `spaceId`; 'change' events for those spaces carry `spaceId` too.
     spaces: () => call('spaces'),
-    // The space this module is open in: { id, name, createdAt, phases }, or null on an environment page or a keyed page.
+    // The space this module is open in: { id, name, createdAt, phases, budget, flags }, or null on an environment page or a keyed page.
     // `phases` is the dates set on the space's timeline, { <id>: { start?, end? } } ({} while none; only those of
     // phases the space shows; the phases themselves are host.phases(), the rule public/phases.js). Answered from the hello, so it is there once host.ready()
     // has resolved. `budget` is the space's budget target, { amount, currency? } (set by an owner in Set up; `currency`
     // absent means the module's own currency), or null while none is set (always null for a guest); kept current, and
     // host.on('space', fn) hears ({ budget }) when it changes. A module that reads it says `"budget": true` in its
-    // module.json, so Set up offers the target while it is on.
+    // module.json, so Set up offers the target while it is on. `flags` is [{ key, one, many }], the flags this space's template
+    // declares for its people, with their words ([] for none); host.people() says who has which.
     space: () => (info && info.space) || null,
     // Facts about the environment this module is in, answered from the hello, so they are there once host.ready() has
     // resolved. `pictureMap`: while the owner has set a picture map (an invented world drawn from a picture, Maps'
@@ -7786,8 +7790,10 @@
       image: (url) => call('preview.image', { url }),
     },
 
-    // The people of the space this module is in: [{ key, name, level }] (empty outside a space's canvas). For choosing a person
+    // The people of the space this module is in: [{ key, name, level, flags }] (empty outside a space's canvas). For choosing a person
     // ("whose is it"): store their `key`, never the name. `level`: moderator (owners and the admin too), member or visitor there.
+    // `flags`: the keys of the flags they have on, of those host.space().flags lists (a traveler, say); [] for an agent. A flag says who
+    // something is for, never what they may do (host.can).
     people: () => call('people'),
 
     // Who is online right now, everyone, for a page that follows people (a keyed page about one of them):

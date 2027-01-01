@@ -63,7 +63,7 @@ const APP_LEFT_OUT = ['secrets', 'invites', 'friends'];
 const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'createdAt'];
 const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'signOut', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'getStarted', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client', 'address'];
 // A person's own record for one space (user.spaces[<space id>]).
-const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'level', 'leftVisitor', 'joined'];
+const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'level', 'leftVisitor', 'flags', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
 // A space (Store#sanitizeSpace). `madeBy`: the set-up agent that made it, until an owner chose Keep (plan-admin-agent.md).
 const SPACE_FIELDS = ['id', 'name', 'description', 'members', 'createdAt', 'madeBy', 'ownerMade', 'profile', 'link', 'linkIcon', 'tone', 'allowGuests', 'entry', 'requestAccess', 'joinAs', 'closed', 'welcomeNote', 'welcomeShow', 'welcomeEvery', 'tabs', 'tabsFrom', 'aiOff', 'agentsOff', 'aiSees', 'publishCalendar', 'guestsSeeHidden', 'call', 'opensOn', 'phases', 'phaseDone', 'phaseSet', 'phasesOff', 'phasesGone', 'budget', 'template', 'starterDone'];

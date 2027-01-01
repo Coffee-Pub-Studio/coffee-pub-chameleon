@@ -8,7 +8,9 @@
  *   3. a moderator enters a space closed for set up; a visitor and a member do not;
  *   4. the Visitor column's locked rows can't be ticked, and a stored tick of one gives nothing;
  *   5. only owners and the admin set a level; an unknown one is 400; an agent has none; a visitor's agent can't write;
- *   6. a stored moderator tick from before levels still moderates after a start.
+ *   6. a stored moderator tick from before levels still moderates after a start;
+ *   7. flags (step 5): what a template may declare; everyone who joins has an `on: "joining"` flag until unticked and an agent never;
+ *      owners and that space's moderators tick them, nobody else; they change no right; a template switch hides and restores them.
  * No network beyond localhost, no LiveKit: whether a visitor is heard on a call is not checked here.
  */
 import fs from 'node:fs';
@@ -24,6 +26,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const { Store, VISITOR } = require('../server/store.js');
 const { permissionDefaults } = require('../server/modules.js');
+const templates = require('../server/templates.js');
 const { buildModule } = require('../server/module-build.js');
 let n = 0;
 let failed = 0;
@@ -82,6 +85,22 @@ await test('a manifest that says nothing for a visitor gives them only the permi
   assert.equal(permissionDefaults({ member: true, moderator: true, guest: true }).visitor, false, 'nothing else');
   assert.equal(permissionDefaults({ member: true, visitor: false }, true).visitor, false, 'what it says wins');
   assert.equal(permissionDefaults({ member: false, visitor: true }).visitor, true);
+});
+
+await test('7. the flags a template may declare', () => {
+  const travel = JSON.parse(fs.readFileSync(path.join(ROOT, 'templates', 'travel.json'), 'utf8'));
+  const one = { key: 'traveler', one: 'traveler', many: 'travelers', on: 'joining' };
+  const wrong = (flags) => templates.problemsOf({ ...travel, flags });
+  assert.deepEqual(templates.get('travel').flags, [one], 'travel declares the traveler');
+  assert.deepEqual(wrong([one, { ...one, key: 'payer', on: 'none' }]), []);
+  assert.equal('flags' in templates.cleanTemplate({ ...travel, flags: [] }), false, 'an empty list is none');
+  assert.deepEqual(wrong({}), ['"flags" must be a list of at most 8 flags.']);
+  assert.deepEqual(wrong(Array.from({ length: 9 }, (_, i) => ({ ...one, key: `f${i}` }))), ['"flags" must be a list of at most 8 flags.']);
+  assert.deepEqual(wrong([one, one]), ['flags[1]: the key "traveler" is listed twice.']);
+  assert.deepEqual(wrong([{ ...one, rights: true }]), ['flags[0]: a flag takes only key, one, many and on.']);
+  for (const key of ['Traveler', '1st', 'constructor', 'a'.repeat(25), undefined]) assert.match(wrong([{ ...one, key }]).join(), /^flags\[0\]: a key is 1 to 24 lowercase/, String(key));
+  assert.deepEqual(wrong([{ ...one, on: undefined }]), ['flags[0]: on must be joining or none.']);
+  assert.deepEqual(wrong([{ ...one, many: '' }]), ['flags[0]: The word for traveler needs both its singular and its plural.']);
 });
 
 // --- a real server ----------------------------------------------------------------------------------------------------
@@ -281,7 +300,7 @@ try {
     // A body that names nothing this route changes is refused, the old tick among them, never a 200 that did nothing.
     for (const body of [{}, { permissions: { moderator: true } }, { levle: 'visitor' }]) {
       const none = await as(admin)('PATCH', `/api/users/${key.ann}/spaces/${A}`, body);
-      assert.deepEqual([none.status, none.json.error], [400, 'Send a level or useDefaultImages: there is nothing to change.'], JSON.stringify(body));
+      assert.deepEqual([none.status, none.json.error], [400, 'Send a level, flags or useDefaultImages: there is nothing to change.'], JSON.stringify(body));
     }
     ok(await level('vera', B, 'member', T.olive), 'an owner can');
     ok(await vera('PUT', data('todo', 'task:v1', B), { value: { title: 'mine' } }), 'a member again, she writes');
@@ -298,6 +317,66 @@ try {
     assert.equal(spaces[A].effective['module.todo.edit'], true, 'it may write where she may');
     assert.equal(spaces[B].effective['module.todo.edit'], false, 'and not where she is a visitor');
     assert.equal(spaces[B].effective['module.todo.view'], true, 'though it reads there');
+  });
+
+  await test('7. flags: who has one, who may tick it, and what it changes', async () => {
+    const made = async (name, template) => ok(await as(admin)('POST', '/api/spaces', { name, members: [key.mona, key.mia], template }), name).space.id;
+    const C = await made('Lisbon', 'travel');
+    const D = await made('Plain', 'games');
+    ok(await level('mona', C, 'moderator'), 'mona moderates the trip');
+    const tick = (who, flags, token, space = C) => as(token)('PATCH', `/api/users/${key[who]}/spaces/${space}`, { flags });
+    const host = fs.readFileSync(path.join(ROOT, 'public', 'module-host.js'), 'utf8');
+    const people = new Function('scope', 'spaceId', 'guestToken', 'api', `return (async () => {${/\n {4}async people\(\) \{\n([\s\S]*?)\n {4}\},\n/.exec(host)[1]}})();`);
+    const flagsOf = async (id, token = T.mia) => Object.fromEntries((await people('space', id, null, async (m, url) => ok(await as(token)(m, url), url))).map((p) => [p.name, p.flags]));
+    const T1 = ['traveler'];
+
+    ok(await as(admin)('PATCH', `/api/spaces/${C}`, { members: [key.admin, key.mona, key.mia, key.vera].filter(Boolean), levels: { [key.vera]: 'visitor' } }), 'vera is added as a visitor');
+    const agent = ok(await as(T.mia)('POST', '/api/users', { agent: true }), 'mia\'s agent').user;
+    ok(await as(T.mia)('PATCH', `/api/users/${agent.key}/spaces/${C}`, { member: true }), 'works in the trip');
+    const start = await flagsOf(C);
+    const agentName = Object.keys(start).find((name) => !['admin', 'mona', 'mia', 'vera'].includes(name));
+    for (const name of ['mona', 'mia', 'vera']) assert.deepEqual(start[name], T1, `${name} travels until unticked, whatever the level`);
+    assert.ok(agentName, 'the agent is among the people');
+    assert.deepEqual(start[agentName], [], 'and never travels');
+    assert.deepEqual(Object.values(await flagsOf(D)).flat(), [], 'a template with no flags gives nobody one');
+
+    const words = [{ key: 'traveler', one: 'traveler', many: 'travelers' }];
+    const context = async (id) => ok(await as(T.mia)('GET', `/api/modules/todo/context?scope=space&space=${id}`), 'context').space.flags;
+    assert.deepEqual([await context(C), await context(D)], [words, []], 'host.space().flags');
+    assert.deepEqual(ok(await as(T.mia)('GET', `/api/spaces/${C}/look`), 'look').look.flags, words, 'and the pages read them in the look');
+
+    const rights = async () => ok(await as(T.vera)('GET', '/api/me'), 'me').user.spaces[C].effective;
+    const before = await rights();
+    const un = ok(await tick('vera', { traveler: false }, T.mona), 'a moderator unticks');
+    assert.deepEqual(un, { user: { key: key.vera, spaces: { [C]: { flags: [] } } } }, 'and is told nothing else of her');
+    assert.deepEqual((await flagsOf(C)).vera, []);
+    assert.deepEqual(await rights(), before, 'no right changed');
+    assert.deepEqual(ok(await tick('mia', { traveler: false }, T.olive), 'an owner too').user.spaces[C].flags, []);
+    ok(await tick('mia', { traveler: true }, T.mona), 'and back on');
+
+    for (const who of ['mia', 'vera']) assert.equal((await tick(who, { traveler: true }, T[who])).status, 403, `${who} can't, not even their own`);
+    assert.equal((await tick('mia', { traveler: false }, T.mona, B)).status, 400, 'she moderates B, which declares none');
+    assert.equal((await tick('mia', { traveler: false }, T.mona, D)).status, 403, 'nor in a space she does not moderate');
+    assert.equal((await as(T.mona)('PATCH', `/api/users/${key.vera}/spaces/${C}`, { flags: { traveler: true }, level: 'member' })).status, 403, 'a moderator sends no level beside them');
+    assert.deepEqual((await flagsOf(C)).vera, [], 'and nothing of it is kept');
+    const outside = [(await tick('olive', { traveler: false }, T.mona)), (await as(T.mona)('PATCH', `/api/users/nobody99/spaces/${C}`, { flags: { traveler: false } }))];
+    for (const r of outside) assert.deepEqual([r.status, r.json.error], [404, 'no such user'], 'someone not in the space reads as nobody');
+    for (const token of [T.mona, T.olive]) {
+      const said = async (flags, url = `/api/users/${key.mia}/spaces/${C}`) => { const r = await as(token)('PATCH', url, { flags }); return [r.status, r.json.error]; };
+      assert.deepEqual(await said({ payer: true }), [400, 'There is no flag called "payer" in this space.']);
+      for (const bad of [{}, [], null, 'traveler', { traveler: 'yes' }]) assert.deepEqual(await said(bad), [400, 'flags must be an object of flag keys, each true or false.'], JSON.stringify(bad));
+      assert.deepEqual(await said({ traveler: true }, `/api/users/${agent.key}/spaces/${C}`), [400, 'An agent has no flags.']);
+    }
+
+    ok(await as(admin)('PATCH', `/api/spaces/${C}`, { template: 'games' }), 'another template');
+    assert.deepEqual(Object.values(await flagsOf(C)).flat(), [], 'hides them');
+    ok(await as(admin)('PATCH', `/api/spaces/${C}`, { template: 'travel' }), 'and back');
+    const again = await flagsOf(C);
+    assert.deepEqual([again.mia, again.vera], [T1, []], 'as they were');
+    ok(await as(admin)('DELETE', `/api/spaces/${C}/members/${key.vera}`), 'vera is taken off');
+    const now = ok(await as(admin)('GET', `/api/spaces/${C}`), 'space').space.members;
+    ok(await as(admin)('PATCH', `/api/spaces/${C}`, { members: [...now, key.vera] }), 'and added again');
+    assert.deepEqual((await flagsOf(C)).vera, T1, 'she travels like anyone who joins');
   });
 
   await test('6. a moderator tick stored before levels still moderates, and a stored tick of a locked row gives nothing', async () => {

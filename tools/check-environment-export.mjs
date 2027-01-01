@@ -76,7 +76,7 @@ function seededApp(secrets = strong) {
         github: { id: 4242, login: 'owner-gh', at: '2026-01-06T00:00:00.000Z' },
         // Their email address, its confirmation and their notice switches (plan-added-notices.md, step 5): kept in the copy.
         email: 'owner@example.com', emailConfirmed: '2026-01-07T00:00:00.000Z', notices: { added: { bell: true, email: false }, role: { bell: true, email: true }, named: { bell: true, email: true } },
-        spaces: { trip01: { images: { player: 'p.png' }, useDefaultImages: false, level: 'visitor', joined: { by: 'self', at: '2026-01-02T00:00:00.000Z' }, calendarFeed: feed() }, trip02: { images: {}, useDefaultImages: true, leftVisitor: true } },
+        spaces: { trip01: { images: { player: 'p.png' }, useDefaultImages: false, level: 'visitor', flags: { traveler: false }, joined: { by: 'self', at: '2026-01-02T00:00:00.000Z' }, calendarFeed: feed() }, trip02: { images: {}, useDefaultImages: true, leftVisitor: true } },
       },
       // A host admin's stand-in, as a zip a person wrote by hand might give it: a password, a link and a factor of its own.
       { key: 'bosskey1', login: 'boss', displayName: 'boss', role: 'admin', hostAdmin: true, passwordHash: `scrypt$${hex(16)}`, linkToken: token(24), mfa, firstPassword: { hash: hex(32), expiresAt: '2099-01-01T00:00:00.000Z' }, createdAt: '2026-01-01T00:00:00.000Z' },
