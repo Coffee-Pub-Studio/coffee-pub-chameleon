@@ -4,12 +4,15 @@
 // Email on waits 10 minutes; then one plain-text message goes with every such notice of that person still unread. Nothing is
 // sent for a notice that was read, taken back or is no longer news, or to an address that is not confirmed.
 //
-// The queue is DATA_DIR/mail-queue.json: { entries: [{ person, id, kind, at, space?, failedAt? }] }. It holds the
+// The queue is DATA_DIR/mail-queue.json: { entries: [{ person, id, kind, at, space?, failedAt? }], stoppedAt? }. It holds the
 // notice's id, never message text or an email address. A restart keeps it.
 //
 // The limits (one message per person per 10 minutes, 20 a day, 500 per environment) are the mail service's (server/mail.js).
 // An entry over a limit waits. A failed send is tried again (no sooner than 10 minutes later) for 24 hours, then dropped
 // with a server log line; an entry no limit let through for 48 hours is dropped too.
+//
+// While the account is stopped (a Gmail connection that ended: server/gmail.js) nothing is sent or dropped and new notices
+// still join; the time it was stopped (`stoppedAt`) then counts for none of these limits.
 //
 // Everything it reads about the environment comes in as `state`, so a check drives it without a server:
 //   person(key)         the account, or null
@@ -58,11 +61,13 @@ function noticeMessage({ notes, environmentName, base, offLink }) {
 
 function createNoticeQueue({ file, env = '', mail, state, now = Date.now }) {
   let entries = [];
+  let stoppedAt = null;
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (Array.isArray(raw?.entries)) entries = raw.entries.filter((e) => e && typeof e.person === 'string' && typeof e.id === 'string' && Number.isFinite(e.at));
+    if (Number.isFinite(raw?.stoppedAt)) stoppedAt = raw.stoppedAt;
   } catch { /* none yet, or unreadable: start empty */ }
-  const save = () => writePrivate(file, JSON.stringify({ entries }));
+  const save = () => writePrivate(file, JSON.stringify({ entries, ...(stoppedAt === null ? {} : { stoppedAt }) }));
   let busy = false;
 
   // The account a message may go to, or null: a confirmed address, never an agent, the admin's stand-in or a demo account.
@@ -126,12 +131,30 @@ function createNoticeQueue({ file, env = '', mail, state, now = Date.now }) {
     return undefined;
   }
 
+  // Whether the account is stopped. Notes when it stopped; once it works again, moves every time on by how long that was.
+  function held() {
+    if (mail.stopped(env)) {
+      if (stoppedAt === null) { stoppedAt = now(); save(); }
+      return true;
+    }
+    if (stoppedAt === null) return false;
+    const t = now();
+    const later = (at) => Math.min(t, at + (t - stoppedAt));
+    entries = entries.map((e) => ({ ...e, at: later(e.at), ...(e.failedAt ? { failedAt: later(e.failedAt) } : {}) }));
+    stoppedAt = null;
+    save();
+    return false;
+  }
+
   // Looks at the whole queue; never two at once, never throws.
   async function sweep() {
     if (busy || !entries.length || !mail.onFor(env)) return;
     busy = true;
     try {
-      for (const person of [...new Set(entries.map((e) => e.person))]) await sendFor(person);
+      for (const person of [...new Set(entries.map((e) => e.person))]) {
+        if (held()) return;
+        await sendFor(person);
+      }
     } catch (err) {
       console.error(`The notice emails could not be looked at: ${err.message}`);
     } finally {
