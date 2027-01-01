@@ -2714,6 +2714,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   fs.copyFileSync(path.join(ROOT, 'public/space-live.js'), copy);
   const liveMod = await import(pathToFileURL(copy).href);
   fs.rmSync(tmp, { recursive: true, force: true });
+  const { createTypingSender, createTypingList } = await import('../public/chat-typing.js');
   const from = spaceJs.indexOf('// --- the live stream (space-live.js');
   const to = spaceJs.indexOf('// --- end the live stream ---');
   try {
@@ -2737,6 +2738,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     const joinCallButton = { querySelector: () => verb, setAttribute() {}, dataset: {} };
     const lkRemote = new Map([['lk-only', { identity: 'lk-only', name: 'Only at LiveKit', attributes: { call: 'on' } }]]);
     const env = {
+      // The block also holds who is typing: the real chat-typing.js, with only the row (drawn into the DOM) stood in.
+      createTypingSender,
+      createTypingList,
+      createTypingRow: () => ({ draw() {} }),
       openLiveStream: (o) => liveMod.openLiveStream({ ...o, EventSourceImpl: FakeES, schedule: (f, ms) => { timers.push({ f, ms }); return timers.length; }, cancel: () => {} }),
       liveStreamUrl: liveMod.liveStreamUrl,
       peopleFromPresence: liveMod.peopleFromPresence,
@@ -2759,6 +2764,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
     };
     const run = new Function('env', `
       const { openLiveStream, liveStreamUrl, peopleFromPresence, api, guestToken, call, tiles, showAway, joinCallButton } = env;
+      const { createTypingSender, createTypingList, createTypingRow } = env;
+      const $ = () => null; const spacePortraitUrl = () => ''; const imgUrl = () => '';
       let me = env.me; let inCall = false; let callSpace = null; const noteLeftAway = () => {}; const callEnded = (data) => env.nudges.push(data); let tapPending = false; let isAway = false; let awayMessage = ''; const guestPass = '';
       const fetch = async () => { const status = env.fetchStatus(); return { status, ok: status === 200, json: async () => ({ error: 'no such space' }) }; };
       const console = { debug() {} };
