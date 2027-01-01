@@ -5217,10 +5217,25 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   gap: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4) var(--pad-window);
+  padding: var(--space-4) var(--pad-window) var(--space-1);
   font-size: var(--text-14);
   line-height: 22px;
 }
+
+/* Who is typing (.chat-typing, public/chat-typing.js), under the list: the faces (.sdk-avatar-stack) and the dots, lined
+   up with the talk. Its height is kept whether anyone is typing or not, so nothing moves. The Discussion's alone. */
+.chat-typing {
+  box-sizing: border-box;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 30px;
+  padding-inline: max(var(--pad-window), (100% - 680px) / 2);
+  color: var(--msg-meta);
+}
+.chat-typing:not([data-typing]) > :not(.visually-hidden),
+#messages[data-view="assistant"] ~ .chat-typing { visibility: hidden; }
 
 /* In a wide chat the talk keeps to 680 and stays centred. */
 .chat .messages > * {
@@ -6901,6 +6916,23 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
 .sdk-spinner-lg { --spin: 20px; vertical-align: -5px; }
 :is(.btn-primary, .btn-danger.solid) .sdk-spinner { color: inherit; }
 
+/* ---- Typing dots: three that bounce in turn, in the text colour: someone is writing, or an answer is on its way.
+   Still under reduced motion. aria-hidden, with words beside them or for a screen reader. ---- */
+.sdk-typing-dots { display: inline-flex; flex: none; gap: var(--space-1); }
+.sdk-typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-round);
+  background: currentColor;
+  animation: sdk-typing 1.2s ease-in-out infinite;
+}
+.sdk-typing-dots i:nth-child(2) { animation-delay: .15s; }
+.sdk-typing-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes sdk-typing {
+  0%, 60%, 100% { transform: none; opacity: .5; }
+  30% { transform: translateY(-4px); opacity: 1; }
+}
+
 /* ---- The error line: under a field, or at the foot of a form ---- */
 .sdk-form-error {
   margin: 0;
@@ -6915,6 +6947,7 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
 @media (prefers-reduced-motion: reduce) {
   .sdk-skel { animation: none; background-image: none; }
   .sdk-spinner { animation-duration: 2.4s; }
+  .sdk-typing-dots i { animation: none; opacity: .8; }
 }
 /* states:end */
 

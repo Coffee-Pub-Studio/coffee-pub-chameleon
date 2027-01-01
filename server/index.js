@@ -11184,6 +11184,7 @@ function tellLive(who, space, data, { hold = true } = {}) {
 //             says, each with `space`, for this stream's space only (none on Home), and only while the reader may
 //             read that chat (chatAccess with chatRead, asked at every event; an aside's, to its own people alone). A private message is never sent;
 //             nothing is replayed, so a page catches up from GET /api/spaces/:id/chat after a reconnect.
+//             chat-typing { by, who, on } (POST /api/spaces/:id/chat/typing) comes the same way and is never stored.
 //   aside-pull { spaceId, byOwner, private, from }, aside-started { spaceId?, private, members? } (a private one's spaceId
 //             only to its own people), aside-recall { spaceId, spaceName? } (null: Home), aside-return { spaceId } (null: Home), aside-left { spaceId, by, name, declined }: the asides' nudges
 //             (POST /api/asides, /recall, /return, /:id/leave, an invitation declined), only to the people they are for; one for a stream that was reconnecting comes when it opens again, within 30 seconds.
@@ -11528,6 +11529,34 @@ function tellChat(spaceId, data) {
     environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveFailed, detail: serverLogLib.errorDetail(err) });
   }
 }
+
+// Who is typing (#2307): { on } from the page, told at once to the chat's live streams as chat-typing { by, who, on }
+// and never stored or logged. Only while writing a message, so it needs `chat`; an agent's token is not let through the
+// gate. Its own limit: one `on` in CHAT_TYPING_MS from a person or a guest pass, the rest ignored (still a 200). An
+// `off` is told only where their last `on` was, so it needs no limit of its own.
+const CHAT_TYPING_MS = 2000;
+const chatTyping = new Map(); // `${environment}|${sender}` -> { at: the last `on` told, space: where it still stands, or null }
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of chatTyping) if (now - entry.at > 60000) chatTyping.delete(key);
+}, 60000).unref();
+app.post('/api/spaces/:id/chat/typing', (req, res) => {
+  const found = chatSpaceFor(req, res, 'chat', { aside: true });
+  if (!found) return;
+  const { who, space } = found;
+  const pass = who.user ? null : chatGuestPass(req);
+  if (!who.user && !pass) return res.status(403).json({ error: `that ${word('guest')} pass is not valid; enter again` });
+  const on = req.body?.on;
+  if (typeof on !== 'boolean') return res.status(400).json({ error: 'Send on (true or false).' });
+  const by = who.user ? who.user.key : pass.id;
+  const key = `${chatSlug()}|${who.user ? 'person' : 'guest'}|${by}`;
+  const last = chatTyping.get(key);
+  const now = Date.now();
+  if (on ? last && now - last.at < CHAT_TYPING_MS : last?.space !== space.id) return res.json({ ok: true });
+  chatTyping.set(key, { at: on ? now : last.at, space: on ? space.id : null });
+  tellChat(space.id, { type: 'chat-typing', by, who: who.user ? who.user.displayName : pass.name, on });
+  res.json({ ok: true });
+});
 
 app.delete('/api/spaces/:id/chat', (req, res) => {
   const found = chatSpaceFor(req, res, 'chatRead');
