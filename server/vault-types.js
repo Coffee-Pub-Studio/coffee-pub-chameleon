@@ -450,5 +450,8 @@ function structureRefusal(file, type) {
 // and cannot be turned on"); the library routes refuse guests whatever Roles says, and with these off the module's data
 // routes do too. `remove_any` is only off by default there.
 const GUEST_LOCKED = ['view', 'see_all', 'add', 'download', 'share'];
+// The same for a visitor (a person in the space who only looks): `view` and `download` are theirs, unless an owner unticks
+// them; adding, sharing, removing and seeing the files not shown to them never are.
+const VISITOR_LOCKED = ['see_all', 'add', 'remove_any', 'share'];
 
-module.exports = { TYPES, LIMITS, MAX_BYTES, HEAD_BYTES, MAX_PIXELS, PICTURE_LARGE, GUEST_LOCKED, STRUCTURED, claimRefusal, claimedType, mismatch, sniff, picturePixels, structureRefusal, markdownRefusal };
+module.exports = { TYPES, LIMITS, MAX_BYTES, HEAD_BYTES, MAX_PIXELS, PICTURE_LARGE, GUEST_LOCKED, VISITOR_LOCKED, STRUCTURED, claimRefusal, claimedType, mismatch, sniff, picturePixels, structureRefusal, markdownRefusal };

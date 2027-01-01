@@ -5,6 +5,8 @@
  * names no write permission), then a real single-environment server on a throwaway DATA_DIR:
  *   1. one account is a member of space A and a visitor in space B, and has each column there; host.people() says so;
  *   2. a visitor reads, posts in Chat, reacts and comments; a picture in Chat and every other write is 403 and changes nothing;
+ *      and the Vault's files open and download for them, each file's own sight rule kept, and nothing there changes, a file
+ *      they added as a member included; a guest still gets none of it;
  *   3. a moderator enters a space closed for set up; a visitor and a member do not;
  *   4. the Visitor column's locked rows can't be ticked, and a stored tick of one gives nothing;
  *   5. only owners and the admin set a level; an unknown one is 400; an agent has none; a visitor's agent can't write;
@@ -135,6 +137,7 @@ async function call(method, urlPath, { body, token, raw, type } = {}) {
   return { status: res.status, json, text };
 }
 const ok = (r, what) => { assert.ok(r.status >= 200 && r.status < 300, `${what}: ${r.status} ${r.text.slice(0, 300)}`); return r.json; };
+const ok2 = (r, what) => { ok(r, what); return r; };
 const signIn = async (login, password = 'memberpass1234') => ok(await call('POST', '/api/login', { body: { login, password } }), `${login} signs in`).token;
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -186,7 +189,7 @@ try {
     const on = Object.keys(roles.visitor).filter((k) => roles.visitor[k] && !k.startsWith('module.')).sort();
     assert.deepEqual(on, ['chat', 'chatRead', 'comment', 'conference', 'image_background', 'image_profile', 'react'], 'the built-in rows on');
     const mods = Object.keys(roles.visitor).filter((k) => roles.visitor[k] && k.startsWith('module.')).sort();
-    assert.deepEqual(mods, ['module.calendar.view', 'module.documents.view', 'module.openpad.view', 'module.polls.view', 'module.todo.view', 'module.travel.view', 'module.whiteboard.view'], 'and only what a module reads with; the Vault and the Assistant are closed');
+    assert.deepEqual(mods, ['module.calendar.view', 'module.documents.view', 'module.openpad.view', 'module.polls.view', 'module.todo.view', 'module.travel.view', 'module.vault.download', 'module.vault.view', 'module.whiteboard.view'], 'and only what a module reads with, and downloading from the Vault; the Assistant is closed');
   });
 
   await test('1. host.people() gives each person\'s level in the space (the page host\'s own code, over the real presence answer)', async () => {
@@ -241,7 +244,6 @@ try {
       ['POST', '/api/objects/links', { module: 'documents', from: ref, links: [] }, true],
       ['POST', '/api/bus/publish', { module: 'todo', name: 'x', scope: 'space', space: B }, true],
       ['POST', `/api/modules/vault/library?space=${B}&name=a.txt`, undefined, false],
-      ['GET', `/api/modules/vault/library?space=${B}`, undefined, false],
       ['POST', `/api/modules/documents/live?space=${B}`, { topic: 'x', data: {}, stream: 'x' }, false],
       ['PATCH', `/api/spaces/${B}`, { tabs: {} }, false],
       ['PATCH', `/api/spaces/${B}`, { name: 'Mine' }, false],
@@ -268,6 +270,56 @@ try {
     assert.deepEqual(ok(await as(admin)('GET', `/api/spaces/${B}/tags`), 'tags'), tagsBefore, 'nor its tags');
   });
 
+  await test('2. a visitor opens and downloads the Vault\'s files, and changes nothing there', async () => {
+    const lib = (rest = '', q = '', space = B) => `/api/modules/vault/library${rest}?space=${space}${q}`;
+    const add = async (who, name, q = '') => ok(await call('POST', lib('', `&name=${name}${q}`), { token: T[who], raw: Buffer.from(`# ${name}\n`), type: 'text/markdown' }), name).file;
+    // Two files she added while a member of B, one of them hers alone.
+    ok(await level('vera', B, 'member'), 'a member for a moment');
+    const own = await add('vera', 'own.md');
+    const ownShared = await add('vera', 'picked.md', `&visibility=people&people=${key.mia}`);
+    ok(await level('vera', B, 'visitor'), 'and a visitor again');
+    const open = await add('mia', 'open.md');
+    const hers = await add('mia', 'hers.md', `&visibility=people&people=${key.vera}`);
+    const hidden = await add('mia', 'hidden.md', '&visibility=only-me');
+    const list = ok(await vera('GET', lib()), 'the list').files;
+    assert.deepEqual(list.map((f) => f.name).sort(), ['hers.md', 'open.md', 'own.md', 'picked.md'], 'each file\'s own rule still holds');
+    assert.ok(list.every((f) => !('shared' in f)), 'nothing said of share links');
+    assert.deepEqual(list.filter((f) => 'visibility' in f).map((f) => f.name).sort(), ['own.md', 'picked.md'], 'who sees a file is said of her own alone');
+    for (const f of [open, hers]) {
+      assert.equal(ok2(await vera('GET', lib(`/${f.id}/content`)), 'opens').text, `# ${f.name}\n`);
+      assert.equal(ok2(await vera('GET', lib(`/${f.id}/content`, '&download=1')), 'downloads').text, `# ${f.name}\n`);
+      ok(await vera('GET', lib(`/${f.id}/uses`)), 'where it is used');
+    }
+    for (const rest of ['/content', '/uses']) assert.equal((await vera('GET', lib(`/${hidden.id}${rest}`))).status, 404, 'a hidden file is not there');
+    const before = ok(await as(admin)('GET', lib()), 'the admin\'s list').files;
+    for (const f of [open, own, ownShared]) {
+      for (const [method, body] of [['PATCH', { name: 'x.md' }], ['PATCH', { visibility: 'only-me' }], ['DELETE', undefined]]) {
+        const r = await vera(method, lib(`/${f.id}`), body);
+        assert.deepEqual([r.status, r.json.error], [403, SAY], `${method} ${f.name} ${JSON.stringify(body)}`);
+      }
+      assert.equal((await vera('POST', lib(`/${f.id}/check`))).status, 403, 'check again');
+      assert.equal((await call('PUT', lib(`/${f.id}/thumb`), { token: T.vera, raw: PNG, type: 'image/png' })).status, 404, 'a small picture');
+    }
+    assert.equal((await vera('DELETE', lib(`/${hidden.id}`))).status, 404, 'nor is a hidden file given away');
+    assert.equal((await call('POST', lib('', '&name=a.md'), { token: T.vera, raw: Buffer.from('a'), type: 'text/markdown' })).status, 403, 'adding');
+    assert.equal((await vera('GET', lib('/shares'))).status, 403, 'the share links');
+    assert.equal((await vera('POST', lib('/shares'), { name: 'x', files: [open.id], days: 1 })).status, 403, 'making one');
+    assert.equal((await vera('PUT', data('vault', 'durations', B), { value: {} })).status, 403, 'the Vault\'s own data');
+    assert.deepEqual(ok(await as(admin)('GET', lib()), 'the admin\'s list').files, before, 'nothing changed');
+    const { roles } = ok(await as(admin)('GET', '/api/roles'), 'roles');
+    for (const k of ['view', 'add', 'download', 'share', 'see_all', 'remove_any']) assert.equal(roles.guest[`module.vault.${k}`], false, `a guest still has no ${k}`);
+    // An owner may take the download away, and the seeing.
+    ok(await as(admin)('PATCH', '/api/roles/visitor', { 'module.vault.download': false }), 'download off');
+    assert.equal((await vera('GET', lib(`/${open.id}/content`, '&download=1'))).status, 404);
+    ok2(await vera('GET', lib(`/${open.id}/content`)), 'still opens');
+    ok(await as(admin)('PATCH', '/api/roles/visitor', { 'module.vault.view': false, 'module.vault.download': true }), 'seeing off');
+    assert.equal((await vera('GET', lib())).status, 403);
+    ok(await as(admin)('PATCH', '/api/roles/visitor', { 'module.vault.view': true }), 'and back');
+    ok(await level('vera', B, 'member'), 'a member again');
+    ok(await vera('DELETE', lib(`/${own.id}`)), 'she removes her own');
+    ok(await level('vera', B, 'visitor'), 'and a visitor');
+  });
+
   await test('3. a space closed for set up: its moderator enters, a visitor and a member do not', async () => {
     ok(await as(T.mona)('PATCH', `/api/spaces/${B}`, { closed: true }), 'mona closes it');
     ok(await as(T.mona)('GET', `/api/spaces/${B}/chat`), 'and still enters');
@@ -279,7 +331,7 @@ try {
   await test('4. the locked rows can\'t be ticked for visitors; the others can', async () => {
     const grid = ok(await as(admin)('GET', '/api/roles'), 'roles');
     assert.deepEqual(grid.columns.slice(0, 5), ['owner', 'moderator', 'member', 'visitor', 'guest']);
-    const locked = ['manageTags', 'module.assistant.use', 'module.calendar.booking', 'module.calendar.edit', 'module.documents.edit', 'module.polls.vote', 'module.todo.edit', 'module.travel.edit', 'module.travel.share', 'module.vault.add', 'module.vault.download', 'module.vault.see_all', 'module.vault.share', 'module.vault.view', 'module.whiteboard.edit'];
+    const locked = ['manageTags', 'module.assistant.use', 'module.calendar.booking', 'module.calendar.edit', 'module.documents.edit', 'module.polls.vote', 'module.todo.edit', 'module.travel.edit', 'module.travel.share', 'module.vault.add', 'module.vault.remove_any', 'module.vault.see_all', 'module.vault.share', 'module.whiteboard.edit'];
     assert.deepEqual([...grid.never.visitor].sort(), locked);
     for (const k of locked) {
       const r = await as(admin)('PATCH', '/api/roles/visitor', { [k]: true });

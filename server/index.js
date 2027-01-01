@@ -16529,7 +16529,7 @@ function moduleSpaceCtx(req, res, need, { file = false, offers, verb = null, age
   const perms = modulePerms(who, space.id);
   const can = (key) => Boolean(perms[`module.${manifest.id}.${key}`]);
   if (need && !can(need)) return refuse(403, `Your role can't do that in ${name}.`);
-  return { manifest, entry, name, who, space, spaceId: space.id, by: who.user.key, can, owner: hasOwnerRights(who.user), moderator: moderates(who.user, space), sees: fileSight(who, space.id, manifest.id) };
+  return { manifest, entry, name, who, space, spaceId: space.id, by: who.user.key, can, owner: hasOwnerRights(who.user), moderator: moderates(who.user, space), visitor: Boolean(perms[VISITOR]), sees: fileSight(who, space.id, manifest.id) };
 }
 
 // --- who may see a library file (documentation/plans/plan-vault-privacy.md) --------------------------------------------
@@ -16614,7 +16614,8 @@ const fileRef = (ctx, fid) => ({ module: ctx.manifest.id, kind: 'file', id: fid,
 // `viewable: false`, with `uncheckedWhy`, only on a PDF kept as download only (decision 18): the app never opens it, only
 // downloads it. `holdsFiles: true` only on a PDF that opens and has files inside it, which the app never lists, opens or
 // saves (documentation/plans/plan-vault-large-pdf.md, The contract, 6).
-// `visibility` and `people` only for someone who may change them (fileManageable): nobody else learns who else sees a file.
+// `visibility` and `people` only for the person who added it, an owner or the admin (fileManageable; a visitor still reads their own file's,
+// though they can't change it): nobody else learns who else sees a file.
 const fileView = (ctx, r, present = null) => ({ id: r.id, name: r.name, type: r.type, group: r.group, size: r.size, by: r.by, at: r.at, ...(r.taken ? { taken: r.taken } : {}), hasThumb: Boolean(r.thumb), uses: moduleLinks.to(fileRef(ctx, r.id)).length, ...downloadOnly(r), ...(r.holdsFiles ? { holdsFiles: true } : {}), ...((present ? !present.has(`${r.id}.bin`) : vault.isMissing(ctx.spaceId, r.id)) ? { missing: true } : {}), ...(fileManageable(ctx.who, r) ? { visibility: visibilityOf(r), ...(visibilityOf(r) === 'people' ? { people: [...(r.people || [])] } : {}) } : {}) });
 // The owner's lower quotas, when the module declares them as `number` settings for the environment: spaceMaxGb and
 // personMaxGb, in GB; 0 or unset leaves the server's.
@@ -17126,14 +17127,14 @@ app.put('/api/modules/:id/library/:fid/thumb', async (req, res) => {
 
 // The one door of every route that names a file (`:fid`): the file, for someone who may use the library with `need` and may
 // see that file (fileVisible), and whether they may rename or remove it (its adder, or someone with remove_any) and change
-// who sees it (fileManageable); null after the refusal. A file that is not there and a file hidden from this person get the
+// who sees it (fileManageable), neither of them a visitor's, not even for a file they added as a member; null after the refusal. A file that is not there and a file hidden from this person get the
 // same answer, byte for byte (404, NO_SUCH_FILE). No route reads a record any other way (tools/check-vault-visibility.mjs).
 function libraryFile(req, res, need = 'view') {
   const ctx = libraryAccess(req, res, need, { file: true });
   if (!ctx) return null;
   const r = vault.get(ctx.manifest.id, ctx.spaceId, req.params.fid);
   if (!r || !ctx.sees(r)) return void res.status(404).json({ error: NO_SUCH_FILE });
-  return { ctx, r, mayChange: r.by === ctx.by || ctx.can('remove_any'), manageable: fileManageable(ctx.who, r) };
+  return { ctx, r, mayChange: !ctx.visitor && (r.by === ctx.by || ctx.can('remove_any')), manageable: !ctx.visitor && fileManageable(ctx.who, r) };
 }
 // PATCH /api/modules/:id/library/:fid?space= { name?, visibility?, people? } -- rename it (the adder, or remove_any; the
 // name keeps the type's extension), and change who may see it (the adder, an owner or the admin: askedVisibility). Its
@@ -17141,7 +17142,7 @@ function libraryFile(req, res, need = 'view') {
 app.patch('/api/modules/:id/library/:fid', (req, res, next) => {
   const found = libraryFile(req, res);
   if (!found) return dropUploadBody(req);
-  if (!found.mayChange && !found.manageable) { res.status(403).json({ error: `Only the person who added it, or someone who may remove other people's files, can change it.` }); return dropUploadBody(req); }
+  if (!found.mayChange && !found.manageable) { res.status(403).json({ error: found.ctx.visitor ? visitorRefusal() : `Only the person who added it, or someone who may remove other people's files, can change it.` }); return dropUploadBody(req); }
   req.libraryFile = found;
   next();
 }, express.json({ limit: '16kb' }), (req, res) => {
@@ -17166,7 +17167,7 @@ app.delete('/api/modules/:id/library/:fid', (req, res) => {
   const found = libraryFile(req, res);
   if (!found) return;
   const { ctx, r, mayChange } = found;
-  if (!mayChange) return res.status(403).json({ error: 'Only the person who added it, or someone who may remove other people\'s files, can remove it.' });
+  if (!mayChange) return res.status(403).json({ error: ctx.visitor ? visitorRefusal() : 'Only the person who added it, or someone who may remove other people\'s files, can remove it.' });
   takeOutLibraryFile(ctx.manifest.id, ctx.spaceId, r);
   if (visibilityOf(r) === 'everyone') noteActivity(ctx.manifest.id, `removed a file from ${ctx.name}`, ctx.by, `space:${ctx.spaceId}`);
   res.json({ ok: true });
