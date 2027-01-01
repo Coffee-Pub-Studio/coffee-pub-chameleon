@@ -2,6 +2,7 @@
 // write-only: the page is told only whether one is kept, and an empty field keeps it.
 import { api } from '/brand.js';
 import { confirmDialog } from '/confirm.js';
+import { MAIL_PROVIDERS, OTHER_PROVIDER, providerOf } from '/mail-providers.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (el, text, error = false) => { el.textContent = text; el.classList.toggle('error', error); };
@@ -10,9 +11,16 @@ const FIELDS = ['server', 'security', 'port', 'user', 'from', 'site'];
 export function mountMailForm() {
   let wired = false;
 
+  // The picker is not saved: it follows the server's name, and its help follows it.
+  function showProvider(provider) {
+    $('mail-provider').value = provider.id;
+    $('mail-help-body').replaceChildren(...provider.help.map((words) => Object.assign(document.createElement('p'), { textContent: words })));
+  }
+
   function draw(mail) {
     for (const f of FIELDS) $(`mail-${f}`).value = String(mail[f] ?? '');
     if (!mail.site) $('mail-site').value = location.origin; // nothing kept yet: where this owner is now
+    showProvider(providerOf(mail.server));
     $('mail-password').value = '';
     $('mail-password').placeholder = mail.passwordSet ? 'leave empty to keep' : '';
     $('mail-state').textContent = mail.passwordUnreadable ? 'The saved password can\u2019t be read on this server. Enter it again.'
@@ -36,6 +44,14 @@ export function mountMailForm() {
 
   function wire() {
     wired = true;
+    $('mail-provider').replaceChildren(...[...MAIL_PROVIDERS, OTHER_PROVIDER].map((p) => new Option(p.label, p.id)));
+    // A provider fills its server, security and port; Other leaves what is typed.
+    $('mail-provider').addEventListener('change', () => {
+      const provider = MAIL_PROVIDERS.find((p) => p.id === $('mail-provider').value) || OTHER_PROVIDER;
+      if (provider.server) for (const f of ['server', 'security', 'port']) $(`mail-${f}`).value = String(provider[f]);
+      showProvider(provider);
+    });
+    $('mail-server').addEventListener('input', () => showProvider(providerOf($('mail-server').value)));
     $('mail-security').addEventListener('change', () => { $('mail-port').value = $('mail-security').value === 'tls' ? '465' : '587'; });
     $('mail-save').addEventListener('click', () => act($('mail-save'), $('mail-status'), async () => {
       const body = Object.fromEntries(FIELDS.map((f) => [f, $(`mail-${f}`).value]));
