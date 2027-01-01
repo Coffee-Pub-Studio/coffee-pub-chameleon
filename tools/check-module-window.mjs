@@ -101,7 +101,7 @@ for (const id of EDITOR_MIGRATED) {
   }
 }
 
-// The SDK's own editor: its two sizes and the sentence it throws for anything but a <dialog>, sliced out of
+// The SDK's own editor: its three sizes and the sentence it throws for anything but a <dialog>, sliced out of
 // public/sdk/host.js and run (as check-module-host does for pointers), and /sdk/host.css's widths held to the same numbers.
 {
   const sdk = read('public/sdk/host.js');
@@ -111,7 +111,7 @@ for (const id of EDITOR_MIGRATED) {
   if (start === -1 || end === -1) problems.push('public/sdk/host.js: could not find EDITOR_SIZES ... createEditor to run');
   else {
     const { EDITOR_SIZES, createEditor } = new Function(`${sdk.slice(start, end + endMark.length)}\nreturn { EDITOR_SIZES, createEditor };`)();
-    if (EDITOR_SIZES.medium !== 560 || EDITOR_SIZES.large !== 880) problems.push(`public/sdk/host.js: EDITOR_SIZES must be { medium: 560, large: 880 }, not ${JSON.stringify(EDITOR_SIZES)}`);
+    if (JSON.stringify(EDITOR_SIZES) !== JSON.stringify({ small: 420, medium: 560, large: 880 })) problems.push(`public/sdk/host.js: EDITOR_SIZES must be { small: 420, medium: 560, large: 880 }, not ${JSON.stringify(EDITOR_SIZES)}`);
     for (const wrong of [null, undefined, {}, { nodeType: 1, tagName: 'DIV' }, { nodeType: 3, tagName: 'DIALOG' }]) {
       let thrown = '';
       try { createEditor(wrong, {}, {}); } catch (err) { thrown = err.message; }
@@ -124,14 +124,29 @@ for (const id of EDITOR_MIGRATED) {
     for (const need of ['open', 'close', 'cancel']) {
       if (handle && typeof handle[need] !== 'function') problems.push(`public/sdk/host.js: the editor handle must have ${need}()`);
     }
-    // The editor window's rules are the Dialogs block of public/sdk/system.css (between "dialogs:start" and "dialogs:end"): the two
+    // The size asked is the dialog's class; none means medium; an unknown one means medium with a warning.
+    for (const [asked, want, warns] of [['small', 'small', 0], ['medium', 'medium', 0], ['large', 'large', 0], [undefined, 'medium', 0], ['tiny', 'medium', 1], ['toString', 'medium', 1]]) {
+      const classes = new Set();
+      const dialog = { ...fakeDialog, classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)) } };
+      const said = [];
+      const warn = console.warn;
+      console.warn = (text) => said.push(String(text));
+      try { createEditor(dialog, { size: asked }, {}); } catch (err) { problems.push(`public/sdk/host.js: host.ui.editor with size ${asked} threw ${JSON.stringify(err.message)}`); } finally { console.warn = warn; }
+      const got = [...classes].filter((c) => c !== 'sdk-editor').join(' ');
+      if (got !== `sdk-editor-${want}`) problems.push(`public/sdk/host.js: size ${asked} must give the class sdk-editor-${want}, not "${got}"`);
+      if (said.length !== warns) problems.push(`public/sdk/host.js: size ${asked} must ${warns ? 'warn once' : 'not warn'} in the console`);
+    }
+    // The editor window's rules are the Dialogs block of public/sdk/system.css (between "dialogs:start" and "dialogs:end"): the three
     // sizes are its tokens, held to the SDK's.
     const css = read('public/sdk/system.css');
     const block = /\/\* dialogs:start[\s\S]*?\/\* dialogs:end \*\//.exec(css);
     if (!block) problems.push('public/sdk/system.css: the editor window\'s rules must sit between "dialogs:start" and "dialogs:end"');
     else {
+      const small = /--dlg-w-small:\s*(\d+)px/.exec(block[0]);
       const medium = /--dlg-w-form:\s*(\d+)px/.exec(block[0]);
       const large = /--dlg-w-browse:\s*(\d+)px/.exec(block[0]);
+      if (!small || Number(small[1]) !== EDITOR_SIZES.small) problems.push(`public/sdk/system.css: --dlg-w-small must be ${EDITOR_SIZES.small}px`);
+      if (!/\n\.sdk-editor-small \{ --dlg-w: var\(--dlg-w-small\); \}/.test(block[0])) problems.push('public/sdk/system.css: .sdk-editor-small must take the small size');
       if (!medium || Number(medium[1]) !== EDITOR_SIZES.medium) problems.push(`public/sdk/system.css: --dlg-w-form must be ${EDITOR_SIZES.medium}px`);
       if (!large || Number(large[1]) !== EDITOR_SIZES.large) problems.push(`public/sdk/system.css: --dlg-w-browse must be ${EDITOR_SIZES.large}px`);
       if (!/--dlg-w:\s*var\(--dlg-w-form\);[\s\S]*?width:\s*min\(var\(--dlg-w\),\s*100vw - 32px\)/.test(block[0])) problems.push('public/sdk/system.css: .sdk-editor must be width: min(var(--dlg-w), 100vw - 32px) with --dlg-w the form size');
@@ -169,9 +184,11 @@ for (const id of EDITOR_MIGRATED) {
     const lift = /\/\* lift:start[\s\S]*?\/\* lift:end \*\//.exec(pageCss);
     if (!lift) problems.push('public/style.css: the lifted frame\'s rules must sit between "lift:start" and "lift:end"');
     else {
-      // The widths are the Dialogs block's tokens (--dlg-w-form and --dlg-w-browse, held to the SDK's sizes above).
-      if (!/iframe\.module-editor-lifted\s*\{[^}]*?width:\s*min\(var\(--dlg-w-form\),\s*100vw - 32px\)/.test(lift[0])) problems.push('public/style.css: iframe.module-editor-lifted must be width: min(var(--dlg-w-form), 100vw - 32px)');
-      if (!/iframe\.module-editor-lifted\.module-editor-lifted-large\s*\{[^}]*?width:\s*min\(var\(--dlg-w-browse\),\s*100vw - 32px\)/.test(lift[0])) problems.push('public/style.css: iframe.module-editor-lifted.module-editor-lifted-large must be width: min(var(--dlg-w-browse), 100vw - 32px)');
+      // The widths are the Dialogs block's tokens (held to the SDK's sizes above); a size class sets only --lift-w.
+      if (!/iframe\.module-editor-lifted\s*\{[^}]*?width:\s*min\(var\(--lift-w, var\(--dlg-w-form\)\),\s*100vw - 32px\)/.test(lift[0])) problems.push('public/style.css: iframe.module-editor-lifted must be width: min(var(--lift-w, var(--dlg-w-form)), 100vw - 32px)');
+      for (const [name, token] of [['small', '--dlg-w-small'], ['large', '--dlg-w-browse']]) {
+        if (!new RegExp(`iframe\\.module-editor-lifted\\.module-editor-lifted-${name}\\s*\\{\\s*--lift-w: var\\(${token}\\);\\s*\\}`).test(lift[0])) problems.push(`public/style.css: iframe.module-editor-lifted.module-editor-lifted-${name} must set --lift-w: var(${token})`);
+      }
       for (const need of ['.module-editor-backdrop', 'position: fixed', 'z-index: var(--z-dialog)', '@media (max-width: 640px)', 'height: 100dvh', 'prefers-reduced-motion', 'var(--scrim)', 'var(--shadow-3)']) {
         if (!lift[0].includes(need)) problems.push(`public/style.css: the lifted frame's rules must include "${need}"`);
       }

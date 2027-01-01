@@ -1288,9 +1288,9 @@
 
   // The editor window (host.ui.editor): a module's Add or Edit form as a modal <dialog>, drawn in the browser's top layer
   // above every module and the header, sized to the form rather than the module, a full-screen sheet on a phone. Its
-  // styles are in /sdk/host.css (.sdk-editor); see documentation/plans/plan-editor-window.md. The two sizes, by name;
+  // styles are in /sdk/host.css (.sdk-editor); see documentation/plans/plan-editor-window.md. The three sizes, by name;
   // check-module-window.mjs reads them and the sentence thrown for a wrong element.
-  const EDITOR_SIZES = { medium: 560, large: 880 };
+  const EDITOR_SIZES = { small: 420, medium: 560, large: 880 };
   const EDITOR_NEEDS = 'host.ui.editor needs a <dialog> element';
   const EDITOR_FIELD = 'input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
   let editorSeq = 0;
@@ -1300,10 +1300,12 @@
   function createEditor(dialog, o, deps) {
     if (!dialog || dialog.nodeType !== 1 || String(dialog.tagName).toUpperCase() !== 'DIALOG') throw new Error(EDITOR_NEEDS);
     const options = o || {};
-    const size = EDITOR_SIZES[options.size] ? options.size : 'medium';
+    const known = Object.prototype.hasOwnProperty.call(EDITOR_SIZES, options.size);
+    if (!known && options.size !== undefined) console.warn(`host.ui.editor: unknown size "${String(options.size)}", using medium (${Object.keys(EDITOR_SIZES).join(', ')})`);
+    const size = known ? options.size : 'medium';
     const doc = dialog.ownerDocument;
+    for (const name of Object.keys(EDITOR_SIZES)) if (name !== size) dialog.classList.remove(`sdk-editor-${name}`);
     dialog.classList.add('sdk-editor', `sdk-editor-${size}`);
-    dialog.classList.remove(size === 'large' ? 'sdk-editor-medium' : 'sdk-editor-large');
     if (!dialog.hasAttribute('tabindex')) dialog.tabIndex = -1;
     let returnTo = null; // what to focus on close: an element, or a function giving one
     let before = null; // what had focus before open()

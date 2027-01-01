@@ -6153,7 +6153,7 @@ body.conference-window {
 
 /* lift:start -- a sandboxed frame lifted over the canvas while its editor window is open (module-host.js, editor.lift;
    plan-editor-window.md, "A module in a sandboxed frame"). The frame is fixed and centered, exactly the editor's width
-   (560 or 880 px, the SDK's sizes) and as tall as the form needs (--lift-h, from the module's SDK), capped at the
+   (420, 560 or 880 px, the SDK's sizes) and as tall as the form needs (--lift-h, from the module's SDK), capped at the
    viewport less 48 px, and the dialog inside fills it (.sdk-editor-lifted in /sdk/host.css), so the frame is the
    window; a full-screen sheet at 640 px and below, padded by the safe areas. Behind it the backdrop (the editor's tint)
    and, as the host's own way out, a Close button in the page's top corner (top left on a phone, where the sheet's own
@@ -6175,7 +6175,7 @@ iframe.module-editor-lifted {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(var(--dlg-w-form), 100vw - 32px);
+  width: min(var(--lift-w, var(--dlg-w-form)), 100vw - 32px);
   height: min(var(--lift-h, 100dvh), 100dvh - 48px);
   min-height: 0;
   z-index: var(--z-dialog);
@@ -6185,8 +6185,13 @@ iframe.module-editor-lifted {
   box-shadow: var(--shadow-3);
 }
 
+/* The other sizes set only the width's token, so the phone sheet's and the cover's own widths still win. */
+iframe.module-editor-lifted.module-editor-lifted-small {
+  --lift-w: var(--dlg-w-small);
+}
+
 iframe.module-editor-lifted.module-editor-lifted-large {
-  width: min(var(--dlg-w-browse), 100vw - 32px);
+  --lift-w: var(--dlg-w-browse);
 }
 
 /* A composite's frame (the Calendar's or the Map's page): over the whole screen, transparent; the page inside stays drawn in the

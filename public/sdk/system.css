@@ -5870,6 +5870,7 @@ button.message-quote:focus-visible {
 :root {
   --dlg-foot-gap: var(--space-6); /* 24: from the last field of a form to the hairline over its buttons */
   --dlg-w-confirm: 360px;
+  --dlg-w-small: 420px; /* an editor window of one to a few short fields (host.ui.editor, size 'small') */
   --dlg-w-form: 560px;
   --dlg-w-browse: 880px;
   --dlg-pad-x: var(--pad-dialog-x);
@@ -5905,6 +5906,7 @@ button.message-quote:focus-visible {
 
 /* The editor window is the one dialog that scrolls as a whole: its head and foot are sticky. */
 .sdk-editor { overflow: auto; overscroll-behavior: contain; }
+.sdk-editor-small { --dlg-w: var(--dlg-w-small); }
 :is(.sdk-editor-large, .phase-sheet, .bgpick-card, .layout-shape-sheet) { --dlg-w: var(--dlg-w-browse); }
 :is(.aside-overlay-card, .sdk-dialog-confirm) { --dlg-w: var(--dlg-w-confirm); }
 .sdk-dialog-prompt[data-multiline] { --dlg-w: var(--dlg-w-form); } /* the prompt for text of several lines (prompt.js, multiline): the form's width */
