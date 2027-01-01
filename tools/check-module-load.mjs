@@ -25,6 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stopBrowser } from './browser-launch.mjs';
+import { openBoard } from '../modules/whiteboard/test/lib/open-board.mjs';
 import { findBrowser, launch, freePort, stopServer, bootSeeded, Tab, sleep } from './shots.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,7 +55,7 @@ const EXPECT = {
   travel: { page: /Itinerary works inside a/, canvas: /Add.*Days.*Bookings/ },
   vault: { canvas: /Add files.*Search files/ },
   weather: {}, // no surface: the weather on a module's days has no window of its own
-  whiteboard: { canvas: /Boards:.*Pen.*Eraser/ },
+  whiteboard: { canvas: /New board.*Board 1/, then: { act: openBoard, want: /Boards:.*Pen.*Eraser/ } }, // it opens on its list of boards; the first one, opened from there, has the tools
 };
 const LATE = 3500; // ms to keep watching after the expected text is on screen
 const AREA = '#module-main, main'; // a module's window, or the destination page a part of it leads to
@@ -197,7 +198,8 @@ async function main() {
       return tab;
     };
     // One address opened in a tab of its own, watched from before it starts; waits for `want` in the text of `root`.
-    const visit = async (size, label, url, root, want, missing = false) => {
+    // `then` (EXPECT): what to press once that is there, { act(tab), want }, and what must show after it, watched the same way.
+    const visit = async (size, label, url, root, want, missing = false, then = null) => {
       const tab = await open(size);
       const w = watch(tab);
       const t0 = Date.now();
@@ -208,6 +210,15 @@ async function main() {
         while (Date.now() < end) { await sleep(300); text = await w.text(root); if (want.test(text) && (missing || !failed.test(text))) break; }
         await sleep(LATE); // a late error, a late request
         text = await w.text(root);
+        if (then && want.test(text)) {
+          if (process.env.MODULE_LOAD_DUMP) say(`  [${size}] ${label}, first: ${text.slice(0, 160)}`);
+          await then.act(tab);
+          want = then.want;
+          const until = Date.now() + 15000;
+          while (Date.now() < until) { await sleep(300); text = await w.text(root); if (want.test(text) && !failed.test(text)) break; }
+          await sleep(LATE);
+          text = await w.text(root);
+        }
         if (process.env.MODULE_LOAD_DUMP) say(`  [${size}] ${label}: ${text.slice(0, 160)}`);
 
         expect(want.test(text), `${size}, ${label}: nothing of its own on screen (wanted ${want}; saw "${text.slice(0, 160)}")`);
@@ -234,7 +245,7 @@ async function main() {
         const leftOut = size < 600 && bundled.find((m) => m.id === at.id)?.surfaces?.phone?.mode === 'desktop';
         const seen = (re) => (leftOut ? /bigger screen/i : re);
         if (at.page && want.page) await visit(size, `${at.id} page`, `/modules/${at.id}`, AREA, seen(want.page));
-        if (at.canvas && want.canvas) await visit(size, `${at.id} canvas`, `/modules/${at.id}?space=${spaceOf[at.id]}&popout=1`, AREA, seen(want.canvas));
+        if (at.canvas && want.canvas) await visit(size, `${at.id} canvas`, `/modules/${at.id}?space=${spaceOf[at.id]}&popout=1`, AREA, seen(want.canvas), false, leftOut ? null : want.then);
       }
       // The home page, once: no error while it loads.
       const tab = await open(size);
