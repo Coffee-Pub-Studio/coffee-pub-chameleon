@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { plainData } from './lib/plain-data.mjs';
+import { waitFor } from './lib/wait.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 let n = 0;
@@ -107,13 +108,7 @@ function openLive(server, spaceId, token) { // '' for Home's
   });
   return stream;
 }
-const until = async (what, fn) => {
-  for (let i = 0; i < 100; i += 1) {
-    if (await fn()) return;
-    await new Promise((r) => setTimeout(r, 50));
-  }
-  throw new Error(`never happened: ${what}`);
-};
+const until = (what, fn) => waitFor(fn, { what, timeoutMs: 5000 });
 
 let server = null;
 try {

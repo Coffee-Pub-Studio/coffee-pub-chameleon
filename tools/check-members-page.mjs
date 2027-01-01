@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { stopBrowser } from './browser-launch.mjs';
+import { waitForPage } from './lib/page-wait.mjs';
 
 const { bootSeeded, stopServer, freePort, findBrowser, launch, Tab, sleep } = await import('./shots.mjs');
 const bin = findBrowser();
@@ -68,7 +69,7 @@ try {
     await tab.cdp.send('Page.navigate', { url: server.base + url }, tab.sid);
     return tab;
   };
-  const until = async (tab, expr, what) => { for (let i = 0; i < 60; i += 1) { if (await tab.eval(expr)) return; await sleep(100); } assert.fail(`${what}: ${JSON.stringify(await card(tab))}`); };
+  const until = (tab, expr, what) => waitForPage(tab, expr, { what, timeoutMs: 6000, soft: true }).then(async (v) => { if (!v) assert.fail(`${what}: ${JSON.stringify(await card(tab))}`); });
   const names = (tab) => tab.eval(`[...document.querySelectorAll('.sdk-card-member .sdk-card-title')].map((e) => e.textContent)`);
   const card = (tab, who) => tab.eval(`[...document.querySelectorAll('.sdk-card-member')].filter((c) => !${JSON.stringify(who || '')} || c.dataset.member === ${JSON.stringify(who || '')}).map((c) => ({ name: c.querySelector('.sdk-card-title').textContent, lines: [...c.querySelectorAll('.sdk-card-sub, .sdk-chip-label')].map((e) => e.textContent), dot: Boolean(c.querySelector('.sdk-avatar-dot')), acts: [...c.querySelectorAll('.sdk-card-foot button')].map((b) => b.textContent + (b.disabled ? ' (off)' : '')) }))`);
   const status = (tab) => tab.eval(`document.querySelector('#members-frame .mf-status')?.textContent.trim() || ''`);
