@@ -7022,22 +7022,78 @@ body.chat-window {
   }
 }
 
-/* Get started (public/get-started.js, GitHub #2270): the shared panel with a joined list of rows, or two lists side by side for an owner,
-   one under the other where there is no room. A done or skipped row is one quiet line. */
-.get-started {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+/* Get started (public/get-started.js, GitHub #2270 and #2298): the shared panel with the picture at its head (the title and the steps bar
+   beside it, under it where there is no room) and a joined list of rows, or two lists side by side for an owner. A done or skipped row is
+   one quiet line. The card and each list measure themselves, so the left nav's width does not matter. */
+.sdk-panel.get-started {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  container: get-started / inline-size;
 }
 
-.get-started-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+.get-started-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 560px);
+  align-items: end;
+  background: var(--drawing-ground);
 }
 
-.get-started-head > .sdk-card-title {
-  flex: 1;
+.get-started-top:not(:last-child) {
+  border-bottom: 1px solid var(--edge-hairline);
+}
+
+.get-started-words {
+  display: grid;
+  gap: var(--space-2);
+  align-self: center;
+  padding: var(--space-6) var(--space-4) var(--space-6) var(--space-6);
+}
+
+.get-started-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-28);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-display);
+  outline: none;
+}
+
+.get-started-count {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-14);
+  line-height: 20px;
+}
+
+.get-started-count > b {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.get-started-words > .sdk-progress {
+  max-width: 300px;
+  margin-top: var(--space-1);
+}
+
+/* The picture's own shape is kept while its file loads, so nothing moves when it comes. */
+.get-started-scene {
+  box-sizing: content-box;
+  aspect-ratio: 560 / 180;
+  padding: var(--space-3) var(--space-5) 0 0;
+  min-width: 0;
+}
+
+.get-started-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 2;
+}
+
+.get-started-body {
+  padding: var(--pad-panel);
 }
 
 .get-started-groups {
@@ -7052,8 +7108,36 @@ body.chat-window {
   margin-top: 0;
 }
 
+.get-started .sdk-group-head {
+  min-height: 26px;
+  padding-bottom: var(--space-2);
+}
+
+.get-started .sdk-group-count {
+  text-transform: none;
+}
+
+.get-started .sdk-list {
+  container: get-started-list / inline-size;
+}
+
+.get-started .sdk-list > li {
+  overflow: hidden; /* a row that folds is cut at its own edge */
+}
+
+.get-started .sdk-row {
+  gap: calc(var(--space-2) + var(--space-0));
+}
+
 .get-started .sdk-row:not([data-state="open"]) .sdk-row-title {
   color: var(--text-muted);
+}
+
+.get-started .sdk-row:not([data-state="open"]) .sdk-card-icon {
+  height: 22px;
+  background: none;
+  color: var(--text-muted);
+  opacity: 0.7;
 }
 
 .get-started .sdk-row-title,
@@ -7064,7 +7148,99 @@ body.chat-window {
 .get-started .sdk-row-meta {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+}
+
+.get-started .sdk-row-meta .btn-quiet {
+  --btn-pad-x: var(--space-2);
+}
+
+.get-started .sdk-row-meta > :is(.btn-primary, i) {
+  margin-left: var(--space-1);
+}
+
+/* The drawn check: a ring, or a disc in the done colour with its tick. */
+.get-started-check {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0 var(--space-0);
+}
+
+.sdk-group-head > .get-started-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.get-started-check .ring {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 1.6;
+}
+
+.get-started-check .disc {
+  fill: var(--status-ok-mark);
+  transform-origin: 50% 50%;
+}
+
+.get-started-check .tick {
+  fill: none;
+  stroke: var(--surface-card);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 14;
+}
+
+.get-started-check[data-state="skipped"] .disc {
+  fill: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+/* No room beside the picture: it goes first, the words under it. */
+@container get-started (max-width: 720px) {
+  .get-started-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .get-started-scene {
+    order: -1;
+    padding: var(--space-5) var(--space-2) 0;
+    border-bottom: 1px solid var(--edge-hairline);
+  }
+
+  .get-started-words {
+    gap: var(--space-2);
+    padding: var(--space-4);
+  }
+
+  .get-started-words > .sdk-progress {
+    max-width: none;
+  }
+
+  .get-started-title {
+    font-size: var(--text-22);
+  }
+}
+
+/* A narrow list: Skip and Notices get a line of their own, under the words, so a title is never squeezed. */
+@container get-started-list (max-width: 430px) {
+  .sdk-row[data-state="open"]:has(.btn-quiet) {
+    flex-wrap: wrap;
+    row-gap: var(--space-0);
+  }
+
+  .sdk-row[data-state="open"]:has(.btn-quiet) > .sdk-row-main {
+    flex: 1 1 calc(100% - 100px);
+  }
+
+  .sdk-row[data-state="open"] > .sdk-row-meta:has(.btn-quiet) {
+    flex: 1 1 100%;
+    padding-left: calc(var(--space-6) + var(--space-7) + var(--space-3)); /* the check, the icon and their gaps, less the quiet button's own side */
+  }
+
+  .sdk-row[data-state="open"] > .sdk-row-meta > :is(.btn-primary, i) {
+    margin-left: auto;
+  }
 }
 
 /* The focus, with its context (plan-home-vision.md, phase 2). The next step's sentence, then Why now under it, in the banner's own

@@ -20,6 +20,7 @@
   "icons": {
     "home": "school"
   },
+  "scene": "schoolhouse",
   "modules": {
     "todo": {
       "name": "Homework",

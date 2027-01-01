@@ -12,6 +12,7 @@
   "icons": {
     "home": "handshake-angle"
   },
+  "scene": "mountain",
   "modules": {
     "goals": {
       "name": "Development plan",

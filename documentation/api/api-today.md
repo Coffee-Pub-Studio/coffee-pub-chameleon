@@ -200,7 +200,7 @@ The rows are shaped as above, with these differences from a person's answer:
 `getStarted` in the answer (`server/get-started.js`, GitHub #2270) is the list the page draws first while something on it is open. `null` for an agent, the host admin's stand-in and a demo account. A guest is refused by the read itself.
 
 ```json
-{ "hidden": false, "left": 2, "rows": [
+{ "hidden": false, "left": 2, "scene": "camper-van", "icon": "suitcase-rolling", "rows": [
   { "id": "look", "group": "everyone", "state": "done" },
   { "id": "welcome", "group": "everyone", "state": "skipped", "optional": true },
   { "id": "profile", "group": "you", "state": "open" },
@@ -209,6 +209,7 @@ The rows are shaped as above, with these differences from a person's answer:
 ```
 
 - `hidden`: the person put the card away. `left`: how many rows are `open`; `GET /api/me` carries the same number as `getStartedLeft` (`null` with no list), for the account menu.
+- `scene`: the picture the page draws, the one the environment's template names ([architecture-environments](../architecture/architecture-environments.md)), else `shopfront`. `icon`: the home icon for the sign in it, the owner's or the template's, or `null` with neither.
 - `rows`, in the order they are drawn. `group` is `everyone` (sent to owners and the admin only) or `you`. `state` is `open`, `done` or `skipped`. The page has the words.
 
 | Row | Group | Done when | Left out when |

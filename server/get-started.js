@@ -4,11 +4,13 @@
 // GET /api/today (`getStarted`); GET /api/me carries only how many are left, for the account menu; one route keeps what the person did
 // with the list itself.
 //
-//   view(user) -> { hidden, left, rows: [{ id, group, state, optional?, google?, notices? }] }, or null for who has no list: a guest (no account), an
+//   view(user) -> { hidden, left, scene, icon, rows: [{ id, group, state, optional?, google?, notices? }] }, or null for who has no list: a guest (no account), an
 //     agent, the host admin's stand-in and a demo account.
 //       group     'everyone' (what an owner sets up for everyone here; owners and the admin only) or 'you'
 //       state     'open', 'done' or 'skipped'; `optional` rows may be skipped, and doing one later counts as done
 //       left      how many are open
+//       scene     the picture the page draws, the one the environment's template names (server/templates.js, SCENES), else the shopfront
+//       icon      the home icon for the sign in it: the owner's, else the template's, or null with neither
 //       google    on the email row while this server offers Sign in with Google
 //       notices   on the app row while mail is set up here: the row also offers Profile > Notices, which everyone with a list has
 //   A row whose feature is off here is not in the list at all: the terms with no text to agree to, Connect your AI with Agents off, the
@@ -22,6 +24,7 @@
 
 const { personGate } = require('./person-gate');
 
+const SCENE = 'shopfront'; // with no template, or one that names none
 const OPTIONAL = Object.freeze(['welcome', 'email', 'ai', 'app']);
 
 // What is stored, cleaned: only what is set, or null when there is nothing to keep.
@@ -65,7 +68,7 @@ function getStarted(deps) {
     add('ai', 'you', agents(user));
     add('app', 'you', kept.app === true);
     if (mailOn()) rows[rows.length - 1].notices = true;
-    return { hidden: kept.hidden === true, left: rows.filter((r) => r.state === 'open').length, rows };
+    return { hidden: kept.hidden === true, left: rows.filter((r) => r.state === 'open').length, scene: s.envTemplate?.scene || SCENE, icon: s.settings.homeIcon || s.templateHomeIcon || null, rows };
   }
 
   function mount(app) {

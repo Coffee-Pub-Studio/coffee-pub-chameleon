@@ -123,7 +123,9 @@
   /* ---- Motion ---- */
   --motion-fast: 120ms;
   --motion-base: 200ms;
+  --motion-slow: 400ms; /* a thing that arrives once: a piece of a picture, a list that folds away */
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.3, 1.5, 0.5, 1); /* a little past the end and back: something finished */
 
   /* ---- Icon sizes (the first three are the type steps of the same number) ---- */
   --icon-12: var(--text-12);
@@ -1991,6 +1993,14 @@
 }
 @supports (color: oklch(from red l c h)) {
   .sdk-card-icon { background: oklch(from var(--tint, var(--text-muted)) var(--card-disc-l) max(c, 0.12) h); }
+}
+/* The soft one, for a list that is to stay calm (Get started's steps): the icon in the kind's colour on a pale square of it, 32px. */
+.sdk-card-icon.sdk-card-icon-soft {
+  --card-icon: 32px;
+  border-radius: var(--radius-medium);
+  background: color-mix(in srgb, var(--tint, var(--text-muted)) 13%, transparent);
+  color: var(--tint, var(--text-muted));
+  font-size: var(--icon-16);
 }
 .sdk-tint-text { color: color-mix(in srgb, var(--tint, var(--text-muted)) 62%, var(--text-primary)); font-weight: var(--weight-strong); }
 
@@ -6908,6 +6918,52 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
 }
 /* states:end */
 
+/* ================= Drawings and celebration (GitHub #2298) =================
+   A drawing (.sdk-art, an svg) is line work with flat fills, every colour from the theme, so each theme and mode draws it again. A part is
+   one class for its line (l) and one for its fill:
+     a the main colour   b the accent, the studio's coral   c paper   d lamplight and faces   g the ground   k the line colour
+   A part that is earned is .sdk-art-piece with data-on: "no" is its outline only, dotted and faint ([data-hint] darkens it), "yes" is drawn,
+   "none" is not there. x is a detail only a drawn piece has. Get started's pictures are public/get-started-scenes.js.
+   .sdk-celebrate is the layer public/celebrate.js throws its bits in. */
+/* art:start */
+:root {
+  --drawing-line: var(--text-primary);
+  --drawing-main: color-mix(in srgb, var(--accent-fill) 34%, var(--surface-card));
+  --drawing-accent: var(--ink-brand);
+  --drawing-light: color-mix(in srgb, var(--tint-gold) 70%, var(--surface-card));
+  --drawing-light-l: 0.82; /* how light the lamplight is, as --card-disc-l is for a card's icon */
+  --drawing-paper: var(--surface-card);
+  --drawing-ground: color-mix(in srgb, var(--wash-ink) 20%, var(--surface-panel));
+}
+:root[data-theme-mode="light"],
+:root[data-mode-shown="light"]:not([data-theme-mode="dark"]) { --drawing-light-l: 0.87; }
+@supports (color: oklch(from red l c h)) {
+  :root { --drawing-light: oklch(from var(--tint-gold) var(--drawing-light-l) max(c, 0.085) h); }
+}
+.sdk-art { display: block; width: 100%; height: auto; overflow: visible; }
+.sdk-art :is(path, rect, circle) { fill: none; }
+.sdk-art .l { stroke: var(--drawing-line); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+.sdk-art .sdk-art-fine .l { stroke-width: 3.4; } /* a small drawing set in another, scaled down */
+.sdk-art .a { fill: var(--drawing-main); }
+.sdk-art .b { fill: var(--drawing-accent); }
+.sdk-art .c { fill: var(--drawing-paper); }
+.sdk-art .d { fill: var(--drawing-light); }
+.sdk-art .g { fill: var(--drawing-ground); }
+.sdk-art .k { fill: var(--drawing-line); }
+.sdk-art-piece { transform-box: fill-box; transform-origin: 50% 100%; }
+.sdk-art-piece[data-on="no"] { opacity: 0.42; transition: opacity var(--motion-base); }
+.sdk-art-piece[data-on="no"][data-hint] { opacity: 1; }
+.sdk-art-piece[data-on="no"] :is(path, rect, circle) { fill: none; stroke-dasharray: 1 5; }
+.sdk-art-piece[data-on="no"] .x { display: none; }
+.sdk-art-piece[data-on="none"] { display: none; }
+
+.sdk-celebrate { position: fixed; inset: 0; z-index: var(--z-toast); overflow: hidden; pointer-events: none; }
+.sdk-celebrate > svg { position: absolute; top: 0; left: 0; width: 12px; height: 12px; fill: var(--drawing-accent); }
+.sdk-celebrate > svg:nth-child(4n + 2) { fill: var(--accent-fill); }
+.sdk-celebrate > svg:nth-child(4n + 3) { fill: var(--tint-gold); }
+.sdk-celebrate > svg:nth-child(4n) { fill: var(--drawing-main); }
+/* art:end */
+
 /* ================= Progress bars and meters (design system step 25) =================
    Source: public/design-system/proposed-progress.css, without the .ds-proposed prefix and the aliases. One track: 8px high, fully round, in the
    hairline colour, with an accent fill and the value in words next to it (text, never colour alone). The small track is 6px (a toolbar, an upload).
@@ -6918,6 +6974,8 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
      .sdk-progress.over     over budget: the fill is the danger status fill and the words say "Over"
      .sdk-progress.warn     the allowance at 90% or more: the danger fill and the words "Almost full"
      .sdk-progress.indeterminate   a shimmer; still under reduced motion
+     .sdk-progress-steps    a few named steps instead of a share: one .sdk-progress-step each, in the list's order, holding a .sdk-progress-fill
+                            once it is done (data-state="done") or skipped ("skipped", muted); data-break starts the next group a little apart
      .sdk-progress-behind   a poll option: a 24% accent fill behind the row, the percent in text on the row
      .sdk-meter             a bar with its label above (.sdk-meter-head: .sdk-meter-label, .sdk-meter-value, .sdk-meter-sub)
    The Status strip's fill stays in the Status strip. A native <progress> keeps its own role and takes the same track and fill (below). */
@@ -6932,7 +6990,10 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
   --pg-shine: color-mix(in srgb, var(--accent-fill) 40%, var(--surface-card));
   --pg-today: var(--jr-pin-fill); /* the today line: the Journey bar's */
   --pg-today-w: 2px;
+  --pg-step-track: color-mix(in srgb, var(--text-muted) 26%, var(--surface-panel)); /* an open step, to be told from the panel in the dark modes */
 }
+:root[data-theme-mode="light"],
+:root[data-mode-shown="light"]:not([data-theme-mode="dark"]) { --pg-step-track: var(--pg-track); }
 
 @keyframes sdk-progress-shimmer {
   to { background-position: -200% 0; }
@@ -6968,6 +7029,13 @@ button.sdk-toast-body:focus-visible { outline: 2px solid var(--focus-ring); outl
   background: var(--pg-fill);
   transition: width var(--motion-base) var(--ease-out);
 }
+
+/* Steps: a track cut in one part a step. */
+.sdk-progress-steps { display: flex; gap: var(--space-1); border-radius: 0; background: none; overflow: visible; }
+.sdk-progress-step { position: relative; flex: 1; min-width: 0; border-radius: var(--radius-min); background: var(--pg-step-track); overflow: hidden; }
+.sdk-progress-step[data-break] { margin-left: var(--space-2); }
+.sdk-progress-step > .sdk-progress-fill { --pct: 100%; border-radius: 0; transform-origin: 0 50%; }
+.sdk-progress-step[data-state="skipped"] > .sdk-progress-fill { background: color-mix(in srgb, var(--text-muted) 45%, transparent); }
 
 .sdk-progress .sdk-progress-planned {
   --pct: 0%;

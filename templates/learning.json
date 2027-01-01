@@ -16,6 +16,7 @@
   "icons": {
     "home": "graduation-cap"
   },
+  "scene": "library",
   "modules": {
     "goals": {
       "name": "Learning Plan",

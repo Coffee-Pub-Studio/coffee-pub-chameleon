@@ -44,7 +44,10 @@ const { PHASE_MEASURES, phaseProblems, cleanPhases } = require('./phase-set');
 // The modules built into every environment: named like a bundled one, never installed.
 const BUILTIN_MODULE_IDS = ['conference', 'chat'];
 const ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
-const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn'];
+const FIELDS = ['id', 'name', 'description', 'version', 'words', 'home', 'icons', 'modules', 'call', 'workspace', 'phases', 'phaseMeasure', 'reactions', 'iconSet', 'spaceDefaults', 'starterSpaces', 'settings', 'phone', 'opensOn', 'scene'];
+// The picture Get started draws in an environment on this template (GitHub #2298; public/get-started-scenes.js draws each). Live, like the
+// words. A template that names none gets the first.
+const SCENES = Object.freeze(['shopfront', 'castle', 'library', 'mountain', 'building-site', 'schoolhouse', 'lounge', 'camper-van']);
 // What a module entry may hold (decision 15): nothing else, ever.
 const MODULE_KEYS = ['name', 'icon', 'settings', 'labels', 'starter'];
 const MODULE_KEYS_SENTENCE = 'a template sets only name, icon, settings, labels and starter.';
@@ -400,6 +403,7 @@ function problemsOf(raw, { file = null, manifests = null, faDir = FA_FREE_SOLID 
       : isObject(raw.opensOn) && Object.keys(raw.opensOn).length === 1 && typeof raw.opensOn.shared === 'string' && rows.some((r) => r.shared === raw.opensOn.shared);
     if (!ok) say('"opensOn" must be "dashboard" or a workspace in this template.');
   }
+  if (raw.scene !== undefined && !SCENES.includes(raw.scene)) say(`"scene" must be one of ${SCENES.join(', ')}.`);
   if (raw.phases !== undefined) for (const wrong of phaseProblems(raw.phases, { drawable: (icon) => drawable(icon, faDir) })) say(wrong.template);
   if (raw.phaseMeasure !== undefined && !PHASE_MEASURES.includes(raw.phaseMeasure)) say(`"phaseMeasure" must be one of ${PHASE_MEASURES.join(', ')}.`);
   if (raw.reactions !== undefined) {
@@ -559,6 +563,7 @@ function cleanTemplate(raw, { manifests = null } = {}) {
     call,
     workspace,
     ...(raw.opensOn !== undefined ? { opensOn: isObject(raw.opensOn) ? { shared: raw.opensOn.shared } : raw.opensOn } : {}),
+    ...(raw.scene !== undefined ? { scene: raw.scene } : {}),
     phases: cleanPhases(raw.phases),
     phaseMeasure: raw.phaseMeasure || 'dates',
     reactions: (raw.reactions || []).map((r) => ({ id: r.id, glyph: r.glyph.trim(), label: (r.label || r.glyph).trim() })),
@@ -945,6 +950,6 @@ async function applyOffer(env, template, { modules: ids = [], spaceDefaults = fa
 module.exports = {
   PARTS, partFingerprints, appliedPartsChanged, appliedOnceFingerprint, wholeFingerprint, loadTemplates, problemsOf, cleanTemplate, storedFields,
   get, list, all, useLive, applyTemplate, withRequirements, turnOnModules, offerFor, applyOffer, applyWorkspaces, resetTabs, keepTabs, resetSpaces, tabsBehind, hasTabsToReset, moduleIdsOf, offers,
-  bundledManifests, FIELDS, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
+  bundledManifests, FIELDS, SCENES, MODULE_KEYS, BUILTIN_MODULE_IDS, SETTINGS, TEMPLATES_DIR, CALL_POSITIONS, CALL_LAYOUTS, PHASE_MEASURES,
   MAX_VERSION, MAX_TEMPLATE_BYTES, MAX_STARTER_BYTES, MAX_STARTER_KEYS, MAX_REACTIONS, MAX_ICON_SET, MAX_STARTER_SPACES, STARTER_SPACE_NAME_MAX, MAX_MODULES,
 };

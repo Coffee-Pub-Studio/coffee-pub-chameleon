@@ -375,8 +375,21 @@ try {
     assert.deepEqual(bundled, { games: 'conference', learning: null, mentoring: 'conference', project: null, school: null, social: 'conference', travel: null });
   });
 
+  await test('scene (the picture Get started draws): one of the eight, a scene of its own for each bundled template, and the page draws every one', async () => {
+    for (const wrong of ['castles', '', 3, null, ['castle']]) assert.deepEqual(problems(minimal({ scene: wrong })), [`"scene" must be one of ${templates.SCENES.join(', ')}.`], JSON.stringify(wrong));
+    assert.equal(templates.cleanTemplate(minimal({ scene: 'castle' })).scene, 'castle');
+    assert.ok(!('scene' in templates.cleanTemplate(minimal())), 'absent stays absent');
+    const named = [...templates.all().values()].map((t) => t.scene);
+    assert.ok(named.every((s) => templates.SCENES.includes(s)) && new Set(named).size === named.length, named.join());
+    const { SCENE_NAMES, sceneHtml } = await import('../public/get-started-scenes.js');
+    assert.deepEqual(SCENE_NAMES, [...templates.SCENES]);
+    // Every step has a piece in every scene.
+    for (const s of SCENE_NAMES) for (const id of ['look', 'welcome', 'space', 'people', 'email', 'terms', 'profile', 'ai', 'app']) assert.ok(sceneHtml(s, { rows: [{ id, state: 'open' }] }).includes(`data-piece="${id}" data-on="no"`), `${s} has no piece for ${id}`);
+    assert.equal(sceneHtml('nowhere'), sceneHtml('shopfront'));
+  });
+
   await test('the fields: an unknown one, and every old one (verbs, theme, moduleNames, moduleIcons), is refused with its sentence', () => {
-    const fields = 'id, name, description, version, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn';
+    const fields = 'id, name, description, version, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene';
     for (const key of ['verbs', 'theme', 'moduleNames', 'moduleIcons', 'access', 'permissions']) {
       assert.deepEqual(problems(minimal({ [key]: {} })), [`"${key}" is not a template field; the fields are ${fields}.`], key);
     }
@@ -914,7 +927,7 @@ try {
       for (const [body, error] of [
         [{ words: { owner: { one: 'boss', many: 'bosses' } } }, 'words: "owner" reads the same everywhere, so a template can\'t change it.'],
         [{ modules: { chat: {}, travel: { permissions: { view: ['guest'] } } } }, 'modules.travel: a template sets only name, icon, settings, labels and starter.'],
-        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn.'],
+        [{ theme: { name: 'x' } }, '"theme" is not a template field; the fields are id, name, description, words, home, icons, modules, call, workspace, phases, phaseMeasure, reactions, iconSet, spaceDefaults, starterSpaces, settings, phone, opensOn, scene.'],
         [{ version: 9 }, 'A template\'s version is the server\'s to set.'],
         [{ id: 'other' }, 'A template\'s id can\'t be changed; copy it to make one with another id.'],
         [{ home: { one: 'x', constructor: { prototype: 1 } } }, 'A template can\'t hold a key called "constructor".'],
