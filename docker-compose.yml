@@ -50,8 +50,8 @@ services:
       PRODUCT_NAME: "Coffee Pub Chameleon"
       # CONTACT_EMAIL: "you@example.com" # optional: where the start page's "ask" writes to
       # PRODUCT_SITE_URL: "https://www.example.com/chameleon" # optional: the start page's "About" link to the product's page on your website (an http or https address)
-      # Agreements: make a "legal" folder in the data folder (left of ":/app/data" below), add terms.md and nda.md, remove # and redeploy.
-      # TERMS_FILE: "/app/data/legal/terms.md" # the terms of service
+      # TERMS_FILE: "/app/data/legal/terms.md" # the terms of service. Make a "legal" folder in the data folder (left of ":/app/data" below), add the texts you have, remove their # and redeploy
+      # PRIVACY_FILE: "/app/data/legal/privacy.md" # privacy
       # NDA_FILE: "/app/data/legal/nda.md" # the beta NDA
       # The About page's studio card; each is optional, and the card shows only what is set. Links are http or https (Contact may be mailto:).
       # STUDIO_NAME: "Coffee Pub Studio"

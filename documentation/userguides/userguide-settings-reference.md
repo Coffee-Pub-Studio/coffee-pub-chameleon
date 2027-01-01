@@ -113,8 +113,9 @@ These settings are the server's, not an environment's. A value that is not a who
 
 | Setting | Default | What it does |
 |---|---|---|
-| `TERMS_FILE` | unset | Where the terms of service file is, as the app sees it, for example `/app/data/legal/terms.md`. See "Add the terms of service and NDA" below. A commented example is in the file. |
-| `NDA_FILE` | unset | The same for a beta NDA, for example `/app/data/legal/nda.md`. With neither set, nobody is asked. A commented example is in the file. |
+| `TERMS_FILE` | unset | Where the terms of service file is, as the app sees it, for example `/app/data/legal/terms.md`. See "Add the terms of service, privacy and NDA" below. A commented example is in the file. |
+| `PRIVACY_FILE` | unset | The same for your privacy text, for example `/app/data/legal/privacy.md`. People read it between the terms and the NDA. A commented example is in the file. |
+| `NDA_FILE` | unset | The same for a beta NDA, for example `/app/data/legal/nda.md`. With none of the three set, nobody is asked. A commented example is in the file. |
 | `ENABLE_GUEST_DOOR` | `false` | On a single-environment install, whether the guest door is offered. Owners then open individual spaces to guests (**Visiting guests** in a space's **Configuration**); there is no owner switch for the door. On a server with environments this is the host console's checkbox for each environment. |
 | `GUEST_SESSION_HOURS` | `24` | How long a guest from the door stays in. |
 | `GUEST_DOOR_PER_ADDRESS` | `5` | New guest sessions one address may open in 15 minutes. |
@@ -126,17 +127,18 @@ These settings are the server's, not an environment's. A value that is not a who
 | `ACCESS_REQUESTS_PENDING_GUESTS_PER_SPACE` | `20` | Guests who may be waiting to enter one space, counted apart. |
 | `ACCESS_REQUEST_DAYS` | `7` | How long a request waits before it ends. |
 
-### Add the terms of service and NDA
+### Add the terms of service, privacy and NDA
 
-The person running the server does this. People then have to agree to the text before they can use Chameleon. The host admin of a server with several environments is not asked. You can add just one of the two files.
+The person running the server does this. People then have to agree to the text before they can use Chameleon. The host admin of a server with several environments is not asked. You can add just one or two of the three files. People can read them again later from **Legal** in the profile menu.
 
 1. Find the data folder on the server. In your compose file it is the left part of the line that ends in `:/app/data`. In the file as it comes, that is `/share/appdata/coffee-pub-chameleon`.
 2. Inside the data folder, make a folder named `legal`.
-3. Put your two files in it, named `terms.md` (the terms of service) and `nda.md` (the beta NDA).
-4. In your compose file, under `environment:` for the `chameleon` service, add these two lines. If they are already there with a `#` in front, remove the `#` and check that each path matches. Line them up with the other settings.
+3. Put your files in it, named `terms.md` (the terms of service), `privacy.md` (privacy) and `nda.md` (the beta NDA).
+4. In your compose file, under `environment:` for the `chameleon` service, add a line for each file you have. If they are already there with a `#` in front, remove the `#` and check that each path matches. Line them up with the other settings.
 
    ```yaml
    TERMS_FILE: "/app/data/legal/terms.md"
+   PRIVACY_FILE: "/app/data/legal/privacy.md"
    NDA_FILE: "/app/data/legal/nda.md"
    ```
 

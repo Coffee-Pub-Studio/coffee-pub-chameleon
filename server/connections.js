@@ -17,9 +17,12 @@
 //
 // `facts` is what the server worked out at its start and is running with, so a state says what the server does, never only
 // what the environment looks like: { call, callAddressOk, google, github: { configured, state }, agents, setupAgents,
-// runner: { mode, uploadedMayRun }, ai: '' | 'on' | 'off' | 'module-off' | 'key-unreadable', guestDoor, agreements, mfa, billing }.
+// runner: { mode, uploadedMayRun }, ai: '' | 'on' | 'off' | 'module-off' | 'key-unreadable', guestDoor, agreements: the ids of the texts
+// it asks people to agree to (server/agreements.js DOCS), mfa, billing }.
 // The words (names, what each turns on, the steps) are the page's. Look, limits and folders are not here: nothing is off for
 // want of them (documentation/userguides/userguide-settings-reference.md has every setting).
+
+const { DOCS } = require('./agreements');
 
 const GITHUB_KEYS = ['ISSUES_GITHUB_APP_KEY_FILE', 'ISSUES_GITHUB_APP_KEY'];
 
@@ -58,7 +61,8 @@ function connectionsView({ env, hosted, facts, addresses = {} }) {
     flag('setup-agents', 'AGENT_SETUP', facts.setupAgents, has('AGENT_SETUP') && env.AGENT_SETUP.trim() === 'true' ? 'needs-agents' : ''),
     { id: 'uploaded-actions', state: facts.runner.uploadedMayRun ? 'on' : facts.runner.mode === 'namespace' ? 'half' : 'off', settings: ['ACTION_RUNNER_NETWORK'], missing: [], problem: !facts.runner.uploadedMayRun && facts.runner.mode === 'namespace' ? 'no-wall' : '', address: '' },
     ...(hosted ? [] : [flag('guests', 'ENABLE_GUEST_DOOR', facts.guestDoor)]), // on a hosted server each environment has its own switch in the console
-    { id: 'agreements', state: facts.agreements ? 'on' : 'off', settings: ['TERMS_FILE', 'NDA_FILE'], missing: [], problem: '', address: '' },
+    // One each, on or off: a text that is set and cannot be used stops the start, so none is ever half there.
+    ...DOCS.map((d) => ({ id: `agreement-${d.id}`, state: facts.agreements.includes(d.id) ? 'on' : 'off', settings: [d.variable], missing: [], problem: '', address: '' })),
     { id: 'two-step', state: facts.mfa ? 'on' : 'off', settings: ['ENABLE_MFA'], missing: [], problem: '', address: '' },
   ];
   return { connections: out.map((c) => ({ ...c, address: c.address || '' })) };

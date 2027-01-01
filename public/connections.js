@@ -26,6 +26,9 @@ const PROBLEMS = {
 };
 const RESTART = 'Recreate the app\'s container. Settings are read when it starts.';
 
+const agreementStepsFor = (setting) => ['Put the text, plain or Markdown, in a file the app\'s container can read.',
+  `Set ${setting} to the file's path in the container.`, `${RESTART} A path that cannot be read stops it from starting.`];
+
 // What each is called and does, the label over its address, and its steps. `hosted`: on the host console.
 function wordsFor(id, hosted) {
   const spaces = word('space', { many: true });
@@ -88,10 +91,14 @@ function wordsFor(id, hosted) {
       name: `${word('guest', { cap: true })} door`, gives: `Lets ${spaces} open to ${word('guest', { many: true })} who have no account.`,
       steps: ['Set ENABLE_GUEST_DOOR to true.', RESTART, `Open a ${word('space')}'s Configuration and turn on ${word('guest', { many: true, cap: true })} from the sign-in page.`],
     };
-    case 'agreements': return {
-      name: 'Terms to agree to', gives: 'Everyone agrees to your terms, or a beta NDA, before coming in.',
-      steps: ['Put the text, plain or Markdown, in a file the app\'s container can read.',
-        'Set TERMS_FILE or NDA_FILE, or both, to the file\'s path in the container.', `${RESTART} A path that cannot be read stops it from starting.`],
+    case 'agreement-terms': return {
+      name: 'Terms of service', gives: 'Everyone agrees to your terms before coming in.', steps: agreementStepsFor('TERMS_FILE'),
+    };
+    case 'agreement-privacy': return {
+      name: 'Privacy', gives: 'Everyone agrees to your privacy text before coming in.', steps: agreementStepsFor('PRIVACY_FILE'),
+    };
+    case 'agreement-nda': return {
+      name: 'Beta NDA', gives: 'Everyone agrees to your beta NDA before coming in.', steps: agreementStepsFor('NDA_FILE'),
     };
     case 'two-step': return {
       name: 'Two-step sign-in', gives: 'Lets people add a code from an authenticator app to their password.',

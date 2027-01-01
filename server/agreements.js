@@ -1,15 +1,15 @@
-// Agreements (documentation/plans/plan-access-bundle.md, step 1): the terms of service and the beta NDA a person agrees
-// to before entering, once per person and per version of each text.
+// Agreements (documentation/plans/plan-access-bundle.md, step 1; the privacy notice: plan-legal-signup.md, decision 1): the
+// terms of service, the privacy notice and the beta NDA a person agrees to before entering, once per person and per version of each text.
 //
-//   The texts    TERMS_FILE and NDA_FILE name two files on the server. Each is read once, at start (readTexts): UTF-8
+//   The texts    TERMS_FILE, PRIVACY_FILE and NDA_FILE name files on the server. Each is read once, at start (readTexts): UTF-8
 //                text, plain or Markdown, at most 256 KB. A version is the first 16 hex characters of the text's
-//                SHA-256, so changing a text asks everyone again. With neither set there is no agreement step.
+//                SHA-256, so changing a text asks everyone again. With none set there is no agreement step.
 //                A file that is set and cannot be used stops the start: a server meant to ask never starts not asking.
 //   An account   holds `agreed: [{ doc, version, at }]` in the environment's app.json (cleanAgreed, Store#recordAgreement).
 //   A guest      has no account: GuestAgreements keeps `{ guest, name, doc, version, at }` in the environment's own
 //                agreements.json, added to only. Nothing writes to it until a guest session exists (the plan's step 4).
 //
-// The texts are the host's: one pair for every environment on the server. The records are each environment's own.
+// The texts are the host's: one set for every environment on the server. The records are each environment's own.
 // Nothing here reads a request, and no path ever comes from one.
 
 'use strict';
@@ -21,9 +21,10 @@ const { storageLine, STORAGE_SAY } = require('./server-log');
 const crypto = require('crypto');
 const { word } = require('./words');
 
-// The two texts, in the order a person reads them.
+// The texts, in the order a person reads them.
 const DOCS = [
   { id: 'terms', variable: 'TERMS_FILE', title: 'Terms of service' },
+  { id: 'privacy', variable: 'PRIVACY_FILE', title: 'Privacy' },
   { id: 'nda', variable: 'NDA_FILE', title: 'Beta NDA' },
 ];
 const DOC_IDS = DOCS.map((d) => d.id);

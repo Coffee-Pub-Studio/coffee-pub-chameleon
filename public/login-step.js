@@ -5,7 +5,7 @@ import { loadBranding, api } from '/brand.js';
 import { mountEnrolment } from '/mfa-enrol.js';
 import { sameSiteNext } from '/next-address.js';
 import { word } from '/words.js';
-import { agreementSteps, agreeNote } from '/agreement-steps.js';
+import { agreementSteps, agreeNote, agreementReader } from '/agreement-steps.js';
 
 const $ = (id) => document.getElementById(id);
 const mode = location.pathname.endsWith('/agree') ? 'agree' : location.pathname.endsWith('/enrol') ? 'enrol' : 'verify';
@@ -20,13 +20,8 @@ if (mode === 'agree') {
   const fail = (text) => { $('agree-error').textContent = text; $('agree-error').hidden = false; };
   const steps = agreementSteps($('agree-docs'), [$('agree-name').closest('label'), $('agree-note'), $('agree-go')]);
   // The safe Markdown reader the texts are drawn with. Loaded for this step only; the agreement gate leaves /sdk/ open.
-  const reader = new Promise((done, failed) => {
-    const script = document.createElement('script');
-    script.src = '/sdk/host.js';
-    script.addEventListener('load', done);
-    script.addEventListener('error', () => failed(new Error("Couldn't show the text. Reload the page.")));
-    document.head.append(script);
-  });
+  const reader = agreementReader();
+  reader.catch(() => {}); // said when a text is drawn; with no text it is not needed
   const draw = (list) => {
     if (list.length) $('agree-note').textContent = agreeNote(list);
     steps.show(list);
