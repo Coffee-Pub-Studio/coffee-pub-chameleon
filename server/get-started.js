@@ -4,11 +4,12 @@
 // GET /api/today (`getStarted`); GET /api/me carries only how many are left, for the account menu; one route keeps what the person did
 // with the list itself.
 //
-//   view(user) -> { hidden, left, rows: [{ id, group, state, optional? }] }, or null for who has no list: a guest (no account), an
+//   view(user) -> { hidden, left, rows: [{ id, group, state, optional?, notices? }] }, or null for who has no list: a guest (no account), an
 //     agent, the host admin's stand-in and a demo account.
 //       group     'everyone' (what an owner sets up for everyone here; owners and the admin only) or 'you'
 //       state     'open', 'done' or 'skipped'; `optional` rows may be skipped, and doing one later counts as done
 //       left      how many are open
+//       notices   on the app row while mail is set up here: the row also offers Profile > Notices, which everyone with a list has
 //   A row whose feature is off here is not in the list at all: the terms with no text to agree to, Connect your AI with Agents off, the
 //   profile for a role that may not change its picture.
 //   What is done is read from what is really there (a picture, a note, a space, another person), never from a click, except the app:
@@ -32,9 +33,10 @@ function cleanGetStarted(raw) {
 
 // deps: store() -> this environment's store; hasOwnerRights(user); terms(user) -> null (nothing to agree to here) or whether they
 // agreed; agents(user) -> null (they can't connect one here) or whether one of theirs is connected; mayPicture(user) -> whether their role lets
-// them change their picture; and personGate's own.
+// them change their picture; mailOn() -> whether this environment can send
+// email; and personGate's own.
 function getStarted(deps) {
-  const { store, hasOwnerRights, terms, agents, mayPicture } = deps;
+  const { store, hasOwnerRights, terms, agents, mayPicture, mailOn = () => false } = deps;
 
   function view(user) {
     if (!user || user.agent || user.hostAdmin || user.demo) return null;
@@ -57,6 +59,7 @@ function getStarted(deps) {
     add('profile', 'you', mayPicture(user) ? Boolean(user.images && user.images.profile) : null);
     add('ai', 'you', agents(user));
     add('app', 'you', kept.app === true);
+    if (mailOn()) rows[rows.length - 1].notices = true;
     return { hidden: kept.hidden === true, left: rows.filter((r) => r.state === 'open').length, rows };
   }
 

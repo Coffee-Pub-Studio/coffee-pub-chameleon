@@ -14668,6 +14668,7 @@ const getStarted = makeGetStarted({
   hasStreamKey,
   hasOwnerRights,
   mayPicture: (user) => Boolean(store.roleSet(user.role).image_profile),
+  mailOn: () => mail.onFor(mailEnvKey()),
   terms: (user) => (agreementTexts.required ? !mustAgree(user) : null),
   agents: (user) => (agentsRefusal() !== null || agentsHeld(user) ? null : store.agentsOf(user.key).some((a) => a.used === true || Boolean(wayInView(a.key)))),
 });
