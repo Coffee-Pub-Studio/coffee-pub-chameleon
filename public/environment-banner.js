@@ -1,4 +1,4 @@
-// The owner's banner on every page of a hosted environment whose payment has lapsed (or that the host suspended):
+// The owner's banner on every page of a hosted environment whose payment has lapsed (a suspended one opens for no one):
 // a line under the header saying so and when the environment goes to the free plan. Only the owner (or the host admin) sees
 // it, and only on a host with environments; everyone else, and every single-environment server, costs nothing here.
 // brand.js calls this once the header is drawn.
@@ -20,10 +20,8 @@ export async function mountEnvironmentBanner(getMe) {
   } catch (err) {
     return;
   }
-  if (info.status !== 'pastDue' && info.status !== 'suspended') return;
+  if (info.status !== 'pastDue') return;
   const until = info.graceEndsAt ? new Date(info.graceEndsAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'soon';
-  const text = info.status === 'pastDue'
-    ? `Payment for this ${word('environment')} is overdue. It goes to the free plan on ${until}; nothing is deleted.`
-    : `This ${word('environment')} is suspended by the ${word('host')}.`;
+  const text = `Payment for this ${word('environment')} is overdue. It goes to the free plan on ${until}; nothing is deleted.`;
   placeBanner(pageBanner({ key: 'environment', kind: 'danger', icon: 'circle-exclamation', text, actions: [{ label: 'Manage', href: '/admin' }] }));
 }

@@ -57,6 +57,8 @@ class ModuleHolds {
     this.onExpire = null;
     // Set by the server: onKeyedExpire(hold) finishes an agent's change whose undo time is over (its files).
     this.onKeyedExpire = null;
+    // Set by the server: whether the keyed sweep waits (the environment is suspended).
+    this.paused = () => false;
     this.sweep();
     // Keyed holds past their time are swept once the server has set onKeyedExpire (it calls sweepKeyed), then hourly.
     this.keyedTimer = setInterval(() => { if (!this.stopped) this.runIn(() => this.sweepKeyed()); }, 3600000);
@@ -359,6 +361,7 @@ class ModuleHolds {
 
   // Every keyed hold past its time goes (at start, and once an hour while the server runs).
   sweepKeyed(now = Date.now()) {
+    if (this.paused()) return;
     this.keyedList(now);
   }
 }

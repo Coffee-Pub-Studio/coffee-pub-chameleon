@@ -3220,9 +3220,6 @@ function renderEnvironment() {
     const until = e.graceEndsAt ? new Date(e.graceEndsAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : 'soon';
     $('env-banner-text').textContent = `Payment for this ${word('environment')} is overdue. It goes to the free plan on ${until}; nothing is deleted.`;
     banner.hidden = false;
-  } else if (e.status === 'suspended') {
-    $('env-banner-text').textContent = `This ${word('environment')} is suspended by the ${word('host')}.`;
-    banner.hidden = false;
   } else banner.hidden = true;
   const up = $('env-upgrade');
   if (plansPage && e.baseDomain) { up.href = `${location.protocol}//${e.productDomain || e.baseDomain}${location.port ? ':' + location.port : ''}/#plans`; up.hidden = false; } else up.hidden = true;

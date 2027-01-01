@@ -78,7 +78,7 @@ export function streamPlan(wanted, keep = null) {
 }
 const viewsOf = (c) => (c.space ? (c.page ? [c.space, PAGE] : [c.space]) : [PAGE]);
 
-export function createStreamHub({ EventSourceImpl = globalThis.EventSource, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t), retireAfterMs = 15000, passFor = () => null } = {}) {
+export function createStreamHub({ EventSourceImpl = globalThis.EventSource, schedule = (fn, ms) => setTimeout(fn, ms), cancel = (t) => clearTimeout(t), retireAfterMs = 15000, passFor = () => null, onRefused = () => {} } = {}) {
   const urlOf = (g, p) => moduleStreamUrl({ ...p, guest: g.guest, pass: g.guest ? passFor(g.guest) || null : null });
   const groups = new Map(); // guest token ('' for none) -> { guest, views: Map(view -> Set(fn)), conns: Map(url -> conn), refused: Set(view), seen: Map(view -> { ids, order }), timer, lostOnResume: Set(space) }
   const groupFor = (guest) => {
@@ -179,6 +179,7 @@ export function createStreamHub({ EventSourceImpl = globalThis.EventSource, sche
       close(g, c);
       g.refused.add(c.space || PAGE);
       replan(g);
+      onRefused();
     });
     g.conns.set(url, c);
   }

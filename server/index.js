@@ -129,6 +129,7 @@ const { fingerprint } = require('./fingerprint');
 const phaseMeasure = require('./phase-measure.js'); // a phase's Done switch and the count of the goals that name it (plan-templates-redesign.md, step 6)
 const auth = require('./auth');
 const { signInWithPassword, hostSignIn } = require('./signin');
+const { GRACE_MS: ASIDE_GRACE_MS } = require('./aside-life');
 const { buildEnvironment, flushEnvironment, setAsideEnvironment } = require('./environment');
 const { exportEntries, restoreEntries } = require('./environment-export');
 const { HostRegistry, HostError, cleanSlug, reservedSentence } = require('./host-registry');
@@ -1010,6 +1011,11 @@ function refusalView(slug) {
   return r ? { reason: r.reason, file: r.file, message: r.message, at: r.at } : null;
 }
 
+// Whether the host suspended this environment (the console's Suspend). Nobody gets in and nothing of it runs until Resume:
+// the door refuses every request (suspendedAnswer), keepStreamChecked ends its open streams, endSuspendedCalls its calls, and
+// its timers (schedules, pulls, other calendars, notice mail) wait. Nothing of it is removed. Never on a single install.
+const suspendedEnvironment = (slug) => Boolean(slug && hostRegistry) && hostRegistry.findEnvironment(slug)?.status === 'suspended';
+
 function environmentFor(slug) {
   const key = slug || DEFAULT_SLUG;
   let env = environments.get(key);
@@ -1026,6 +1032,7 @@ function environmentFor(slug) {
       managed: managedAi,
       secretsKey: secretsKeyBuf,
       vaultDir: vaultFolderOf(slug),
+      paused: () => suspendedEnvironment(slug),
       vaultSweepMs: (() => { const v = Number(VAULT_SWEEP_SECONDS); return Math.round((Number.isFinite(v) && v > 0 ? v : 10) * 1000); })(),
       onVaultBytes: (delta) => {
         if (vaultHost.bytes !== null) vaultHost.bytes += delta;
@@ -1043,7 +1050,9 @@ function environmentFor(slug) {
   // So is a Clear whose Undo time ran out (server/module-holds.js): finishHold runs in this environment.
   env.moduleHolds.runIn = (fn) => envContext.run(env, fn);
   // The comments' daily sweep (server/comments.js): in this environment, its counts a line of the server log (never a word of a comment).
-  env.comments.runIn = (fn) => envContext.run(env, fn);
+  // Neither it nor the agents' held changes' sweep removes anything while the environment is suspended.
+  env.comments.runIn = (fn) => (suspendedEnvironment(slug) ? undefined : envContext.run(env, fn));
+  env.moduleHolds.paused = () => suspendedEnvironment(slug);
   env.comments.onSwept = (r) => console.log(`${slug ? `[${slug}] ` : ''}Comments sweep: ${r.removed} removed, ${r.detached} detached, ${r.back} back.`);
   env.comments.start();
   // The server log's address tags: one key for the whole host (the host's), so one address has one tag a day in every log.
@@ -1957,6 +1966,38 @@ async function mintToken({ identity, name, call, publisher }) {
 function callName(spaceId) {
   return callNames.callName({ slug: currentEnvironment().slug, spaceId, aside: Boolean(store.asideById(spaceId)) });
 }
+// What waited while an environment was suspended goes on as if the time between had not passed: its asides are waited for again
+// (server/aside-life.js) and the pictures held in memory keep the time they had left. "Since when" is in memory, as they are.
+const suspendedSince = new Map(); // slug -> time
+function suspensionChanged(slug, status) {
+  if (status === 'suspended') {
+    suspendedSince.set(slug, Date.now());
+    return;
+  }
+  const away = Date.now() - (suspendedSince.get(slug) ?? Date.now());
+  suspendedSince.delete(slug);
+  const env = environments.get(slug);
+  if (!env) return;
+  env.asideLife.resumed();
+  for (const held of heldChatPictures.values()) if (held.slug === slug) held.at += away;
+  for (const record of env.chatPictures.values()) record.at += away;
+}
+// Every call of a suspended environment ends, whoever is on it (the browser sources that only watch too), and their tokens for it
+// are revoked. Done at Suspend and each minute while one is suspended, so a token from before it, or a restart, opens no call.
+async function endSuspendedCalls() {
+  const slugs = callService ? hostRegistry.listEnvironments().filter((e) => e.status === 'suspended').map((e) => e.slug) : [];
+  if (!slugs.length) return;
+  try {
+    for (const { name } of await callService.listRooms()) {
+      if (!slugs.some((slug) => name.startsWith(`${slug}${callNames.SEPARATOR}`))) continue;
+      for (const p of await callService.listParticipants(name).catch(() => [])) await callService.removeParticipant(name, p.identity, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000)) }).catch(() => {}); // gone already, or the call's end below takes them off
+      await callService.deleteRoom(name).catch((err) => { if (err.status !== 404) console.error(`Ending the call ${name} failed: ${err.message}`); }); // the others still end
+    }
+  } catch (err) {
+    console.error(`Ending a suspended environment's calls failed: ${err.message}`); // the next minute tries again
+  }
+}
+if (BASE_DOMAIN) setInterval(endSuspendedCalls, 60000).unref();
 function spaceIdOfCall(name) {
   return callNames.spaceIdOfCall(name, {
     slug: currentEnvironment().slug,
@@ -3597,7 +3638,14 @@ hostRouter.patch('/api/host/environments/:slug', requireHostAdmin, async (req, r
       const problem = templateSwitchProblem(environmentFor(req.params.slug), template);
       if (problem) throw new HostError(problem);
     }
+    const was = hostRegistry.findEnvironment(req.params.slug).status;
     let environment = Object.keys(rest).length || template === undefined ? hostRegistry.updateEnvironment(req.params.slug, rest) : hostRegistry.findEnvironment(req.params.slug);
+    if (environment.status !== was && [environment.status, was].includes('suspended')) suspensionChanged(req.params.slug, environment.status);
+    if (rest.status !== undefined) {
+      const built = environments.get(req.params.slug);
+      if (built) envContext.run(built, () => liveAccessChanged()); // suspended: its open streams end now
+      if (environment.status === 'suspended') endSuspendedCalls();
+    }
     if (rest.guestDoor !== undefined) envContext.run(environmentFor(req.params.slug), () => liveAccessChanged()); // the door shut, say: its guests' streams end now
     if (template === undefined) return res.json({ environment });
     const env = environmentFor(req.params.slug);
@@ -3678,8 +3726,8 @@ hostRouter.get('/api/host/demos', requireHostAdmin, (req, res) => {
 // person who later signs in as a demo person is asked like anyone else.
 const demoRuns = new Map();
 const DEMO_RUN_HEADER = 'x-demo-run';
-function demoRunRequest(req) {
-  const mark = demoRuns.get(currentEnvironment().slug || '');
+function demoRunRequest(req, slug = currentEnvironment().slug || '') {
+  const mark = demoRuns.get(slug);
   const given = req.get(DEMO_RUN_HEADER);
   if (!mark || typeof given !== 'string') return false;
   if (!sameBytes(given, mark)) return false;
@@ -4643,6 +4691,22 @@ function designSystemFolder(req, res, next) {
   res.sendFile(path.join(publicDir, req.path, 'index.html'), { dotfiles: 'allow' }, (err) => { if (err) res.status(404).type('text').send('not found'); });
 }
 const PRODUCT_HOST_PATHS = ['/start.css', '/start.js', '/theme-head.js', '/style.css', '/theme.css', '/img/site/icon', '/favicon.ico', '/api/product', '/api/product/environment', '/api/product/address', '/api/product/signup', '/api/issues-link/back', '/api/google/callback'];
+// A suspended environment's one answer, ahead of every route, session, link, key and token of it, so none has to ask: 503 and
+// a plain notice, { error, suspended: true } for anything that is not a browser asking for a page (an open page that reads it
+// loads itself again and shows the notice: public/agreement-redirect.js). No environment is resolved, so nothing of it is read
+// or written; the few files the notice is drawn with are the product's own. The notice loads itself again each minute
+// (public/suspended.js), so a browser source or a page left open comes back after Resume. Only a demo run already going may finish (demoRunRequest).
+const SUSPENDED_FILES = new Set(['/style.css', '/theme.css', '/theme-head.js', '/suspended.js', '/sdk/system.css', '/img/site/icon', '/favicon.ico']);
+const SUSPENDED_FONT = /^\/fonts\/[a-z0-9-]+\/[a-z0-9-]+\.woff2$/;
+function suspendedAnswer(req, res, next) {
+  const reading = req.method === 'GET' || req.method === 'HEAD';
+  if (reading && (SUSPENDED_FILES.has(req.path) || SUSPENDED_FONT.test(req.path))) return next();
+  const title = `This ${word('environment')} is suspended`;
+  const text = 'No one can open it for now. Nothing has been deleted.';
+  res.status(503).set('Cache-Control', 'no-store');
+  if (!reading || req.path.startsWith('/api/') || req.accepts(['json', 'html']) !== 'html') return res.json({ error: `${title}. ${text}`, suspended: true });
+  return res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${escapeXml(title)}</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/style.css"><script src="/theme-head.js"></script><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/sdk/system.css"><script src="/suspended.js" defer></script></head><body><div class="panel login"><div class="brand big"><img src="/img/site/icon" alt="" class="icon"></div><h1>${escapeXml(title)}</h1><p class="hint">${text}</p></div></body></html>`);
+}
 if (BASE_DOMAIN) {
   app.use((req, res, next) => {
     const host = (req.hostname || '').toLowerCase();
@@ -4671,6 +4735,7 @@ if (BASE_DOMAIN) {
     if (host.endsWith(`.${BASE_DOMAIN}`)) {
       const slug = host.slice(0, host.length - BASE_DOMAIN.length - 1);
       if (!hostRegistry.findEnvironment(slug)) return res.status(404).type('text').send('not found');
+      if (suspendedEnvironment(slug) && !demoRunRequest(req, slug)) return suspendedAnswer(req, res, next);
       return envContext.run(environmentFor(slug), next);
     }
     return res.status(404).type('text').send('not found');
@@ -6785,10 +6850,12 @@ const inviteIsOld = (invite) => Date.now() - invite.at > INVITE_MS;
 // Asides that are over go (server/aside-life.js): the record, the chat and its pictures (memory only, so then they are
 // nowhere), an invitation still open to it, and its call at the call service. Asked when anyone reads who is where, when
 // someone leaves, and once a minute while there is an aside, so one nobody looks at goes too. `byKey`: whereEveryone's, when the caller has it.
-const ASIDE_SWEEP_MS = 60 * 1000;
+const ASIDE_SWEEP_MS = Math.min(60 * 1000, ASIDE_GRACE_MS / 4);
+// While the environment is suspended nobody can be there, which ends nothing: it waits, and Resume starts the wait again.
 function sweepAsides(byKey = null) {
-  tellMissedInvites(inviteIsOld);
-  const over = store.asides.filter((aside) => asideLife.over(aside, (key, came) => {
+  const waits = suspendedEnvironment(currentEnvironment().slug);
+  if (!waits) tellMissedInvites(inviteIsOld);
+  const over = waits ? [] : store.asides.filter((aside) => asideLife.over(aside, (key, came) => {
     const p = byKey?.get(key);
     if (p && (p.space === aside.id || p.callSpace === aside.id)) return true;
     return live.isThere(key, aside.id) || live.callOf(key)?.space === aside.id || (came && live.onSite(key));
@@ -11353,6 +11420,11 @@ function keepStreamChecked(req, res, env, holds) {
     req._user = undefined;
     req._hostAdmin = undefined;
     let held = false;
+    if (env && suspendedEnvironment(env.slug)) { // ended with no last event: the page tries again and is told why
+      stop();
+      res.end();
+      return;
+    }
     try {
       held = holds();
     } catch (err) {
@@ -12323,8 +12395,7 @@ function dropHeldPicture(key) {
 function dropExpiredPictures() {
   const now = Date.now();
   for (const [key, held] of heldChatPictures) {
-    if (now - held.at < chatPictureKeepMs) break; // oldest first: the rest are newer
-    dropHeldPicture(key);
+    if (now - held.at >= chatPictureKeepMs && !suspendedEnvironment(held.slug)) dropHeldPicture(key);
   }
 }
 setInterval(dropExpiredPictures, 60000).unref();
@@ -19098,6 +19169,7 @@ const githubAppOn = issueApp.start(process.env, (line) => { console.warn(line); 
 // The timer: once a minute, every pull that is on and due, in each environment that is loaded.
 setInterval(() => {
   for (const env of environments.values()) {
+    if (suspendedEnvironment(env.slug)) continue;
     try {
       envContext.run(env, () => {
         const now = Date.now();
@@ -21747,6 +21819,7 @@ setInterval(() => {
 // calendars last tried 30 minutes ago or more, for people seen in the last 14 days, while the switch allows it.
 setInterval(() => {
   for (const env of environments.values()) {
+    if (suspendedEnvironment(env.slug)) continue;
     try {
       envContext.run(env, () => { if (externalAllowed()) externalCalendars.refreshDue().catch(() => {}); });
     } catch (err) {

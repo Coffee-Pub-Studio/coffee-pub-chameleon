@@ -9,7 +9,8 @@
 // before it is waited for as long as one whose people dropped off.
 'use strict';
 
-const GRACE_MS = 10 * 60 * 1000;
+// ASIDE_GRACE_TEST_MS shortens it for a check.
+const GRACE_MS = Number(process.env.ASIDE_GRACE_TEST_MS) > 0 ? Number(process.env.ASIDE_GRACE_TEST_MS) : 10 * 60 * 1000;
 const YOUNG_MS = 20 * 1000;
 
 class AsideLife {
@@ -71,6 +72,14 @@ class AsideLife {
     if (state.seen.size) return true;
     if (madeAt < this.startedAt) return at - this.startedAt >= this.graceMs;
     return at - madeAt >= this.youngMs;
+  }
+
+  // The environment was suspended and is open again: nobody could be there meanwhile, so each aside is waited for from now, as
+  // after a restart. Someone who had left is still gone.
+  resumed() {
+    const at = this.now();
+    this.startedAt = at;
+    for (const { seen } of this.known.values()) for (const key of seen.keys()) seen.set(key, at);
   }
 
   forget(id) {

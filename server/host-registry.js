@@ -453,9 +453,12 @@ class HostRegistry {
       }
       if (patch.status !== undefined) {
         if (!STATUSES.includes(patch.status)) throw new HostError(`status must be one of ${STATUSES.join(', ')}`);
-        if (patch.status === 'pastDue' && draft.status !== 'pastDue') draft.pastDueSince = new Date().toISOString();
-        else if (patch.status !== 'pastDue') draft.pastDueSince = null;
-        draft.status = patch.status;
+        // A payment that is due stays due through a suspension: suspending keeps its clock, and resuming goes back to pastDue.
+        const resumesDue = draft.status === 'suspended' && patch.status === 'active' && Boolean(draft.pastDueSince);
+        const status = resumesDue ? 'pastDue' : patch.status;
+        if (status === 'pastDue' && draft.status !== 'pastDue' && !resumesDue) draft.pastDueSince = new Date().toISOString();
+        else if (status === 'active') draft.pastDueSince = null;
+        draft.status = status;
       }
     }
     Object.assign(environment, draft);
@@ -548,7 +551,8 @@ class HostRegistry {
   // named plan's caps from the catalog (a snapshot, same as any assignment -- the catalog may move on without
   // touching an already-paid environment until its next event); "lapsed" and "cancelled" both start the same 14-day
   // grace (the sweep below degrades it once that runs out), the grace clock only starting once, not restarted
-  // by a second webhook call for an environment already pastDue.
+  // by a second webhook call for an environment already pastDue. None of them opens a suspended environment: the plan and
+  // the clock are kept, and only the console's Resume lifts it.
   applyBillingEvent(slug, planId, event) {
     const environment = this.data.environments.find((t) => t.slug === slug);
     if (!environment) throw new HostError('no such environment', 404);
@@ -556,12 +560,12 @@ class HostRegistry {
       const entry = this.data.plans[planId];
       if (!entry) throw new HostError(`no such plan: ${planId}`);
       environment.plan = { name: planId, ...entry.caps };
-      environment.status = 'active';
+      if (environment.status !== 'suspended') environment.status = 'active';
       environment.pastDueSince = null;
       environment.degradedAt = null;
     } else if (event === 'lapsed' || event === 'cancelled') {
-      if (environment.status !== 'pastDue') environment.pastDueSince = new Date().toISOString();
-      environment.status = 'pastDue';
+      if (!environment.pastDueSince) environment.pastDueSince = new Date().toISOString();
+      if (environment.status !== 'suspended') environment.status = 'pastDue';
     } else {
       throw new HostError(`event must be paid, lapsed or cancelled`);
     }
