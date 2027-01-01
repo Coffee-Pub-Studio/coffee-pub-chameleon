@@ -25,6 +25,11 @@ function callName({ slug = null, spaceId, aside = false } = {}) {
   return slug ? `${slug}${SEPARATOR}${own}` : own;
 }
 
+// Whether a call is one of environment `slug`'s ('' or null on a single install), whether its space is still there or not.
+function isCallOf(name, slug) {
+  return slug ? name.startsWith(`${slug}${SEPARATOR}`) : !name.includes(SEPARATOR);
+}
+
 // The space (or aside) id a call belongs to, or null when the call is not one of this environment's own.
 // `hasSpace(id)` says whether this environment has that space or aside; `slugs()` lists every environment's slug on
 // this host (only the old hosted shapes need it). An id this environment really has is preferred over reading the
@@ -63,4 +68,4 @@ function previousSpaceIdOfCall(name, { slug, hasSpace, slugs }) {
   return id && id !== LOBBY && hasSpace(id) ? id : null;
 }
 
-module.exports = { callName, spaceIdOfCall, SEPARATOR };
+module.exports = { callName, isCallOf, spaceIdOfCall, SEPARATOR };

@@ -135,6 +135,7 @@ const { HostRegistry, HostError, cleanSlug, reservedSentence } = require('./host
 const { domainSettings } = require('./domains');
 const { migrateHost, backupRefusal, refusedAtStartup, refusalSentence, MigrationError, recordedParts, LEGACY_ENVIRONMENT_RECORD } = require('./migrate-names');
 const callNames = require('./call-names');
+const { ReplacedKey, viewerName, VIEWER_PASS_TTL, LOOK_EVERY_MS } = require('./viewer-passes');
 const { mountOldLinks } = require('./old-links');
 const { currencyCodes } = require('./currencies');
 const agreementsLib = require('./agreements');
@@ -1935,10 +1936,10 @@ const callService = HAS_CALL_SERVICE ? new RoomServiceClient(livekitApiUrl(), LI
 // and only watches. `call` is the call's name at the call service (callName). A person's token opens the call for
 // CALL_TOKEN_TTL only, so nobody goes back on it long after they left, were taken off or it ended (the call service hands
 // whoever is on a call a fresh one as they go, so this ends nobody's call). endCallOf ends it at once where the call
-// service has `token_revocation` on.
+// service has `token_revocation` on. An OBS viewer's opens it for VIEWER_PASS_TTL (server/viewer-passes.js).
 const CALL_TOKEN_TTL = '10m';
 async function mintToken({ identity, name, call, publisher }) {
-  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: publisher ? CALL_TOKEN_TTL : '12h' });
+  const token = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, { identity, name, ttl: publisher ? CALL_TOKEN_TTL : VIEWER_PASS_TTL });
   token.addGrant({
     room: call,
     roomJoin: true,
@@ -4188,6 +4189,7 @@ hostRouter.post('/api/host/environments/:slug/restore', requireHostAdmin, rawHos
     files = restoreEntries(files, { backup: req.query.backup === '1' });
     const env = environments.get(req.params.slug);
     if (env) { setAsideEnvironment(env); environments.delete(req.params.slug); } // rebuilt fresh from the restored files, next asked for
+    endViewersOfOldKey(req.params.slug); // it is built with a new access key
     const dir = path.join(DATA_DIR, 'environments', req.params.slug);
     // The environment's own server log is kept through the restore: it is never in the wipe, so it is still there when the
     // restore fails half way. When there is one, a server-log/ the zip carries (only the host's backup does; an owner's copy
@@ -6288,7 +6290,7 @@ app.post('/api/token', async (req, res) => {
   if (!theSpace || theSpace.private) return res.status(404).json({ error: `no such ${word('space')}` });
   const call = callName(spaceId);
   warnCallScheme(req);
-  const identity = `obs-${Date.now().toString(36)}-${randomToken(4)}`;
+  const identity = viewerName(randomToken(4));
   res.json({ token: await mintToken({ identity, name: 'OBS', call, publisher: false }), livekitUrl: livekitWsUrl(req), identity, call, spaceId });
 });
 
@@ -7803,7 +7805,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const roleBefore = store.userByKey(req.params.key)?.role;
   const managed = hasOwnerRights(store.userByKey(req.params.key));
   let user = store.updateUser(req.params.key, patch);
-  if (replaceKey === true) store.regenerateStreamKey();
+  if (replaceKey === true) replaceAccessKey();
   // Someone who stops being an owner keeps their agents, with a member's reach (endOwnerReach, server/environment.js).
   if (managed && !hasOwnerRights(user)) {
     currentEnvironment().endOwnerReach(user.key, self.key);
@@ -7838,7 +7840,7 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
   // Every call they could be on, read while they are still here: their spaces (each one, for an owner) and their asides.
   const theirs = person && !person.agent ? [...store.spaces.filter((s) => hasOwnerRights(person) || s.members.includes(person.key)), ...store.asides.filter((a) => isAsidePerson(a, person))].map((s) => s.id) : [];
   store.removeUser(req.params.key);
-  if (replaceKey === '1') store.regenerateStreamKey();
+  if (replaceKey === '1') replaceAccessKey();
   for (const id of theirs) endCallOf(req.params.key, id, 'access'); // off it whatever their pages said (GitHub #2182)
   currentEnvironment().endSetupWaysIn(req.params.key, currentUser(req).key); // and the set-up agents' tokens and connections they made
   for (const key of gone) {
@@ -9694,6 +9696,49 @@ async function endCallOf(key, spaceId, reason, more = {}) {
   tellLivePresence([spaceId]);
   if (callService) await callService.removeParticipant(callName(spaceId), key, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000)) }).catch((err) => { if (err.status !== 404) console.error(`Removing ${key} from the call failed: ${err.message}`); });
 }
+// A new access key for this environment (Regenerate, or an owner going with `replaceKey`): the streams opened with the old one
+// end now, and the OBS viewers on its calls ask for a pass again (endViewersOfOldKey). Answers the new key. A restore
+// (POST /api/host/environments/:slug/restore) makes the new key as it builds the environment, and calls only the second.
+function replaceAccessKey() {
+  const key = store.regenerateStreamKey();
+  liveAccessChanged();
+  endViewersOfOldKey(currentEnvironment().slug);
+  return key;
+}
+// The access key of environment `slug` (null on a single install) was replaced: the OBS viewers on its calls are taken off,
+// and the calls are looked at again every LOOK_EVERY_MS until no earlier pass can open one (server/viewer-passes.js). Kept by
+// slug, not by the built environment, and read from the calls' names, so it goes on while an environment is built afresh and
+// reaches the call of a space that is no longer there.
+const replacedKeys = new Map(); // slug ('' on a single install) -> its ReplacedKey, while its calls are looked at
+function endViewersOfOldKey(slug) {
+  const replaced = new ReplacedKey();
+  replaced.replaced();
+  replacedKeys.set(slug || '', replaced);
+  endEarlierViewers();
+}
+async function endEarlierViewers() {
+  for (const [slug, replaced] of replacedKeys) if (!replaced.looking()) replacedKeys.delete(slug);
+  if (!callService || !replacedKeys.size) return;
+  const watched = [...replacedKeys];
+  // A 404 is a call that ended, or a viewer that left, meanwhile. Anything else is asked again next time.
+  const failed = (err, which) => {
+    if (err.status === 404) return;
+    for (const replaced of which) replaced.again();
+    console.error(`Taking OBS viewers off the calls failed: ${err.message}`);
+  };
+  const calls = await callService.listRooms().catch((err) => { failed(err, watched.map(([, replaced]) => replaced)); return []; });
+  await Promise.all(calls.map(async ({ name }) => {
+    const replaced = watched.find(([slug]) => callNames.isCallOf(name, slug))?.[1];
+    if (!replaced) return;
+    const there = await callService.listParticipants(name).catch((err) => { failed(err, [replaced]); return []; });
+    for (const p of there) {
+      if (!p.permission?.hidden || !replaced.isEarlier(p.identity)) continue;
+      replaced.again();
+      callService.removeParticipant(name, p.identity, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000)) }).catch((err) => failed(err, [replaced]));
+    }
+  }));
+}
+setInterval(endEarlierViewers, LOOK_EVERY_MS).unref();
 // Whoever is in `before` and no longer in `space.members` was taken off the space: off its call too, whatever their pages said.
 // Not an owner, who may still enter and join, nor an agent, which is on no call. Asked once the store has the change.
 function endCallsOfRemoved(space, before) {
@@ -21600,7 +21645,7 @@ app.delete('/api/settings/default-images/:slot', requireOwner, participantImageS
   res.json({ ok: true });
 });
 app.post('/api/stream-key/regenerate', requireOwner, (_req, res) => {
-  res.json({ streamKey: store.regenerateStreamKey() });
+  res.json({ streamKey: replaceAccessKey() });
 });
 
 app.get('/healthz', (_req, res) => res.json({ ok: true }));

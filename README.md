@@ -25,7 +25,7 @@ Browser Source, so a recorded session shows their camera or a picture you chose.
   media server.
 - HTTPS in front of both, because browsers only allow camera access over HTTPS.
 - Ports for the media server forwarded to that machine.
-- LiveKit 1.12 or newer, which the included `docker-compose.yml` pulls.
+- LiveKit 1.14 or newer, which the included `docker-compose.yml` pulls.
 - Players need only a current browser. Chrome and Edge also offer the pop-out window.
 
 ## Install
