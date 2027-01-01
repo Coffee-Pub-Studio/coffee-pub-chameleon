@@ -6917,6 +6917,7 @@ function tellMissedCall(from, to) {
 }
 function acceptFriend(me, other) {
   store.friends.accept(me.key, other.key);
+  store.markStarted(me.key, 'friend'); // Get started's Add a friend
   tellFromMember(other.key, { kind: 'friend', step: 'accepted', by: me.key }, { title: `${me.displayName} is now your friend`, body: 'You can call each other from anywhere.' });
   tellMember(other.key);
 }
@@ -6941,6 +6942,7 @@ app.post('/api/members/:key/request', requireMember, (req, res) => {
   friendLimiter.fail(inviteLimitKey(me.key));
   friendPairLimiter.fail(pair);
   store.friends.ask(me.key, other.key);
+  store.markStarted(me.key, 'friend');
   if (!store.friends.blocked(other.key, me.key)) {
     tellFromMember(other.key, { kind: 'friend', step: 'asked', by: me.key }, { title: `${me.displayName} wants to be friends`, body: `Open ${membersWord()} to accept or decline.` });
     tellMember(other.key);
@@ -11825,6 +11827,7 @@ app.post('/api/spaces/:id/chat', (req, res) => {
     agent: Boolean(req.agent) && who.user?.agent === true,
     whose: req.agent ? store.whoseAgent(who.user?.key) : null,
   }));
+  if (message && who.user && !space.aside) store.markStarted(who.user.key, 'hello'); // Get started's Say hello
   if (req.agent && message) res.locals.agentLog = { message: message.id }; // the message's id, never its text
   // Told to the live streams at once; the sender's page draws it from this answer, and a page that already drew this id
   // ignores the repeat.
@@ -14827,7 +14830,22 @@ const getStarted = makeGetStarted({
   hasStreamKey,
   hasOwnerRights,
   mayPicture: (user) => Boolean(store.roleSet(user.role).image_profile),
-  mailOn: () => mail.onFor(mailEnvKey()),
+  spaces: (user) => {
+    const viewer = personViewer(user);
+    return store.spaces.filter((sp) => spaceAccess.isMember(user, sp) && spaceAccess.mayEnter(viewer, sp))
+      .map((sp) => ({ id: sp.id, post: Boolean(store.spacePermissions(user.key, sp.id).chat), said: chatHistory.saidBy(sp.id, user.key),
+        tools: modules.enabledAll().some(({ manifest }) => manifest.scope.includes('space') && moduleCan(manifest, store.spacePermissions(user.key, sp.id), 'read')) }));
+  },
+  friends: (user) => {
+    const ties = tiesOf(user);
+    const { pairs, requests } = store.data.friends;
+    return {
+      made: pairs.some((p) => p.includes(user.key)) || requests.some((r) => r.from === user.key),
+      others: store.users.filter((u) => findsMember(user, u, ties) && store.friends.stateOf(user.key, u.key) !== 'blocked').length,
+    };
+  },
+  canCall: (user) => Boolean(store.roleSet(user.role).conference) || store.spaces.some((sp) => (sp.members || []).includes(user.key) && store.spacePermissions(user.key, sp.id).conference),
+  canMail: () => mail.onFor(mailEnvKey()) && !mail.stopped(mailEnvKey()),
   mailAccount: () => ({ ready: mailSettingsHere().view().configured, google: gmail.offered }), // not ready while a connected Gmail is stopped
   terms: (user) => (agreementTexts.required ? !mustAgree(user) : null),
   agents: (user) => (agentsRefusal() !== null || agentsHeld(user) ? null : store.agentsOf(user.key).some((a) => a.used === true || Boolean(wayInView(a.key)))),

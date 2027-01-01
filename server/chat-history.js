@@ -272,6 +272,11 @@ class ChatHistory {
     return (this.spaces[spaceId] || []).filter((m) => !isPrivate(m) || (viewer != null && m.by === viewer)).map((m) => this.shown(spaceId, m));
   }
 
+  // Whether `by` has posted an ordinary public message that the space's chat still holds (Get started's Say hello).
+  saidBy(spaceId, by) {
+    return (this.spaces[spaceId] || []).some((m) => m.by === by && !m.kind && !isPrivate(m));
+  }
+
   // How many public messages in the space came after `since` (milliseconds) from anyone but `notBy` (a user key): Today's
   // "new messages" (server/today.js). Counted, never copied.
   countSince(spaceId, since, notBy) {

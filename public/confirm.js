@@ -19,6 +19,8 @@
 //            outside it, which would lose what was typed or shown.
 //   guard    optional function (a page's own, never a module's): asked with the answer before the dialog closes, however it is
 //            closed; it stays open when that answers (or resolves) false.
+//   ready    optional function (a page's own, never a module's): the action starts off, and is asked with the function that turns it
+//            on, for a question whose yes has to be earned (the camera and microphone check).
 //   single   optional, a page's own: no Cancel button, only the action (the welcome note's "Got it"). Escape, the close
 //            button and the backdrop still close it, and resolve false.
 //   run      optional function (a page's own, never a module's): the action runs it while the dialog stays open; if it throws,
@@ -29,7 +31,8 @@
 //   choices  optional, a page's own, never a module's: a question with more than one yes, [{ id, label, kind, run }], in place of
 //            `action`, `kind`, `solid`, `typed` and `single`. Each is a button after Cancel, drawn by its `kind` as an action is, with its own `run`
 //            (as above). The promise resolves the pressed choice's `id`; false is
-//            still Cancel, Escape, the close button and the backdrop. Focus starts on Cancel. The buttons stack, full width, on a phone, and
+//            still Cancel, Escape, the close button and the backdrop. `even: true` (Light, Dark, Default): none of them is the main
+//            one, so each is a plain button. Focus starts on Cancel. The buttons stack, full width, on a phone, and
 //            wherever they do not fit one line.
 //
 // The look is the Dialogs family (documentation/designsystem), the confirm block of /sdk/system.css. A module in a frame asks through
@@ -129,9 +132,10 @@ export function confirmDialog(options, doc = document) {
     ok.type = 'button';
     ok.dataset.ok = '';
     if (input) ok.disabled = true;
+    if (typeof options.ready === 'function') { ok.disabled = true; options.ready(() => { ok.disabled = false; }); }
     // What can be pressed for a yes: the one action, or each choice; `value` is what the promise resolves.
     const answers = choices ? choices.map((c) => {
-      const button = make('button', `btn ${buttonKind(c.kind || 'plain')}`, c.label.trim());
+      const button = make('button', c.even === true ? 'btn' : `btn ${buttonKind(c.kind || 'plain')}`, c.label.trim());
       button.type = 'button';
       button.dataset.choice = c.id;
       return { button, run: c.run, value: c.id };

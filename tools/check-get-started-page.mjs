@@ -13,10 +13,15 @@
  *   - what was done plays once when the person is back: the row, its step and its piece move, a group done throws a small burst, the whole
  *     list a larger one that the first press ends; a reload plays nothing again; with reduced motion nothing is thrown or moved;
  *   - everything done: the head alone, "All set", its close beside the words on a phone, gone for good once closed; the menu still opens the list;
- *   - the terms, a call check and email notices are not offered where they do not exist;
+ *   - the terms, a call check and your email are not offered where they do not exist;
  *   - where the server has a Google app, Sign in with Google in Manage over Home opens Google in a new tab (never the frame),
  *     the sign-in finishes there with the fake Google, and Manage shows the account when the person comes back;
- *   - with mail set up, the app row offers Profile > Notices and still installs (GS_SHOTS=<dir> keeps screenshots).
+ *   - the camera and microphone check (Chromium's fake devices): blocked says how to allow it; closed, nothing is ticked and both are let
+ *     go; with no camera the microphone is enough; Choose light or dark applies and keeps the pick;
+ *   - Say hello opens a space's chat ready to type, Look around a space is ticked by opening a tool and not by the Dashboard, Add a
+ *     friend opens Members and is ticked by asking;
+ *   - Choose your notices opens Profile > Notices and is ticked once a switch is set there, not by looking; with mail set up, Add your
+ *     email opens the address field there and no row has a Notices link (GS_SHOTS=<dir> keeps screenshots).
  * With no Chromium it says SKIPPED (not a pass).
  */
 import fs from 'node:fs';
@@ -64,7 +69,8 @@ async function main() {
       return r.json.user.key;
     };
     await signIn('admin');
-    browser = await launch(bin);
+    // Chromium's own fake camera and microphone (a picture and a beep), allowed without asking: the camera check runs against them.
+    browser = await launch(bin, ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required']);
     const open = async (size, as, url = '/', mode = 'light') => {
       const tab = new Tab(browser.cdp, {});
       await tab.open(size, mode, false);
@@ -129,38 +135,65 @@ async function main() {
     const moved = (tab) => tab.eval(`({ moved: window.__moved, thrown: window.__thrown })`);
 
     const shot = async (tab, name) => { if (process.env.GS_SHOTS) { await sleep(700); fs.writeFileSync(path.join(process.env.GS_SHOTS, `get-started-${name}.png`), Buffer.from((await tab.cdp.send('Page.captureScreenshot', { format: 'png' }, tab.sid)).data, 'base64')); } };
+    // The same page in dark, by the attribute alone.
+    const shotDark = async (tab, name) => {
+      if (!process.env.GS_SHOTS) return;
+      const set = (mode) => tab.eval(`(window.__shotsMode = '${mode}', document.documentElement.dataset.themeMode = '${mode}', true)`);
+      await set('dark');
+      await shot(tab, name);
+      await set('light');
+    };
+    // The camera and microphone check, as it stands. `gum`: what the browser does when asked, in place of the fake devices.
+    const check = (tab) => tab.eval(`(() => { const d = document.querySelector('dialog .device-check'); if (!d) return null; const dlg = d.closest('dialog'); const v = d.querySelector('video'); const e = d.querySelector('.sdk-error'); return {
+      works: !dlg.querySelector('[data-ok]').disabled, video: !v.hidden && v.videoWidth > 0, level: Number(d.querySelector('.device-check-meter').getAttribute('aria-valuenow')),
+      error: e.hidden ? '' : e.textContent, again: !d.querySelector('.device-check-again').hidden,
+      cameras: d.querySelector('[data-device="videoinput"]').options.length, mics: d.querySelector('[data-device="audioinput"]').options.length,
+      focus: dlg.contains(document.activeElement), sideways: dlg.scrollWidth - dlg.clientWidth, right: dlg.getBoundingClientRect().right <= innerWidth,
+    }; })()`);
+    const gum = (tab, refuse, name) => tab.eval(`(() => {
+      const m = navigator.mediaDevices;
+      window.__gum ||= m.getUserMedia.bind(m);
+      window.__tracks = [];
+      m.getUserMedia = async (c) => {
+        if (${JSON.stringify(refuse)}.some((k) => c[k])) throw new DOMException('no', ${JSON.stringify(name)});
+        const s = await window.__gum(c); window.__tracks.push(...s.getTracks()); return s;
+      };
+      return true;
+    })()`);
+    const letGo = (tab) => tab.eval(`window.__tracks.length > 0 && window.__tracks.every((t) => t.readyState === 'ended')`);
+    const openCheck = async (tab) => {
+      await press(tab, '[data-gs-row="devices"] [data-gs-open]');
+      return until(tab, `!!document.querySelector('dialog[open] .device-check')`, 'the camera check');
+    };
+    const answer = (tab, sel) => press(tab, `dialog[open] ${sel}`);
+
     // A new owner, nothing made yet, at both widths.
     await person('olive', 'Olive Marsh', 'owner');
     for (const size of [1280, 390]) {
       const tab = await open(size, 'olive');
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the owner\'s card'), `${size} owner: no card`);
       const v = await look(tab);
-      expect(v && v.first && v.groups.join('|') === 'For everyone here 0 of 5|You 0 of 2', `${size} owner: ${JSON.stringify(v)}`);
-      expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open email:open profile:open app:open', `${size} owner: the rows are ${v?.rows}`);
+      expect(v && v.first && v.groups.join('|') === 'For everyone here 0 of 5|Set up 0 of 5|Join in 0 of 1', `${size} owner: ${JSON.stringify(v)}`);
+      expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open email:open devices:open profile:open notices:open mode:open app:open friend:open', `${size} owner: the rows are ${v?.rows}`);
       expect(v?.starts.join() === 'look Start' && v.primaries === 1, `${size} owner: Start is on ${v?.starts}, ${v?.primaries} Primary buttons`);
       expect(v?.quiet, `${size} owner: Today still says nothing needs them, under the card`);
-      expect(v?.head === '0 of 7 done', `${size} owner: the head says ${v?.head}`);
-      expect(v?.steps === v?.rows.join(' ') && v.bar === '0 of 7 done', `${size} owner: the steps bar is ${v?.steps}, ${v?.bar}`);
+      expect(v?.head === '0 of 11 done', `${size} owner: the head says ${v?.head}`);
+      expect(v?.steps === v?.rows.join(' ') && v.bar === '0 of 11 done', `${size} owner: the steps bar is ${v?.steps}, ${v?.bar}`);
       expect(await until(tab, `!!document.querySelector('.get-started-scene > svg')`, 'the picture'), `${size} owner: no picture`);
       const pieces = (await look(tab)).pieces;
       // Everything open is an outline; Connect your AI is off here, so its piece is simply there; no terms, no notice.
-      expect(JSON.stringify([...new Set(pieces)].sort()) === JSON.stringify(['ai:yes', 'app:no', 'email:no', 'look:no', 'people:no', 'profile:no', 'space:no', 'terms:none', 'welcome:no']), `${size} owner: the pieces are ${pieces}`);
+      expect(JSON.stringify([...new Set(pieces)].sort()) === JSON.stringify(['address:yes', 'ai:yes', 'app:no', 'around:yes', 'devices:no', 'email:no', 'friend:no', 'hello:yes', 'look:no', 'mode:no', 'notices:no', 'people:no', 'profile:no', 'space:no', 'terms:none', 'welcome:no']), `${size} owner: the pieces are ${pieces}`);
       const skipAt = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const main = r.querySelector('.sdk-row-main').getBoundingClientRect(); const meta = r.querySelector('[data-gs-skip]').getBoundingClientRect(); return { under: meta.top >= main.bottom - 1, level: Math.abs(meta.left + 9 - main.left) < 3, right: meta.right <= innerWidth }; })()`);
       expect(skipAt.right && (size === 390 ? skipAt.under && skipAt.level : !skipAt.under), `${size} owner: Skip is ${JSON.stringify(skipAt)}`);
       expect(v?.sideways <= 0, `${size} owner: ${v?.sideways}px sideways`);
       const side = await tab.eval(`(() => { const [a, b] = [...document.querySelectorAll('.get-started-groups > *')].map((e) => e.getBoundingClientRect()); return { level: Math.abs(a.top - b.top) < 1, under: b.top >= a.bottom }; })()`);
       expect(size === 1280 ? side.level : side.under, `${size} owner: the two lists are ${JSON.stringify(side)}`);
-      expect(!/terms|camera|notice/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
+      expect(!/terms|your email/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
       const mailRow = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const s = r.querySelector('.sdk-row-sub'); return { sub: s.textContent, wraps: s.getClientRects()[0].height > 1.8 * parseFloat(getComputedStyle(s).lineHeight || 20), skip: !!r.querySelector('[data-gs-skip]'), cut: r.querySelector('.sdk-row-title').scrollWidth > r.querySelector('.sdk-row-title').clientWidth + 1 }; })()`);
       expect(mailRow.sub === 'Connect with an app password' && mailRow.skip && !mailRow.cut && !mailRow.wraps, `${size} owner: the email row is ${JSON.stringify(mailRow)}`);
       await shot(tab, `${size}-light-email`);
       if (process.env.GS_SHOTS) {
-        await call('olive', 'PATCH', '/api/me', { themeMode: 'dark' });
-        const dark = await open(size, 'olive', '/', 'dark');
-        await until(dark, `!!document.getElementById('get-started')`, 'the dark card');
-        await shot(dark, `${size}-dark-email`);
-        await dark.close();
-        await call('olive', 'PATCH', '/api/me', { themeMode: null });
+        await shotDark(tab, `${size}-dark-email`);
       }
       await press(tab, '[data-gs-row="email"] .sdk-open');
       expect(await until(tab, `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && /\\/admin[^ ]*#email/.test(f.src) && f.contentDocument && f.contentDocument.getElementById('mail-save'); return !!e && e.offsetParent !== null; })()`, 'Manage > Email'), `${size} owner: Set up email did not open Manage on Email`);
@@ -178,6 +211,8 @@ async function main() {
       }
       await tab.close();
     }
+    // A tool to look around with.
+    expect((await call('admin', 'POST', '/api/modules/bundled/todo/install', {})).status < 300 && (await call('admin', 'PATCH', '/api/modules/todo', { enabled: true })).status === 200, 'To-do was not installed');
     const made = await call('olive', 'POST', '/api/spaces', { name: 'Portugal' });
     const space = made.json.space.id;
 
@@ -189,7 +224,98 @@ async function main() {
       let tab = await open(size, who);
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the member\'s card'), `${size} member: no card`);
       let v = await look(tab);
-      expect(v && !v.groups.length && v.rows.join(' ') === 'profile:open app:open', `${size} member: ${JSON.stringify(v)}`);
+      expect(v && v.groups.join('|') === 'Set up 0 of 5|Join in 0 of 3' && v.rows.join(' ') === 'devices:open profile:open notices:open mode:open app:open hello:open around:open friend:open', `${size} member: ${JSON.stringify(v)}`);
+      // Opening the row and looking is no choice: it stays open until a switch is set.
+      await press(tab, '[data-gs-row="notices"] .sdk-open');
+      const frame = (hash, id) => `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && new RegExp('/profile[^ ]*${hash}').test(f.src) && f.contentDocument && f.contentDocument.getElementById('${id}'); return !!e && e.offsetParent !== null; })()`;
+      expect(await until(tab, frame('#notices', 'notice-bell-title'), 'Profile > Notices'), `${size} member: Choose your notices did not open Profile on Notices`);
+      await tab.eval('window.closeProfileOverlay()');
+      await sleep(800);
+      expect((await look(tab)).rows.includes('notices:open'), `${size} member: only looking ticked the notices`);
+      await press(tab, '[data-gs-row="notices"] .sdk-open');
+      await until(tab, frame('#notices', 'notice-bell-title'), 'Profile > Notices again');
+      await tab.eval(`(document.getElementById('page-overlay-frame').contentDocument.querySelector('input[data-notice="added"][data-way="bell"]').click(), true)`);
+      expect(await until(tab, `document.getElementById('page-overlay-frame').contentDocument.getElementById('notice-status').textContent === 'Saved'`, 'Saved'), `${size} member: the switch was not saved`);
+      await tab.eval('window.closeProfileOverlay()');
+      expect(await until(tab, `document.querySelector('[data-gs-row="notices"]')?.dataset.state === 'done'`, 'the notices ticked'), `${size} member: the notices are not ticked once a switch is set`);
+      // The camera and microphone: refused, camera-less, closed without an answer, then working. Only "It works" ticks the row.
+      expect(v.starts.join() === 'devices Start', `${size} member: Start is on ${v.starts}`);
+      await gum(tab, ['audio', 'video'], 'NotAllowedError');
+      expect(await openCheck(tab), `${size} member: Start did not open the camera check`);
+      expect(await until(tab, `!document.querySelector('.device-check .sdk-error').hidden`, 'the blocked sentence'), `${size} blocked: nothing is said`);
+      let c = await check(tab);
+      expect(!c.works && c.again && c.error === 'Your browser is blocking the microphone and camera. Allow them from the icon beside the address, then press Try again.', `${size} blocked: ${JSON.stringify(c)}`);
+      await shot(tab, `${size}-light-check-blocked`);
+      // Allowed since: Try again.
+      await gum(tab, [], '');
+      await press(tab, '.device-check-again');
+      expect(await until(tab, `(() => { const v = document.querySelector('.device-check-video'); return !v.hidden && v.videoWidth > 0 && Number(document.querySelector('.device-check-meter').getAttribute('aria-valuenow')) > 0 && !document.querySelector('dialog[open] [data-ok]').disabled; })()`, 'picture and meter'), `${size} check: ${JSON.stringify(await check(tab))}`);
+      c = await check(tab);
+      expect(c.video && c.works && !c.error && c.cameras > 0 && c.mics > 0 && c.sideways <= 0 && c.right, `${size} check: ${JSON.stringify(c)}`);
+      await shot(tab, `${size}-light-check`);
+      await shotDark(tab, `${size}-dark-check`);
+      await answer(tab, '.sdk-dialog-foot [data-close]');
+      await sleep(400);
+      expect(await letGo(tab), `${size} check: closing it kept the camera or microphone on`);
+      expect((await look(tab)).rows.includes('devices:open'), `${size} check: closing it ticked the row`);
+      // No camera: the microphone is enough.
+      await gum(tab, ['video'], 'NotFoundError');
+      await openCheck(tab);
+      expect(await until(tab, `!document.querySelector('dialog[open] [data-ok]').disabled`, 'the microphone alone'), `${size} no camera: It works stays off`);
+      c = await check(tab);
+      expect(!c.video && c.works && c.error === 'No camera found. Your microphone is enough.', `${size} no camera: ${JSON.stringify(c)}`);
+      await answer(tab, '[data-ok]');
+      expect(await until(tab, `document.querySelector('[data-gs-row="devices"]')?.dataset.state === 'done'`, 'the check ticked'), `${size} check: It works did not tick the row`);
+      expect(await letGo(tab), `${size} check: It works kept the microphone on`);
+      // Light or dark: Cancel chooses nothing; Dark is applied, kept and ticked.
+      // (A Tab holds its page to the mode it was opened in: let it follow the page, so a pick shows.)
+      await tab.eval(`(Object.defineProperty(window, '__shotsMode', { configurable: true, get: () => document.documentElement.dataset.themeMode }), true)`);
+      await press(tab, '[data-gs-row="mode"] .sdk-open');
+      expect(await until(tab, `!!document.querySelector('dialog[open] [data-choice="dark"]')`, 'the choices'), `${size} mode: no choices`);
+      expect(await tab.eval(`[...document.querySelectorAll('dialog[open] [data-choice]')].map((b) => b.textContent).join()`) === 'Light,Dark,Default', `${size} mode: the choices`);
+      await shot(tab, `${size}-light-mode`);
+      await answer(tab, '.sdk-dialog-foot [data-close]');
+      await sleep(300);
+      expect((await look(tab)).rows.includes('mode:open'), `${size} mode: Cancel ticked the row`);
+      await press(tab, '[data-gs-row="mode"] .sdk-open');
+      await until(tab, `!!document.querySelector('dialog[open] [data-choice="dark"]')`, 'the choices again');
+      await answer(tab, '[data-choice="dark"]');
+      expect(await until(tab, `document.querySelector('[data-gs-row="mode"]')?.dataset.state === 'done'`, 'the mode ticked'), `${size} mode: Dark did not tick the row`);
+      const kept = { shown: await tab.eval(`document.documentElement.dataset.themeMode`), account: (await call(who, 'GET', '/api/me')).json.user.themeMode };
+      expect(kept.shown === 'dark' && kept.account === 'dark', `${size} mode: Dark is not applied and kept: ${JSON.stringify(kept)}`);
+      // Say hello: Start's row takes the person to the space's chat, ready to type; the message ticks it.
+      await go(tab, '/');
+      await until(tab, `!!document.querySelector('[data-gs-row="hello"] .sdk-open')`, 'Say hello');
+      await press(tab, '[data-gs-row="hello"] .sdk-open');
+      expect(await until(tab, `document.body.classList.contains('in-space') && document.activeElement?.id === 'chat-input' && document.activeElement.offsetParent !== null`, 'the chat'), `${size} member: Say hello did not open the chat, ready to type`);
+      await shot(tab, `${size}-light-hello`);
+      await tab.cdp.send('Input.insertText', { text: 'Hello all' }, tab.sid);
+      for (const type of ['keyDown', 'keyUp']) await tab.cdp.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined }, tab.sid);
+      const state = async (id) => (await call(who, 'GET', '/api/today')).json.getStarted.rows.find((r) => r.id === id).state;
+      const becomes = async (id) => { for (let i = 0; i < 40; i++) { if (await state(id) === 'done') return true; await sleep(250); } return false; };
+      expect(await becomes('hello'), `${size} member: a message did not tick Say hello`);
+      // Look around: into the space; opening a tool there is what ticks it.
+      await menu(tab, size, true);
+      await until(tab, `!document.body.classList.contains('in-space') && !!document.querySelector('[data-gs-row="around"] .sdk-open')`, 'Home again');
+      expect(await state('around') === 'open', `${size} member: Look around is ticked before a tool was opened`);
+      await press(tab, '[data-gs-row="around"] .sdk-open');
+      expect(await until(tab, `document.body.classList.contains('in-space') && !!document.querySelector('.sdk-door')`, 'the space'), `${size} member: Look around did not open the space`);
+      await sleep(1200);
+      expect(await state('around') === 'open', `${size} member: the Dashboard alone ticked Look around`);
+      await press(tab, '.sdk-door');
+      expect(await becomes('around'), `${size} member: opening a tool did not tick Look around`);
+      // Add a friend: Members, where asking ticks it.
+      await menu(tab, size, true);
+      await until(tab, `!document.body.classList.contains('in-space') && !!document.querySelector('[data-gs-row="friend"] .sdk-open')`, 'Home again');
+      await press(tab, '[data-gs-row="friend"] .sdk-open');
+      expect(await until(tab, `(() => { const docs = [document, ...[...document.querySelectorAll('iframe')].map((f) => f.contentDocument).filter(Boolean)]; return docs.some((d) => /members/.test(d.location.pathname) || d.getElementById('members-list')); })()`, 'Members'), `${size} member: Add a friend did not open Members`);
+      const oliveKey = (await call('olive', 'GET', '/api/me')).json.user.key;
+      expect((await call(who, 'POST', `/api/members/${oliveKey}/request`)).status === 200, `${size}: the request was refused`);
+      expect(await becomes('friend'), `${size} member: asking did not tick Add a friend`);
+      await go(tab, '/');
+      await sleep(500);
+      if (!await tab.eval(`!!document.getElementById('get-started') && !document.body.classList.contains('in-space')`)) await menu(tab, size, true);
+      expect(await until(tab, `!!document.querySelector('[data-gs-row="friend"][data-state="done"]')`, 'the card after joining in'), `${size} member: the card after joining in`);
       // Skip folds it, the focus stays in the card.
       await press(tab, '[data-gs-skip="app"]');
       expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'skipped'`, 'the skipped row'), `${size} member: Skip did nothing`);
@@ -224,7 +350,7 @@ async function main() {
       expect(await until(tab, `!document.getElementById('page-overlay-frame').hidden && /\\/profile/.test(document.getElementById('page-overlay-frame').src)`, 'Profile'), `${size} member: Start did not open Profile`);
       expect((await call(who, 'PUT', '/api/me/images/profile', PNG, 'image/png')).status === 200, `${size}: the picture was refused`);
       await tab.eval('window.closeProfileOverlay()');
-      expect(await until(tab, `!!document.getElementById('get-started-done')`, 'All set'), `${size} member: with nothing left there is no All set`);
+      if (!await until(tab, `!!document.getElementById('get-started-done')`, 'All set')) throw new Error(`${size} member: with nothing left there is no All set: ${JSON.stringify((await call(who, 'GET', '/api/today')).json.getStarted.rows.map((r) => [r.id, r.state]))}; ${failures.join(' | ')}`);
       v = await tab.eval(`(() => { const b = document.getElementById('get-started-done').getBoundingClientRect(); const x = document.getElementById('get-started-close').getBoundingClientRect(); const t = document.getElementById('get-started-title').getBoundingClientRect(); return { beside: x.left >= t.left && x.top < t.bottom, card: !!document.getElementById('get-started'), inside: x.right <= b.right }; })()`);
       expect(v.beside && v.inside && !v.card, `${size} member: All set is ${JSON.stringify(v)}`);
       const scene = await tab.eval(`({ bunting: !!document.querySelector('#get-started-done [data-bunting]'), skipped: getComputedStyle(document.querySelector('#get-started-done [data-piece="app"]')).display, done: document.querySelector('#get-started-done [data-piece="profile"]').dataset.on })`);
@@ -246,7 +372,7 @@ async function main() {
       expect(await menu(tab, size, true) === 'Get started', `${size} member: the menu's entry is not plain with nothing left`);
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the finished list'), `${size} member: the finished list does not open`);
       v = await look(tab);
-      expect(v && v.starts.length === 0 && v.doneOpens === 0 && v.head === '2 of 2 done', `${size} member: the finished list is ${JSON.stringify(v)}`);
+      expect(v && v.starts.length === 0 && v.doneOpens === 0 && v.head === '8 of 8 done', `${size} member: the finished list is ${JSON.stringify(v)}`);
       await tab.close();
     }
 
@@ -254,7 +380,7 @@ async function main() {
     const emailRow = async () => (await call('olive', 'GET', '/api/today')).json.getStarted.rows.find((r) => r.id === 'email').state;
     expect(await emailRow() === 'open', 'the email row is not open with no account');
 
-    // With mail set up, the app row says so and leads to Profile > Notices; the row itself still installs.
+    // With mail set up, Add your email is there and opens Profile > Notices, where the address is set; the app row offers no link.
     const mail = { server: 'smtp.example.com', port: 587, security: 'starttls', user: 'mailer', password: 'mail-account-pw', from: 'no-reply@example.com' };
     expect((await call('olive', 'PUT', '/api/mail', mail)).status === 200, 'the mail account was not saved');
     expect(await emailRow() === 'done', 'the email row is not done once an account is saved');
@@ -262,28 +388,19 @@ async function main() {
       const who = `kim${size}`;
       await person(who, 'Kim Reed', 'member');
       const tab = await open(size, who);
-      expect(await until(tab, `!!document.querySelector('[data-gs-notices]')`, 'the Notices link'), `${size} mail: no Notices link`);
-      const row = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="app"]'); const t = r.querySelector('.sdk-row-title'); return { title: t.textContent, cut: t.scrollWidth > t.clientWidth + 1, sideways: document.documentElement.scrollWidth - innerWidth, links: document.querySelectorAll('[data-gs-notices]').length }; })()`);
-      expect(row.title === 'Get the app and choose your notices' && !row.cut && row.sideways <= 0 && row.links === 1, `${size} mail: ${JSON.stringify(row)}`);
+      expect(await until(tab, `!!document.querySelector('[data-gs-row="address"]')`, 'Add your email'), `${size} mail: no Add your email row`);
+      const v = await look(tab);
+      expect(v.rows.join(' ') === 'devices:open profile:open address:open notices:open mode:open app:open friend:open' && v.sideways <= 0, `${size} mail: ${JSON.stringify(v)}`);
+      expect(v.titles.join('|') === 'Test your camera and microphone|Set up your profile|Add your email|Choose your notices|Choose light or dark|Get the app|Add a friend', `${size} mail: the titles are ${v.titles}`);
+      const cut = await tab.eval(`[...document.querySelectorAll('#get-started .sdk-row-title')].filter((t) => t.scrollWidth > t.clientWidth + 1).length`);
+      expect(!cut && await tab.eval(`![...document.querySelectorAll('#get-started a, #get-started button')].some((e) => e.textContent === 'Notices')`), `${size} mail: ${cut} titles cut, or a Notices link is left`);
+      expect(await until(tab, `!!document.querySelector('.get-started-scene > svg')`, 'the picture') && (await look(tab)).pieces.includes('address:no'), `${size} mail: the address piece is not an outline`);
       await shot(tab, `${size}-light-mail-on`);
       if (process.env.GS_SHOTS) {
-        await call(who, 'PATCH', '/api/me', { themeMode: 'dark' });
-        const dark = await open(size, who, '/', 'dark');
-        await until(dark, `!!document.querySelector('[data-gs-notices]')`, 'the dark card');
-        await shot(dark, `${size}-dark-mail-on`);
-        await dark.close();
-        await call(who, 'PATCH', '/api/me', { themeMode: null });
+        await shotDark(tab, `${size}-dark-mail-on`);
       }
-      await press(tab, '[data-gs-row="app"] .sdk-open');
-      expect(await until(tab, `!!document.querySelector('dialog[open]')`, 'how to install'), `${size} mail: the app row no longer installs`);
-      await go(tab, '/');
-      await until(tab, `!!document.querySelector('[data-gs-notices]')`, 'the card again');
-      await press(tab, '[data-gs-notices]');
-      expect(await until(tab, `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && /\\/profile[^ ]*#notices/.test(f.src) && f.contentDocument && f.contentDocument.getElementById('notice-by-email'); return !!e && e.offsetParent !== null; })()`, 'Profile > Notices'), `${size} mail: Notices did not open Profile on Notices`);
-      // A skipped row keeps the way there.
-      await call(who, 'PATCH', '/api/me/get-started', { skip: 'app' });
-      await go(tab, '/');
-      expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'skipped' && !!document.querySelector('[data-gs-notices]')`, 'the skipped row'), `${size} mail: the skipped row lost Notices`);
+      await press(tab, '[data-gs-row="address"] .sdk-open');
+      expect(await until(tab, `(() => { const f = document.getElementById('page-overlay-frame'); const e = !f.hidden && /\\/profile[^ ]*#notices/.test(f.src) && f.contentDocument && f.contentDocument.getElementById('notice-email'); return !!e && e.offsetParent !== null; })()`, 'the address field'), `${size} mail: Add your email did not open Profile on the address`);
       await tab.close();
     }
     // The same server with a Google app (the check's fake Google behind it): signing in from Manage over Home.
