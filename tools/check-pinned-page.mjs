@@ -4,7 +4,7 @@
  * real browser against a throwaway seeded server (tools/shots.mjs; no LiveKit, so a pinned project with a call live is check-left-column's
  * pure case). At 1280 (the column) and 390 (the phone drawer, by touch), as one member with six projects, one of which needs her (an overdue to-do):
  *   - every card and row has a "..." menu with Pin; the pinned project leaves its group for Pinned, over Needs you, in pin order;
- *   - a pinned project that needs her shows once, in Pinned, still a big card with its count, and Needs you says "Nothing else needs you";
+ *   - a pinned project that needs her shows once, in Pinned, still a big card with its count, and Needs you says "1 pinned above needs you";
  *     a quiet one is a short row, shown in full under the pointer, nothing over it;
  *   - three pinned: Pin is off with "Unpin one first."; Unpin puts a project back; with none there is no Pinned group;
  *   - the pins are kept on the server (a reload, the other width, the Calendar page) and are hers alone; Today's own read is unchanged;
@@ -152,11 +152,11 @@ try {
     assert.equal(await h(), 44, 'and short again');
   });
 
-  await test('1280: a pinned project that needs her shows once, in Pinned, still big with its count; Needs you says so', async () => {
+  await test('1280: a pinned project that needs her shows once, in Pinned, still big with its count; Needs you says so, with how many', async () => {
     await pick(wide, id[BIRCH], 'Pin');
     await away(wide);
     const c = await column(wide);
-    assert.deepEqual([c.pin, c.pins, c.need, c.needs, c.nothing], ['Pinned 2', [CEDAR, `${BIRCH} (big)`], 'Needs you 0', [], 'Nothing else needs you'], JSON.stringify(c));
+    assert.deepEqual([c.pin, c.pins, c.need, c.needs, c.nothing], ['Pinned 2', [CEDAR, `${BIRCH} (big)`], 'Needs you 0', [], '1 pinned above needs you'], JSON.stringify(c));
     assert.equal(await wide.eval(`document.querySelectorAll(${JSON.stringify(cardSel(id[BIRCH]))}).length`), 1, 'once');
     assert.equal(await wide.eval(`document.querySelector(${JSON.stringify(`${cardSel(id[BIRCH])} .sdk-space-card-count`)}).textContent`), '1', 'its count');
     assert.equal(await wide.eval(`document.querySelector('#space-nav-all .space-nav-mark').textContent`), '1 needs you', 'All projects still counts it');

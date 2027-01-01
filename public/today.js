@@ -360,11 +360,14 @@ function thenHtml(needs, next, mentions = []) {
   const list = more && needsOpen
     ? '<div class="sdk-list-group today-needs" id="today-needs" data-group="needs">'
       + '<h4 class="visually-hidden" id="today-needs-title">Everything that needs you</h4>'
-      + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-needs-title">${needs.map((r, i) => rowHtml(r, i)).join('')}</ul></div>`
+      + `<ul class="sdk-list today-list" data-joined data-wrap aria-labelledby="today-needs-title">${needs.map((r, i) => rowHtml(r, i)).join('')}</ul></div>`
     : '';
+  // One or two rows leave the card room beside the next step, so their titles are read whole (data-wrap); a third row would then
+  // make Then the taller card and open a hole in the next step, so three keep to one line each (stacked, style.css wraps them all).
+  const wrap = named.length + picked.length < 3 ? ' data-wrap' : '';
   const html = '<div class="sdk-card sdk-list-group today-then" id="today-then">'
     + '<h3 class="sdk-group-head today-then-head" id="today-then-title">Then</h3>'
-    + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-then-title">${named.map(mentionHtml).join('')}${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
+    + `<ul class="sdk-list today-list" data-joined${wrap} aria-labelledby="today-then-title">${named.map(mentionHtml).join('')}${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
     + all
     + '</div>';
   return { html, list };

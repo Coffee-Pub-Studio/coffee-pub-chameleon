@@ -291,6 +291,10 @@ A person on the Members page is one shared card, `.sdk-card-member` in a `.sdk-m
 
 **The thin track** is `.sdk-journey[data-thin]` (`public/sdk/system.css`, "the thin track"): the phone's 2px line, wanted anywhere and at any width. It is the status strip's track (the Journey bar family) with the names, dates and gaps left off: each phase's band is a 2px line (`--jr-line`) in its own tint at 55% (28% once past), the phase being lived is the strong one (its own tint, solid) and a 7px dot (`--jr-dot`) stands at today. It is not a stop for the keyboard and is hidden from a screen reader; the card's link says the phase.
 
+**A segment's least width** (`journeyLayout`) is room for its name and dates when every phase can have that, else for its whole name with its icon, else for its whole name alone (the icon is left off), so a long phase's days never cut another's name while all the names fit. Only a track too narrow for all the names cuts them.
+
+**A joined list in a card** (`.sdk-list[data-joined]` run to the card's sides, Today's Then) is clipped to the card's rounded corners. `data-wrap` on the list reads each row's title and second line whole. Then sets it with one or two rows (a third would make it the taller of the two cards); at 900px and below, where the cards are stacked, every Then row is read whole.
+
 **`journeyBands`** (`public/journey-layout.js`, beside `journeyLayout`) is the one drawing of a laid-out track, for the status strip and for Home's cards: `journeyBands(doc, segments, lay, { focus })` returns one `.sdk-band` or `.sdk-gap` element for each segment, with its state, its phase's colour as `--tint`, its name and dates as the layout says they fit, the work's fill and the line at today. `focus: false` leaves the bands out of the keyboard and out of the accessibility tree, as the cards need. A fix to how a track is drawn goes there once. Home lays each card's track out at its own width with a least of 6px per segment and 3px per gap, and again when the list's width changes.
 
 ## The Dashboard
