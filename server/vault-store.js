@@ -6,7 +6,7 @@
 //   <bytes folder>/space-<space id>/<file id>.thumb   its small picture, made by the page
 //   <bytes folder>/space-<space id>/.part-<random>    an upload still arriving (or cut off by a restart)
 //   DATA_DIR/modules/<module id>/library/space-<space id>.json   the records: { <file id>: record }, so a backup carries them
-//   DATA_DIR/modules/<module id>/library/space-<space id>.shares.json   its share links (hashes only), beside them
+//   DATA_DIR/modules/<module id>/library/space-<space id>.shares.json   its share links (each token as its hash and sealed), beside them
 // The bytes folder is VAULT_DIR/<environment slug> (index.js decides it; DATA_DIR/vault by default, outside the in-app
 // backups). Nothing a person sends names a path: a space id and a file id are checked against their patterns, and a
 // file's own name lives only in its record. Every write of a record or a thumbnail goes to a temp file first and is

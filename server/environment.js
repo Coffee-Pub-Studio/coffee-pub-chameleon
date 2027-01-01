@@ -371,11 +371,12 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
   const moduleUploads = new ModuleUploads(modules.dir);
   // A space's library files: their bytes in the vault folder, their records beside the module's data.
   // How a public link's token is kept sealed beside its hash, so its maker can copy the address again (server/share-links.js):
-  // one way for the Vault's share links, shared pages and booking pages.
-  const sealing = {
-    seal: (token) => (secretsKey ? auth.encryptSecret(token, secretsKey()) : null),
-    open: (sealed) => (secretsKey ? auth.decryptSecret(sealed, secretsKey()) : null),
-  };
+  // one way for the Vault's share links, shared pages and booking pages. Without a key (a test that gives none) nothing is
+  // sealed: a link is made and opens as ever, and its address can't be copied again.
+  const sealing = secretsKey ? {
+    seal: (token) => auth.encryptSecret(token, secretsKey()),
+    open: (sealed) => auth.decryptSecret(sealed, secretsKey()),
+  } : {};
   const vault = new VaultStore({ bytesDir: vaultDir || path.join(dataDir, 'vault'), modulesDir: modules.dir, onBytes: onVaultBytes, spaceExists: (id) => Boolean(store.spaceById(id)), budgetMs: vaultSweepMs, sealing });
   // Once, with counts, only when something was found.
   {
