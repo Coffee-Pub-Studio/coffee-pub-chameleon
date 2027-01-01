@@ -1077,6 +1077,20 @@ function firstEntry(menu) {
 // bell's list marks them all read. A page opened over a call (?from=space) asks for the count once and
 // leaves the live stream to the call page underneath.
 const unreadByModule = {};
+// Chat's notices that this person has not seen the message of (GitHub #2304): { id, about: { space, message, why } }, newest first. Reading the
+// bell leaves them; seeMentions, or the message going, takes them off. `app:mentions` says they changed.
+let chatNotices = [];
+export const waitingMentions = (spaceId) => chatNotices.filter((n) => n.about.space === spaceId);
+function setChatNotices(list) {
+  const next = (Array.isArray(list) ? list : []).filter((n) => n && n.about?.kind === 'chat' && !n.seen).map((n) => ({ id: n.id, about: n.about }));
+  if (JSON.stringify(next) === JSON.stringify(chatNotices)) return;
+  chatNotices = next;
+  document.dispatchEvent(new CustomEvent('app:mentions'));
+}
+export function seeMentions(ids) {
+  setChatNotices(chatNotices.filter((n) => !ids.includes(n.id)));
+  return api('POST', '/api/notifications/read', { seen: ids }).catch(() => {});
+}
 
 function paintUnread() {
   paintBell();
@@ -1127,6 +1141,14 @@ const setupHrefOf = (n) => (typeof n.href === 'string' && /^\/\?setup=[A-Za-z0-9
 // space's Agents view at that line (space.js takes
 // app:open-agent-review when it can show it without leaving; otherwise the address does it).
 const reviewHrefOf = (n) => (typeof n.href === 'string' && /^\/\?agents=[A-Za-z0-9_-]{1,64}(#(ask|change)-[a-f0-9]{1,32})?$/.test(n.href) ? n.href : '');
+// A message that names them or answers them (href "/?chat=<space>#message-<id>"): Chat opens at it, in place where the space page is
+// (app:open-chat), else by the address.
+const chatHrefOf = (n) => (typeof n.href === 'string' && /^\/\?chat=[A-Za-z0-9_-]{1,64}#message-[A-Za-z0-9_-]{1,64}$/.test(n.href) ? n.href : '');
+function openChatHref(href) {
+  const url = new URL(href, location.origin);
+  if (!askSpacePage('app:open-chat', { space: url.searchParams.get('chat'), message: url.hash.slice('#message-'.length) })) return;
+  goTop(href);
+}
 // Over a call (Profile or Manage in the space page's frame) the space page is the parent: it takes the event, the frame
 // is never sent to a page the server refuses to frame. True when nobody took it.
 function askSpacePage(name, detail) {
@@ -1141,6 +1163,10 @@ function openReviewHref(href) {
   const url = new URL(href, location.origin);
   const detail = { space: url.searchParams.get('agents'), ask: /^#ask-/.test(url.hash) ? url.hash.slice(5) : '', change: /^#change-/.test(url.hash) ? url.hash.slice(8) : '' };
   if (!askSpacePage('app:open-agent-review', detail)) return;
+  goTop(href);
+}
+// To an address, in the page on top.
+function goTop(href) {
   let win = window;
   try {
     if (window.top.location.origin === window.location.origin) win = window.top;
@@ -1156,6 +1182,7 @@ export function openAsk(href) {
     const url = new URL(href, location.origin);
     openSetup(url.searchParams.get('setup'), url.hash);
   } else if (reviewHrefOf({ href })) openReviewHref(href);
+  else if (chatHrefOf({ href })) openChatHref(href);
   else window.location.href = href;
 }
 // A friend request, a new friend or a missed call (href "/members"): the notice opens the Members page.
@@ -1166,10 +1193,17 @@ function noticeHtml(n) {
   const iconClass = icon.includes(' ') ? icon : `fa-solid fa-${icon}`;
   const when = noticeTime(n.at);
   const tab = manageTabOf(n);
-  const setup = setupHrefOf(n);
+  const setup = setupHrefOf(n) || chatHrefOf(n);
   const review = reviewHrefOf(n);
   const place = placeHrefOf(n);
   return `<li class="bell-notice"${tab ? ` data-manage="${escapeHtml(tab)}" role="link" tabindex="0"` : setup ? ` data-setup="${escapeHtml(setup)}" role="link" tabindex="0"` : review ? ` data-review="${escapeHtml(review)}" role="link" tabindex="0"` : place ? ` data-place-href="${escapeHtml(place)}" role="link" tabindex="0"` : ''}><i class="${escapeHtml(iconClass)} fa-fw bell-notice-icon" aria-hidden="true"></i><span class="bell-notice-text"><strong>${escapeHtml(n.title || '')}</strong>${n.body ? `<span class="bell-notice-body">${escapeHtml(n.body)}</span>` : ''}<span class="bell-notice-from">${escapeHtml(n.moduleName || n.module || '')}${when ? ` · ${escapeHtml(when)}` : ''}</span></span></li>`;
+}
+function noteArrived(n) {
+  if (addToOpenNotices(n)) return; // the open list shows it, read
+  unreadByModule[n.module] = (unreadByModule[n.module] || 0) + 1;
+  paintUnread();
+  if (n.about?.kind === 'friend' && n.about.step === 'asked') showFriendAsk(n);
+  else showToast(n);
 }
 // A notice that arrives while the list is open goes to its top, read at once (the list is what reads them). True when
 // it was shown there.
@@ -1195,7 +1229,8 @@ export async function refreshNotices() {
   try {
     const res = await fetch('/api/notifications');
     if (!res.ok) return;
-    const { byModule, asks } = await res.json();
+    const { byModule, asks, notifications } = await res.json();
+    setChatNotices(notifications);
     for (const key of Object.keys(unreadByModule)) unreadByModule[key] = 0;
     Object.assign(unreadByModule, byModule || {});
     setAsksWaiting(asks);
@@ -1471,7 +1506,7 @@ function showToast(n) {
     ms: 9000,
     onOpen: () => {
       if (manageTabOf(n)) return openManage(manageTabOf(n));
-      if (setupHrefOf(n)) { openAsk(setupHrefOf(n)); return; }
+      if (setupHrefOf(n) || chatHrefOf(n)) { openAsk(n.href); return; }
       if (reviewHrefOf(n)) { openReviewHref(reviewHrefOf(n)); return; }
       if (placeHrefOf(n)) { openDestination(placeHrefOf(n)); return; }
       // The call page handles opening a space module's panel; anything else goes to the module's page.
@@ -1654,6 +1689,7 @@ async function startNotifications() {
     if (!res.ok) return;
     const first = await res.json();
     Object.assign(unreadByModule, first.byModule);
+    setChatNotices(first.notifications);
     setAsksWaiting(first.asks);
     paintUnread();
   } catch {
@@ -1721,16 +1757,20 @@ async function startNotifications() {
     src.addEventListener('notification', (ev) => {
       try {
         const n = JSON.parse(ev.data);
+        if (chatHrefOf(n)) {
+          setChatNotices([n, ...chatNotices]);
+          // The message itself comes on another stream: a moment for it to be drawn, and no toast for one that is being read.
+          setTimeout(() => { if (chatNotices.some((x) => x.id === n.id)) noteArrived(n); }, 400);
+          return;
+        }
         if (reviewHrefOf(n)) refreshNotices(); // a new ask from an agent: its count comes with the counts
-        if (addToOpenNotices(n)) return; // the open list shows it, read
-        unreadByModule[n.module] = (unreadByModule[n.module] || 0) + 1;
-        paintUnread();
-        if (n.about?.kind === 'friend' && n.about.step === 'asked') showFriendAsk(n);
-        else showToast(n);
+        noteArrived(n);
       } catch {
         // ignore a malformed event
       }
     });
+    // Notices changed with nothing new to say: a message that named me was deleted or edited, or I saw it on another page.
+    src.addEventListener('notices', () => refreshNotices());
   };
   connect();
   // The page is leaving: close the stream, so a page kept in the browser's back-forward cache holds no connection (the

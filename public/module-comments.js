@@ -17,10 +17,11 @@
 // (the safe subset Chat uses), into a div of its own. No comment text is logged or put in an attribute.
 import { openHostMenu } from '/host-menu.js';
 import { confirmDialog } from '/confirm.js';
+import { createMentionPicker, highlightMentions, nameInWords } from '/mentions.js';
 import { makePortrait, profilePortraitUrl } from '/space-people.js';
 import {
   cleanCommentThread, commentMarks, commentSections, commentSummary, commentAgo, commentRights, commentActions, commentMayMove, commentSay, commentNewer,
-  cleanCommentTarget, mentionAt, mentionOptions, mentionInsert, mentionKeys, commentCount, COMMENT_LIMITS,
+  cleanCommentTarget, mentionKeys, commentCount, COMMENT_LIMITS,
 } from '/module-chrome.js';
 
 const portraitOf = (key) => profilePortraitUrl(key);
@@ -198,29 +199,8 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
     const box = el('div', 'cm-text');
     const md = win.hostText && typeof win.hostText.markdown === 'function' ? win.hostText.markdown : null;
     if (md) box.innerHTML = md(c.text); else box.textContent = c.text;
-    const names = c.mentions.map(nameOf).filter(Boolean).sort((a, b) => b.length - a.length);
-    if (names.length) chipNames(box, names);
+    highlightMentions(box, c.mentions.map((key) => ({ name: nameOf(key), you: key === rights.key })));
     return box;
-  }
-  function chipNames(box, names) {
-    const walker = doc.createTreeWalker(box, 4 /* SHOW_TEXT */);
-    const texts = [];
-    while (walker.nextNode()) texts.push(walker.currentNode);
-    const re = new RegExp(`@(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'gu');
-    for (const node of texts) {
-      if (node.parentNode.closest('code, a')) continue;
-      const s = node.nodeValue;
-      let at = 0;
-      let m;
-      let frag = null;
-      re.lastIndex = 0;
-      while ((m = re.exec(s))) {
-        frag = frag || doc.createDocumentFragment();
-        frag.append(s.slice(at, m.index), el('span', 'cm-mention', { text: m[0] }));
-        at = m.index + m[0].length;
-      }
-      if (frag) { frag.append(s.slice(at)); node.replaceWith(frag); }
-    }
   }
   const moreButton = (label, items) => {
     const b = el('button', 'mf-icon-btn cm-more', { type: 'button', 'aria-label': label, 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
@@ -234,12 +214,9 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
   function writeBox({ key, label, placeholder, action, onSend, onCancel = null, rows = 2 }) {
     const form = el('form', 'cm-box', { novalidate: true });
     const d = draftOf(key);
-    const area = el('textarea', 'cm-input', { rows, maxlength: COMMENT_LIMITS.text, 'aria-label': label, placeholder, autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', enterkeyhint: 'send' });
+    const area = el('textarea', 'cm-input', { rows, maxlength: COMMENT_LIMITS.text, 'aria-label': label, placeholder, autocomplete: 'off', enterkeyhint: 'send' });
     area.dataset.key = key;
     area.value = d.text;
-    const listId = `cm-pick-${key.replace(/[^a-z0-9]/gi, '')}`;
-    const pick = el('ul', 'cm-pick', { role: 'listbox', id: listId, 'aria-label': 'People to mention', hidden: true });
-    area.setAttribute('aria-controls', listId);
     const send = el('button', 'mf-btn mf-btn-primary cm-send', { type: 'submit' });
     send.append(icon('paper-plane'), el('span', 'mf-word', { text: action }));
     const row = el('div', 'cm-box-row');
@@ -255,63 +232,23 @@ export function createCommentsColumn({ shell, api, moduleId, spaceId, tell, load
     area.readOnly = wait;
     if (wait) area.setAttribute('aria-busy', 'true');
     send.disabled = wait || !d.text.trim();
-    form.append(area, pick, row);
+    form.append(area, row);
     const say = problems.get(bk);
     if (say) form.append(el('p', 'cm-error', { role: 'alert', text: say }));
 
-    let options = [];
-    let at = -1;
-    let trigger = null;
-    const closePick = () => { pick.hidden = true; pick.textContent = ''; options = []; at = -1; trigger = null; area.setAttribute('aria-expanded', 'false'); area.removeAttribute('aria-activedescendant'); };
-    const mark = () => {
-      [...pick.children].forEach((li, i) => { li.setAttribute('aria-selected', String(i === at)); li.classList.toggle('is-on', i === at); });
-      if (at >= 0) area.setAttribute('aria-activedescendant', `${listId}-${at}`);
-    };
-    const choose = (i) => {
-      const p = options[i];
-      if (!p || !trigger) return;
-      const r = mentionInsert(area.value, trigger, area.selectionStart, p.name);
-      area.value = r.text;
-      d.text = r.text;
-      d.picked.set(p.key, p.name.replace(/\s+/g, ' ').trim().slice(0, COMMENT_LIMITS.name));
-      closePick();
-      send.disabled = !d.text.trim();
-      area.focus();
-      area.setSelectionRange(r.caret, r.caret);
-    };
-    const look = async () => {
-      trigger = mentionAt(area.value, area.selectionStart);
-      if (!trigger) return closePick();
-      if (!people.length) { try { people = await loadPeople(); } catch { people = []; } }
-      const now2 = mentionAt(area.value, area.selectionStart);
-      if (!now2 || now2.start !== trigger.start) return;
-      options = mentionOptions(people, trigger.query, rights.key);
-      pick.textContent = '';
-      if (!options.length) return closePick();
-      options.forEach((p, i) => {
-        const li = el('li', 'cm-pick-row', { role: 'option', id: `${listId}-${i}`, 'aria-selected': 'false' });
-        li.append(makePortrait(doc, { key: p.key, name: p.name }, 20, { portraitUrl: portraitOf, profileUrl: portraitOf }), el('span', 'cm-pick-name', { text: p.name }));
-        li.addEventListener('mousedown', (e) => { e.preventDefault(); choose(i); });
-        pick.append(li);
-      });
-      at = 0;
-      pick.hidden = false;
-      area.setAttribute('aria-expanded', 'true');
-      mark();
-    };
+    const picker = createMentionPicker({
+      area,
+      people: async () => { if (!people.length) people = await loadPeople(); return people; },
+      self: () => rights.key,
+      onPick: (p) => d.picked.set(p.key, nameInWords(p.name)),
+    });
     const grow = () => { area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight + 2, 200)}px`; };
-    area.addEventListener('input', () => { d.text = area.value; send.disabled = busy.has(bk) || !d.text.trim(); grow(); look(); });
-    area.addEventListener('click', look);
-    area.addEventListener('blur', () => win.setTimeout(() => { if (doc.activeElement !== area) closePick(); }, 120));
+    area.addEventListener('input', () => { d.text = area.value; send.disabled = busy.has(bk) || !d.text.trim(); grow(); });
     area.addEventListener('compositionstart', () => { typing = true; });
     area.addEventListener('compositionend', () => { typing = false; if (dirty) { dirty = false; draw(); } });
     area.addEventListener('keydown', (e) => {
       if (e.isComposing) return;
-      if (!pick.hidden && options.length) {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); at = (at + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length; mark(); return; }
-        if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(at); return; }
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePick(); return; }
-      }
+      if (picker.key(e)) return;
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); }
     });
     form.addEventListener('submit', (e) => {

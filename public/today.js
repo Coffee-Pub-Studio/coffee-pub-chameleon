@@ -106,7 +106,7 @@ function greetingWords(nowMs = Date.now()) {
 }
 // "6 things need you across 3 spaces, 1 late. 2 spaces are on pace and 1 is ahead." The counts are the read's: Needs you, and each
 // space row's pace (`phases.pace.state`). '' before the first answer or for a person in no space.
-function summaryHtml(needs, on, spaces) {
+function summaryHtml(needs, on, spaces, mentions = 0) {
   const b = (t) => `<b>${escapeHtml(t)}</b>`;
   const spaceWords = (n) => plural(n, word('space'), word('space', { many: true }));
   const out = [];
@@ -114,6 +114,8 @@ function summaryHtml(needs, on, spaces) {
     const where = new Set(needs.map((r) => r.space && r.space.id).filter(Boolean));
     const late = needs.filter((r) => r.why === 'overdue').length;
     out.push(`${b(plural(needs.length, 'thing', 'things'))} ${needs.length === 1 ? 'needs' : 'need'} you${where.size > 1 ? ` across ${b(spaceWords(where.size))}` : ''}${late ? `, ${b(`${late} late`)}` : ''}.`);
+  } else if (mentions) {
+    out.push(`${b(plural(mentions, 'message', 'messages'))} ${mentions === 1 ? 'waits' : 'wait'} for you.`);
   } else if (on.length) {
     out.push(`Nothing needs you right now, and ${b(plural(on.length, 'thing is', 'things are'))} on today.`);
   } else out.push('Nothing needs you right now.');
@@ -321,6 +323,19 @@ function sameRow(a, b) {
   return false;
 }
 const THEN = 3; // the most Then lines under the next step
+const MENTIONS = 2; // the most of them that are Chat messages for the person (the read's `mentions`), first
+// "Lee mentioned you", then where and what was said, and when: one line until the message is seen (GitHub #2304).
+function mentionHtml(m) {
+  const sub = [m.space && m.space.name, m.text].filter(Boolean).join(' · ');
+  const at = new Date(m.at);
+  const today = at.toDateString() === new Date().toDateString();
+  const when = Number.isNaN(at.getTime()) ? '' : at.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' });
+  return `<li><a class="sdk-row today-then-row" href="${escapeHtml(m.href)}" data-mention="${escapeHtml(m.why)}">`
+    + `<span class="sdk-card-icon" aria-hidden="true"><i class="fa-solid fa-${m.why === 'reply' ? 'reply' : 'at'}"></i></span>`
+    + `<span class="sdk-row-main"><span class="sdk-row-title">${escapeHtml(m.title)}</span><span class="sdk-row-sub">${escapeHtml(sub)}</span></span>`
+    + `<span class="sdk-row-meta">${escapeHtml(when)}</span>`
+    + '<i class="fa-solid fa-chevron-right fa-fw today-row-go" aria-hidden="true"></i></a></li>';
+}
 let needsOpen = false; // "All N that need you" is open: the whole of Needs you under Then
 // "Then": up to three rows after the next step (Needs you first, then what is still on today; never the next step's own row),
 // each with its status and its space's context. When Needs you holds more than the next step and these lines show, "All N that need
@@ -329,13 +344,14 @@ let needsOpen = false; // "All N that need you" is open: the whole of Needs you 
 // Then is a card like the next step beside it (the shared .sdk-card; Thomas, 2026-12-18: "Then" is the same card as the hero, its
 // label inside it), the disclosure at its foot (`html`). The opened list is returned apart (`list`), so it runs under both cards at the full
 // width and the two cards keep one height.
-function thenHtml(needs, next) {
-  const picked = rows.map((r, i) => ({ r, i }))
+function thenHtml(needs, next, mentions = []) {
+  const named = mentions.slice(0, MENTIONS);
+  const picked = next === undefined ? [] : rows.map((r, i) => ({ r, i }))
     .filter(({ r }) => !sameRow(r, next) && (r.why !== 'on' || onState(r) !== 'past'))
-    .slice(0, THEN);
-  if (!picked.length) return { html: '', list: '' };
+    .slice(0, THEN - named.length);
+  if (!picked.length && !named.length) return { html: '', list: '' };
   const shown = picked.filter(({ r }) => r.why !== 'on').length + (needs.some((r) => sameRow(r, next)) ? 1 : 0);
-  const more = needs.length > shown;
+  const more = next !== undefined && needs.length > shown;
   if (!more) needsOpen = false;
   const all = more
     ? `<button class="btn btn-small btn-quiet today-then-all" type="button" id="today-then-all" aria-expanded="${needsOpen}" aria-controls="today-needs">`
@@ -348,7 +364,7 @@ function thenHtml(needs, next) {
     : '';
   const html = '<div class="sdk-card sdk-list-group today-then" id="today-then">'
     + '<h3 class="sdk-group-head today-then-head" id="today-then-title">Then</h3>'
-    + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-then-title">${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
+    + `<ul class="sdk-list today-list" data-joined aria-labelledby="today-then-title">${named.map(mentionHtml).join('')}${picked.map(({ r, i }) => rowHtml(r, i, true)).join('')}</ul>`
     + all
     + '</div>';
   return { html, list };
@@ -548,16 +564,18 @@ function draw(data) {
       + `${briefOn ? briefHtml() : ''}</div>`;
   } else if (briefOn) html = briefHtml();
   // Then: what comes after the next step, beside it (under it on a narrow screen); the opened "All N" list under both.
-  const then = data.next && data.next.text ? thenHtml(needs, nextRow) : { html: '', list: '' };
-  if (html || then.html) html = `<div class="today-focus"${then.html ? ' data-then' : ''}><div class="today-lead">${html}</div>${then.html}${then.list}</div>`;
+  // The messages that wait for the person head it, with a next step or without one.
+  const mentions = Array.isArray(data.mentions) ? data.mentions : [];
+  const then = thenHtml(needs, data.next && data.next.text ? nextRow : undefined, mentions);
+  if (html || then.html) html = `<div class="today-focus"${then.html && html ? ' data-then' : ''}>${html ? `<div class="today-lead">${html}</div>` : ''}${then.html}${then.list}</div>`;
   // The week: the Late column (the overdue rows) and the next seven days across the spaces, under the next step and Then; nothing when
   // it holds nothing. The separate Needs you, Today and New since lists left Home (Thomas, 2026-12-18, the second layout pass): the next
   // step, Then (with "All N that need you"), the week's Late and Today columns and the space cards ("N new since Tue") say them, and the
   // space cards come straight after the week.
   html += weekHtml(data.week, needs);
-  if (!needs.length && !on.length && !data.start && !(data.next && data.next.text)) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
+  if (!needs.length && !on.length && !mentions.length && !data.start && !(data.next && data.next.text)) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
   drawGetStarted(() => { body.innerHTML = getStartedHtml() + html; });
-  paintHead({ summary: (data.start && data.start.reason === 'no-spaces') || (starting && !needs.length && !on.length) ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : []) });
+  paintHead({ summary: (data.start && data.start.reason === 'no-spaces') || (starting && !needs.length && !on.length && !mentions.length) ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : [], mentions.length) });
   // The first answer rises in once (style.css, .today-body[data-enter]); a later read is drawn in place, still.
   if (!entered) {
     entered = true;
@@ -567,7 +585,7 @@ function draw(data) {
   // The start slot (onboarding's seam): no spaces, or spaces with nothing in them yet.
   if (data.start && !starting) {
     const none = data.start.reason === 'no-spaces';
-    start.innerHTML = `<p class="sdk-empty-line" data-reason="${escapeHtml(data.start.reason)}"><i class="fa-solid fa-${none ? 'door-open' : 'mug-hot'}" aria-hidden="true"></i> ${none ? `You're not in any ${escapeHtml(word('space', { many: true }))} yet.` : 'Nothing needs you today.'}</p>`;
+    start.innerHTML = `<p class="sdk-empty-line" data-reason="${escapeHtml(data.start.reason)}"><i class="fa-solid fa-${none ? 'door-open' : 'mug-hot'}" aria-hidden="true"></i> ${none ? `You're not in any ${escapeHtml(word('space', { many: true }))} yet.` : mentions.length ? 'Nothing else needs you today.' : 'Nothing needs you today.'}</p>`;
     start.hidden = false;
   } else {
     start.replaceChildren();
@@ -664,6 +682,7 @@ function onClick(event) {
   // A click meant for a new tab or window is the browser's.
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
+  if (link.dataset.mention !== undefined) { openAsk(link.getAttribute('href')); return; }
   go(link.dataset.week !== undefined ? weekEntries[Number(link.dataset.week)] : rows[Number(link.dataset.row)]);
 }
 // Open a row: its object in its space (as a tile opens one), an ask where it is answered (as the bell opens it), or its space
@@ -717,6 +736,7 @@ export function initToday(h = {}) {
   document.addEventListener('visibilitychange', look);
   window.addEventListener('pagehide', () => { if (was && loaded) { was = false; mark({}); } });
   document.addEventListener('app:notification', () => { if (homeShown()) refreshToday(); });
+  document.addEventListener('app:mentions', () => { if (homeShown()) refreshToday(); });
   document.addEventListener('app:presence', () => { if (homeShown()) refreshToday(); }); // the cards' faces and call dots come from Today's read
   if (was) refreshToday();
 }

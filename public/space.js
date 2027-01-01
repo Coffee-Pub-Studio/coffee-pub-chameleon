@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk, waitingMentions, seeMentions } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
@@ -32,6 +32,7 @@ import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, late
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { keepArranged } from '/chat-list.js';
+import { EVERYONE, createMentionPicker, highlightMentions, namedIn, waitingWords } from '/mentions.js';
 import { editOffer, quoteButton, createChatAbout, createLatest, jumpTo } from '/chat-about.js';
 import { createTypingSender, createTypingList, createTypingRow, writingMessage } from '/chat-typing.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
@@ -2594,10 +2595,12 @@ function syncRail() {
   // Both of Chat's views count: the Discussion's unread messages and the Assistant's new results (GitHub #203).
   const total = unread + assistantNew;
   const badge = columnEl.querySelector('#side-column-rail-unread');
-  badge.hidden = total === 0;
-  badge.textContent = total > 9 ? '9+' : String(total);
+  const named = mentionsHere(); // for me by name: "@1" in the count's place
+  const count = named.length || total;
+  badge.hidden = count === 0;
+  badge.textContent = `${named.length ? '@' : ''}${count > 9 ? '9+' : count}`;
   const btn = columnEl.querySelector('#side-column-rail-chat');
-  const said = total ? `Chat, ${total} unread` : 'Chat';
+  const said = ['Chat', total ? `${total} unread` : '', waitingWords(named)].filter(Boolean).join(', ');
   btn.setAttribute('aria-label', said);
   btn.dataset.tip = said;
   // The call's icon beside it (plan-workspaces.md, decision 18): there while the call area is, a dot while on the call, and
@@ -6336,6 +6339,8 @@ function storedEntry(m, { local = false } = {}) {
     const kept = preview ? cleanKept(m.kept) : null;
     if (kept) entry.kept = kept;
     if (Number.isFinite(m.edited)) entry.edited = true;
+    const mentions = mentionsOf(m.mentions);
+    if (mentions.length) entry.mentions = mentions;
     // What it answers (GitHub #2305): { id, who, text } as the server reads it now, or null once that is gone for everyone.
     if (m.quote !== undefined) entry.quote = quoteOf(m.quote);
   }
@@ -6346,6 +6351,9 @@ function storedEntry(m, { local = false } = {}) {
   }
   return entry;
 }
+// Who a message names (GitHub #2304), [{ key, who }], and the names set as marks in its words: mine filled.
+const mentionsOf = (list) => (Array.isArray(list) ? list : []).filter((p) => p && typeof p.key === 'string' && typeof p.who === 'string' && p.who).map((p) => ({ key: p.key, who: p.who }));
+const markMentions = (body, entry) => highlightMentions(body, entry.mentions.map((p) => ({ name: p.who, you: Boolean(me?.key) && !guestMode && entry.by !== me.key && (p.key === me.key || p.key === EVERYONE) })));
 // A reply's quote as this page keeps it. `gone`: nothing to show; the id stays when this page knows it, in case it comes back.
 function quoteOf(q) {
   if (!q || !chatIdOk(q.id)) return { id: '', gone: true };
@@ -6358,11 +6366,35 @@ function quoteOf(q) {
 }
 // Tell the server what was just said, and which message it answers: it keeps it and tells everyone on the live stream. Returns the stored message;
 // throws when it was not taken (the server's sentence, or the network's).
+// Who can be named in this space's chat, for the @ list (GET /api/spaces/:id/chat/people): asked once an "@" is typed, and again after a
+// minute. The server decides again when the message is sent.
+let chatPeople = { space: '', at: 0, list: null, asking: null };
+const pickedNames = new Map(); // key -> name, chosen from the list: which of two people with one name
+const mayMentionHere = () => Boolean(currentSpace && me?.key) && !guestMode && !guestToken && me.role !== 'guest' && canDo('chat') && canDo('chatRead');
+async function loadChatPeople() {
+  const space = currentSpace?.id || '';
+  if (chatPeople.space !== space) { chatPeople = { space, at: 0, list: null, asking: null }; pickedNames.clear(); }
+  const mine = chatPeople;
+  if (!mine.list || Date.now() - mine.at > 60000) {
+    mine.asking ||= api('GET', `/api/spaces/${encodeURIComponent(space)}/chat/people`).then(({ people, everyone }) => {
+      mine.list = [...people, ...(everyone && people.length ? [{ key: EVERYONE, name: 'everyone', hint: `Tells ${people.length} ${people.length === 1 ? 'person' : 'people'}` }] : [])];
+      mine.at = Date.now();
+    }).catch(() => {}).finally(() => { mine.asking = null; });
+    if (!mine.list) await mine.asking;
+  }
+  return (mine.list || []).map((p) => (p.key !== EVERYONE && presenceUsers.size && !presenceUsers.get(p.key)?.online ? { ...p, hint: 'Away' } : p));
+}
+// What a message sends of them: every name of the list that stands in the words. Nothing when no list was asked for: nobody was named, and
+// an edit keeps the names it has.
+function mentionsIn(text) {
+  if (!mayMentionHere() || !chatPeople.list || chatPeople.space !== currentSpace.id) return {};
+  return { mentions: namedIn(text, chatPeople.list, pickedNames) };
+}
 async function postChatMessage(text, replyTo = '') {
   if (!currentSpace) throw new Error('');
   // A guest is shown by the name on their pass (the server reads it from there).
   const q = guestToken ? `?${new URLSearchParams({ guest: guestToken, pass: guestPass })}` : '';
-  const { message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat${q}`, replyTo ? { text, replyTo } : { text });
+  const { message } = await api('POST', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat${q}`, { text, ...(replyTo ? { replyTo } : {}), ...mentionsIn(text) });
   if (!message?.id) throw new Error('');
   return message;
 }
@@ -6558,6 +6590,7 @@ function applyClearNotice(data) {
 // arrived -- fills #messages with whatever this space already said, so it
 // reads as "still here" rather than the chat looking wiped on every rejoin.
 async function renderChatHistory(spaceId) {
+  paintMentions(); // this space's, not the last one's
   let history;
   let serverCleared = 0;
   try {
@@ -6682,7 +6715,7 @@ function editEntry(entry) {
 }
 async function saveEdit(entry, text) {
   if (!currentSpace) throw new Error('');
-  const { message } = await api('PATCH', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}`, { text });
+  const { message } = await api('PATCH', `/api/spaces/${encodeURIComponent(currentSpace.id)}/chat/${entry.id}`, { text, ...mentionsIn(text) });
   applyEdit(entry, message);
   if (!entry.preview || entry.preview.at || entry.visibility === 'private') return;
   entry.previewAsked = true; // a link it did not have: its page is read, as for a new message
@@ -6693,6 +6726,8 @@ async function saveEdit(entry, text) {
 function applyEdit(entry, m) {
   entry.text = String(m.text || '');
   entry.edited = Number.isFinite(m.edited);
+  const mentions = mentionsOf(m.mentions);
+  if (mentions.length) entry.mentions = mentions; else delete entry.mentions;
   const preview = cleanPreview(m.preview);
   if (preview?.url !== entry.preview?.url) {
     if (preview) entry.preview = preview; else delete entry.preview;
@@ -6741,6 +6776,65 @@ function openQuoted(id) {
   if (!node.getClientRects().length) chatInput.setView('discussion');
   jumpTo($('messages'), node);
 }
+
+// The messages here that name or answer me and that I have not seen (brand.js, waitingMentions; GitHub #2304): "@1" on Chat's place in the
+// rail, the phone's tabs and the Layout menu, until each has been in sight.
+function mentionsHere() {
+  return currentSpace && !currentSpace.isAside && !guestMode ? waitingMentions(currentSpace.id) : [];
+}
+// Whether a message is in front of the reader: drawn, in the part of the list that shows, on a page in view, with nothing over it (Home, a
+// page over the space, the Dashboard, a module).
+function messageInSight(id) {
+  const node = chatMessageNode(id);
+  const doc = node?.ownerDocument;
+  if (!node || doc.hidden || document.hidden || !node.getClientRects().length) return false;
+  const at = node.getBoundingClientRect();
+  const list = $('messages').getBoundingClientRect();
+  const top = Math.max(at.top, list.top);
+  const bottom = Math.min(at.bottom, list.bottom);
+  if (bottom - top < Math.min(at.height, 24)) return false;
+  return Boolean(doc.elementFromPoint((Math.max(at.left, list.left) + Math.min(at.right, list.right)) / 2, (top + bottom) / 2)?.closest('.message') === node);
+}
+function lookForMentions() {
+  const seen = mentionsHere().filter((n) => messageInSight(n.about.message));
+  if (seen.length) seeMentions(seen.map((n) => n.id));
+}
+let mentionsTimer = null; // only while some wait: whatever uncovers the message, it is noticed
+function paintMentions() {
+  const here = mentionsHere();
+  canvas.setBuiltinNamed('chat', here.length, waitingWords(here));
+  syncRail();
+  clearInterval(mentionsTimer);
+  mentionsTimer = here.length ? setInterval(lookForMentions, 300) : null;
+}
+document.addEventListener('app:mentions', paintMentions);
+// To one message of a space's chat, entering the space when I am not in it: from the bell, a toast, Home or the address.
+async function openChatAt(spaceId, messageId) {
+  if (!entered || currentSpace?.id !== spaceId) await joinInvitedSpace(spaceId, 'module'); // not onto its Dashboard
+  if (!entered || currentSpace?.id !== spaceId) return;
+  returnToCanvas();
+  hideDashboard();
+  if (!canDo('chatRead')) return;
+  toggleChat(true);
+  canvas.showBuiltin('chat'); // open already, behind another view on a phone
+  for (let i = 0; i < 50 && currentSpace?.id === spaceId && !chatMessageNode(messageId); i += 1) await new Promise((done) => { setTimeout(done, 100); }); // the history is still on its way
+  if (currentSpace?.id !== spaceId) return;
+  openQuoted(messageId);
+  const opened = waitingMentions(spaceId).filter((n) => n.about.message === messageId);
+  if (opened.length && chatMessageNode(messageId)) seeMentions(opened.map((n) => n.id)); // gone to on purpose: seen, a toast over it or not
+}
+document.addEventListener('app:open-chat', (event) => {
+  const { space, message } = event.detail || {};
+  if (!space || !chatIdOk(message)) return;
+  event.preventDefault();
+  closePageOver();
+  openChatAt(space, message);
+});
+const chatAddress = (search, hash) => {
+  const space = new URLSearchParams(search).get('chat') || '';
+  const m = /^#message-([A-Za-z0-9_-]{1,64})$/.exec(hash);
+  return m && /^[A-Za-z0-9_-]{1,64}$/.test(space) ? { space, message: m[1] } : null;
+};
 
 // A message's time ("7:40 AM"), beside its name; the menu's heading has the day too (messageStamp).
 function messageTime(at) {
@@ -7337,6 +7431,7 @@ function messageEl(entry, own) {
     body.className = 'message-body text';
     if (entry.kind === 'command') look = chatInput.commandLook(entry);
     body.innerHTML = renderMarkup(entry.kind ? entry.text : stripSummaryMarkers(entry.text));
+    if (entry.mentions) markMentions(body, entry);
     if (entry.edited) {
       const mark = document.createElement('span');
       mark.className = 'message-edited';
@@ -9373,6 +9468,7 @@ const chatInput = attachChatInput({
   openObject: (ref) => openAttentionTarget(ref.module, ref),
   pictureBlob: (entry) => pictureBlob(entry),
   addPicture: () => $('chat-file').click(),
+  mayMention: mayMentionHere,
   canAddPicture: () => canDo('sendPictures'),
   conversation: () => (inAside() ? { hint: privateWords(asideSaid(asideNow())).hint } : null),
   // Chat in sight: open, and not behind the column's collapsed rail.
@@ -9406,6 +9502,15 @@ paintChatConn();
 document.addEventListener('chat-tools-changed', () => fitChatChrome());
 askInChat = (input) => chatInput.askAbout(input);
 attachInChat = (input) => chatInput.attach(input);
+const mentionPicker = createMentionPicker({
+  area: $('chat-input'),
+  people: loadChatPeople,
+  self: () => me?.key || '',
+  when: () => mayMentionHere() && chatInput.view() === 'discussion' && (inAside() || !$('chat-input').value.startsWith('/')),
+  onPick: (p) => pickedNames.set(p.key, p.name),
+  portraitUrl: spacePortraitUrl,
+});
+$('chat-input').addEventListener('input', () => { if ($('chat-input').value.includes('@') && mayMentionHere()) loadChatPeople(); }); // a name pasted or typed out counts too
 $('chat-input').addEventListener('input', () => typingSender.typed(typingTarget()));
 // Sent, cleared, a command put in the box (each resizes it), or the other view (its tools are painted again).
 document.addEventListener('chat-tools-changed', checkTyping);
@@ -9459,6 +9564,7 @@ $('chat-form').addEventListener('submit', async (event) => {
 let chatShift = false;
 $('chat-input').addEventListener('keydown', (event) => {
   chatShift = event.shiftKey;
+  if (mentionPicker.key(event)) return;
   if (event.key === 'Escape' && pendingPics.length) { event.preventDefault(); clearPendingPics(); return; }
   if (event.key === 'Escape' && !$('chat-about').hidden && chatAbout.cancel()) { event.preventDefault(); event.stopPropagation(); return; }
   if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
@@ -9470,6 +9576,7 @@ $('chat-input').addEventListener('blur', () => { chatShift = false; });
 $('chat-input').addEventListener('beforeinput', (event) => {
   if ((event.inputType !== 'insertLineBreak' && event.inputType !== 'insertParagraph') || chatShift || event.isComposing) return;
   event.preventDefault();
+  if (mentionPicker.isOpen()) { mentionPicker.pick(); return; }
   $('chat-form').requestSubmit();
 });
 // The line above the box takes its room from the list: a reader at the end stays there.
@@ -10529,7 +10636,7 @@ function mergeChatHistory(history) {
       // Already shown: its words, what it quotes or its reactions may have changed while this page was away.
       const shown = chatLog.find((e) => e.id === entry.id);
       if (shown && !shown.kind && !shown.picture) {
-        if (shown.text !== entry.text) applyEdit(shown, { text: entry.text, edited: entry.edited ? 1 : undefined, preview: entry.preview });
+        if (shown.text !== entry.text || JSON.stringify(shown.mentions) !== JSON.stringify(entry.mentions)) applyEdit(shown, { text: entry.text, mentions: entry.mentions, edited: entry.edited ? 1 : undefined, preview: entry.preview });
         if (entry.quote && (shown.quote?.gone !== entry.quote.gone || shown.quote?.text !== entry.quote.text)) { shown.quote = entry.quote; repaintBody(shown); }
       }
       if (shown && shown.visibility !== 'private') setEntryReactions(shown, entry.reactions || []);
@@ -10844,6 +10951,7 @@ async function init() {
   // module whose follow control it is (the `follows` ask, space-setup.js), which asks for the list.
   const linkBack = setupAsked ? null : linkReturnAddress(location.search);
   const reviewAsked = setupAsked || linkBack ? null : reviewAddress(location.search, location.hash);
+  const chatAsked = setupAsked || linkBack || reviewAsked ? null : chatAddress(location.search, location.hash);
   const invited = /^#join=([a-z0-9]{4,16})(?:&(dashboard))?$/.exec(location.hash);
   const openAsked = readOpenAddress(location.hash);
   let entering = null; // the join or setup just started: the welcome note waits for it, so it never opens over it
@@ -10872,6 +10980,12 @@ async function init() {
     rest.delete('agents');
     history.replaceState(null, '', `${location.pathname}${rest.toString() ? `?${rest}` : ''}`);
     entering = openReviewFor(reviewAsked.space, reviewAsked.ask, reviewAsked.change);
+  } else if (chatAsked && !guestMode) {
+    // A message from the bell or Home (GitHub #2304): "/?chat=<space>#message-<id>", put back at once too.
+    const rest = new URLSearchParams(location.search);
+    rest.delete('chat');
+    history.replaceState(null, '', `${location.pathname}${rest.toString() ? `?${rest}` : ''}`);
+    entering = openChatAt(chatAsked.space, chatAsked.message);
   } else if (!guestMode && rememberedSpace()) {
     // A reload: back into the space this tab was in. Joining checks it is still there; presence
     // does not have to have answered first.

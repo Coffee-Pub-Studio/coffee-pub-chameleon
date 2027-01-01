@@ -391,6 +391,20 @@ class ModuleHooks extends EventEmitter {
     if (changed) this.write(this.notificationsFile, this.notifications);
   }
 
+  // The person has seen what these notices are about (Chat's mentions, GitHub #2304): `seen` and read. Opening the bell reads a
+  // notice and does not say that. True when something changed.
+  markSeen(userKey, ids) {
+    let changed = false;
+    for (const n of this.notifications[userKey] || []) {
+      if (n.seen || !ids.includes(n.id)) continue;
+      n.seen = true;
+      n.read = true;
+      changed = true;
+    }
+    if (changed) this.write(this.notificationsFile, this.notifications);
+    return changed;
+  }
+
   // Takes the host's notices of this person that `test(about)` says a newer one stands in for (an older "added" about the
   // same space, say), read or not, so one that was settled and later fits again never comes back beside the new one.
   withdraw(userKey, test) {

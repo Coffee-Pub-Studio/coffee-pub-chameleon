@@ -641,7 +641,7 @@ export function phoneFold(list, { popped = false } = {}) {
 const hasEntry = (t) => Boolean(t) && !(t.element && typeof t.onClick !== 'function' && !t.href);
 // A phone tab's id: its module (`module:<id>`) or built-in (`builtin:<id>`), as canvas.js draws it.
 const tabKey = (tab) => (!tab ? null : tab.dataset.builtin ? `builtin:${tab.dataset.builtin}` : `module:${tab.dataset.module}`);
-const unreadOf = (tab) => parseInt(tab.querySelector('.sdk-badge-micro')?.textContent || '0', 10) || 0;
+const unreadOf = (tab) => parseInt((tab.querySelector('.sdk-badge-micro')?.textContent || '0').replace('@', ''), 10) || 0;
 
 // Each bar's fold: its "..." (`more`), the ids folded into it, the folded tabs (the phone's tab bar) and what was last
 // picked from its menu.

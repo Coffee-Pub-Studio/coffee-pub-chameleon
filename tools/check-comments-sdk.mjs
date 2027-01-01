@@ -520,7 +520,7 @@ else {
         addOff: Boolean(c.querySelector('.cm-add') && c.querySelector('.cm-add').disabled), addShown: Boolean(c.querySelector('.cm-add')),
         errors: [...c.querySelectorAll('.cm-error')].map((e) => e.textContent), empty: (c.querySelector('.cm-empty') || {}).textContent || '',
         folds: [...c.querySelectorAll('.cm-fold')].map((f) => ({ text: f.textContent.trim(), open: f.getAttribute('aria-expanded') })),
-        pick: [...c.querySelectorAll('.cm-pick:not([hidden]) .cm-pick-name')].map((e) => e.textContent),
+        pick: [...c.querySelectorAll('.mention-menu .mention-name')].map((e) => e.textContent),
         focus: a ? (a.dataset.key || a.getAttribute('aria-label') || a.className || a.tagName) : '',
         wide: document.documentElement.scrollWidth - window.innerWidth, bodyWide: c.querySelector('.mf-comments-body').scrollWidth - c.querySelector('.mf-comments-body').clientWidth,
         past: ctl.filter((e) => { const b = r(e); return b.r > cb.right + 0.5 || b.l < cb.left - 0.5; }).length,

@@ -29,6 +29,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
   "week": [ { "...": "see The week" } ],
   "changed": [ { "...": "see Changed" } ],
   "notices": [ { "...": "see Notices" } ],
+  "mentions": [ { "id": "n1", "title": "Lee mentioned you", "text": "@Mia can you bring the tickets?", "at": "2026-10-15T09:01:00.000Z", "why": "mention", "href": "/?chat=s1#message-m1", "space": { "id": "s1", "name": "Lisbon", "icon": "folder" } } ],
   "spaces": [ { "...": "see The space rows" } ],
   "start": null,
   "counts": { "todo": { "open": 12, "late": 2 } },
@@ -47,6 +48,7 @@ For a signed-in person's session. One request answers the whole page: Today, the
 | `week` | The next seven days, today first, entries by day. See The week. |
 | `changed` | What is new, a space at a time. At most 50. See Changed. |
 | `notices` | The person's unread bell notices. At most 50. See Notices. |
+| `mentions` | The Chat messages that name the person or answer one of theirs, and that they have not seen, newest first, at most 10: `{ id, title, text, at, why, href, space: { id, name, icon } }`. `why` is `mention`, `reply` or `everyone`; `text` is the message as it reads now; `id` is the notice's. Opening the bell leaves them, seeing the message takes them off (`POST /api/notifications/read` with `seen`). Home shows the newest two at the top of Then. Not in the agent read. |
 | `spaces` | One row for each space the person is in and may enter, in the order Home draws them. At most 100. See The space rows. |
 | `counts` | The left column's numbers. See Counts. |
 | `brief` | `true` when the person may use **Brief me** (see below); the page draws the button only then. |

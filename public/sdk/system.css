@@ -4823,6 +4823,8 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 /* The page's menu has no 360px cap: the Layout menu's Show list (a switch and a description for each module) is longer than that and
    was never scrolled; it takes what the window gives. */
 .host-menu { max-height: calc(100dvh - var(--space-6)); }
+/* Chat's command list and the @ list: over the page or a module's frame, so here and not in style.css. */
+.chat-command-menu { position: fixed; z-index: var(--z-menu); }
 .sdk-menu { position: fixed; z-index: var(--z-popover); }
 .sdk-menu-flyout { margin-left: var(--space-0); }
 
@@ -4885,6 +4887,12 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 
 /* The chat command row is words only (a command and what it does): it wraps rather than running past the menu. */
 .chat-command-item { white-space: normal; }
+
+/* The @ list (mentions.js): the same menu and rows, a face, the name and a quiet word at the end. */
+.mention-menu .chat-command-item { flex-wrap: nowrap; }
+.mention-menu .mention-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-menu .mention-name b { font-weight: var(--weight-strong); }
+.mention-menu .mention-everyone { flex: none; width: 24px; text-align: center; color: var(--text-muted); }
 
 :is(.sdk-menu-item, .host-menu-item, .chat-command-item, .sdk-kind-option):hover {
   background: var(--menu-hover);
@@ -9043,17 +9051,15 @@ dialog.sdk-bottom-sheet:not([open]) { display: none; }
 .cm-text code { padding: 0 var(--space-1); border-radius: var(--radius-min); background: var(--fill-hover); font-size: var(--text-12); }
 .cm-text a { color: var(--text-accent); }
 .cm-mention { padding: 0 var(--space-1); border-radius: var(--radius-min); background: var(--fill-selected); color: var(--text-selected); }
+/* The reader's own name (or @everyone) is filled; in a bubble of one's own a name takes the bubble's ink. */
+.cm-mention.mention-you { background: var(--accent-fill); color: var(--text-on-accent); font-weight: var(--weight-medium); }
+.message.own .cm-mention { background: color-mix(in srgb, var(--ink-neutral) 14%, transparent); color: inherit; font-weight: var(--weight-medium); }
 .cm-deleted { margin: 0; color: var(--text-muted); font-style: italic; }
 .cm-newer { margin: 0; font-size: var(--text-12); }
 .cm-link { padding: 0; border: 0; background: transparent; color: var(--text-accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .cm-box { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .cm-input { box-sizing: border-box; width: 100%; min-height: calc(var(--mf-ctl-h) + var(--space-2)); max-height: 200px; resize: none; }
 .cm-box-row, .cm-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.cm-pick { margin: 0; padding: var(--space-1); max-height: 180px; overflow: auto; border: 1px solid var(--edge-field); border-radius: var(--radius-medium); background: var(--surface-menu); list-style: none; }
-.cm-pick[hidden] { display: none; }
-.cm-pick-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--mf-ctl-h); padding: 0 var(--space-2); border-radius: var(--radius-small); cursor: pointer; }
-.cm-pick-row:hover, .cm-pick-row.is-on { background: var(--fill-selected); color: var(--text-selected); }
-.cm-pick-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :root[data-phone] :is(.cm-quote, .cm-fold) { min-height: var(--mf-hit); }
 .mf-comments :is(button, textarea):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 @media print { .mf-comments { display: none !important; } }
