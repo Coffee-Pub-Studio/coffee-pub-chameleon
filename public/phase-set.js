@@ -199,7 +199,7 @@ export function phaseSetEditor(root, { set: first, rule, icons, openMenu, word, 
         <span class="sdk-phase-set-colour"><input type="text" data-colour value="${esc(p.color)}"></span>
         <input type="text" class="sdk-phase-set-label" data-label maxlength="${LABEL_MAX}" autocomplete="off" value="${esc(p.label)}" aria-label="Name of phase ${i + 1}">
         <span class="sdk-phase-set-tags"><span class="sdk-chip-tag" data-phase-tag="now" data-tone="info" hidden>now</span><span class="sdk-chip-tag" data-phase-tag="main"${p.main && set.measure !== 'parallel' ? '' : ' hidden'}>main</span></span>
-        <span class="sdk-phase-set-tools">${moveButtonsHtml({ name: esc(p.label), top: i === 0, bottom: i === set.phases.length - 1 })}<button type="button" class="btn sdk-icon-btn btn-small" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(p.label)}" data-tip="More"><i class="fa-solid fa-ellipsis" aria-hidden="true"></i></button></span>
+        <span class="sdk-phase-set-tools">${moveButtonsHtml({ name: esc(p.label), top: i === 0, bottom: i === set.phases.length - 1 })}<button type="button" class="btn sdk-icon-btn btn-small" data-menu aria-haspopup="menu" aria-expanded="false" aria-label="More for ${esc(p.label)}" data-tip="More"><i class="fa-solid fa-ellipsis-vertical" aria-hidden="true"></i></button></span>
       </div>${body(p, i)}</li>`;
   // The names said to a screen reader, after a phase is renamed (its row is not drawn afresh, so the keyboard stays where it is).
   function nameRow(li) {
