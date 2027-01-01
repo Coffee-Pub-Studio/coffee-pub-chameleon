@@ -116,7 +116,7 @@ const { RecordsError, writtenByOthers, groupKeyOf: agentGroupKeyOf, directDelete
 const { createDeletePath, UNDO_WHY, keyOfChange } = require('./delete-path');
 const { partOf: objectPartOf, partKeysOf } = require('./object-parts');
 const { createMcp, isMcpPath, isToolCall, mcpTakesLarge } = require('./mcp');
-const { createOauth } = require('./oauth');
+const { createOauth, takeAddress, addressOfResource } = require('./oauth');
 const { DEFAULT_THEME, Store, NOTICE_KINDS, NOTICE_WAYS, StoreError, AGENT_CANT_BE, SLOTS, PARTICIPANT_SLOTS, CHARACTER_SLOTS, SPACE_PROFILES, SPACE_PROFILE_SLOTS, LEGACY_SLOTS, SITE_IMAGES, ROLE_PERMISSIONS, hasOwnerRights, IMAGE_TYPES, MAX_IMAGE_BYTES, randomToken, cleanText, cleanLogin, UNNAMED_ENVIRONMENT, MAX_EXTERNAL_CALENDARS, displayNameProblem, MAX_PINNED } = require('./store');
 // The phase timeline rule (plan-one-bar.md, step 1), the one copy the pages use too.
 const phaseRule = require('../public/phases.js');
@@ -2547,6 +2547,8 @@ function guestSvg(person) {
 // --- app -------------------------------------------------------------------
 
 const app = express();
+// An agent's own connector address, /mcp/<id>, is read as /mcp from here on (server/oauth.js, issue #2269).
+app.use((req, _res, next) => { if (agentTokensOn) takeAddress(req); next(); });
 app.disable('x-powered-by');
 // Trust only the proxies in front of us (TRUST_PROXY_HOPS), never `true`: with `true` req.ip is the leftmost
 // X-Forwarded-For address, which the client writes, so every per-address limit (sign-in, sign-up, guest chat) could be
@@ -4673,7 +4675,7 @@ const oauth = createOauth({
   mayApprove: (user) => Boolean(user) && !user.agent,
   environmentName: () => environmentCalled(),
   notForGuests: (name) => guestsCantConnect(name),
-  facts: (req, user, client) => connectFacts(req, user, client),
+  facts: (req, user, client, address) => connectFacts(req, user, client, address),
   approve: (req, user, body, appFacts) => approveConnection(req, user, body, appFacts),
   usable: (connection) => connectionUsable(connection),
   reused: (connection) => endConnection(connection, { reused: true }),
@@ -4738,7 +4740,8 @@ function wayInFor(req, env, token) {
   let why = null;
   if (!env.tokens.live(connection)) why = 'sign-in connection has reached its end';
   else if (!env.tokens.live(access)) why = 'sign-in access token has expired (the app should refresh it)';
-  else if (access.resource !== oauth.resourceOf(req)) why = 'sign-in access token was issued at another address';
+  // A tool call server/mcp.js sends back was matched to its address on the outer request, so only the environment is left to check.
+  else if (isToolCall(req) ? !oauth.resourceHere(req, access.resource) : access.resource !== oauth.resourceOf(req)) why = 'sign-in access token was issued at another address';
   else if (!isMcpPath(req.path) && !isToolCall(req)) why = 'sign-in access token used away from /mcp';
   return { record: connection, agent, why };
 }
@@ -7458,13 +7461,19 @@ function connectionUsable(connection) {
   const agent = connection ? store.userByKey(connection.user) : null;
   return Boolean(agent && agent.agent && !agent.off && env.tokens.live(connection) && agentTokensOn && store.settings.agents === true && (agent.kind !== 'setup' || setupAgentsOn()));
 }
+// Whether this agent is this person's own, for its connector address: their ordinary agent, or a set-up agent whose way in
+// they made last (who made the account, once it has none).
+const ownsAddress = (user, a) => (a.kind === 'setup' ? (currentEnvironment().tokens.wayInOf(a.key)?.madeBy || a.madeBy) === user.key : a.onBehalfOf === user.key);
 // What the approval page offers a person: whether agents are on, the kinds of agent they may make, their own agents to pick
 // from (each with its label, and whether it has a pasted token or a connection), the spaces they are in and the lifetimes. Set-up
 // agents only for an owner or the admin (plan-agent-owners.md, "The Connect screen"). `deletes`: whether any "Delete {objects}
 // without asking" row is ticked for agents, so the page's words on what it can do say so. `full`: why they can make no more
 // ordinary agents now, or null (`kinds` then leaves that kind out; their own can still be connected again). `again`: the key of the
 // agent this same app (`client`) last signed in as, when it is one of `agents`, else null. An agent's `spaces` are those it is in.
-function connectFacts(_req, user, client) {
+// A sign-in on an agent's own address (`address`, its id; `ownAddress`) goes by the address alone: `here` is this person's
+// agent that has it, `offHere` the name of theirs that has it and is off; someone else's and an unknown one are both neither,
+// and `again` is null, so the two read the same.
+function connectFacts(_req, user, client, address) {
   const setup = setupAgentsOn() && hasOwnerRights(user);
   const tokens = currentEnvironment().tokens;
   const full = agentsFull(user);
@@ -7473,7 +7482,10 @@ function connectFacts(_req, user, client) {
     agentsOn: store.settings.agents === true,
     kinds: [...(full ? [] : ['agent']), ...(setup ? ['setup'] : [])],
     full,
-    again: theirs.find((u) => u.client && u.client === client)?.key || null,
+    again: address ? null : theirs.find((u) => u.client && u.client === client)?.key || null,
+    ownAddress: Boolean(address),
+    here: (address && theirs.find((u) => u.address === address && ownsAddress(user, u))?.key) || null,
+    offHere: (address && store.users.find((u) => u.agent && u.off && u.address === address && ownsAddress(user, u))?.displayName) || null,
     agents: theirs.map((u) => ({ key: u.key, name: u.displayName, label: agentLabel(u), kind: agentKindOf(u), hasToken: Boolean(tokens.of(u.key, 'agent')), connected: Boolean(tokens.of(u.key, 'connection')), spaces: store.spacesListing(u.key).map((r) => r.id) })),
     spaces: store.spaces.filter((r) => userIsIn(user, r)).map((r) => ({ id: r.id, name: r.name, agentsOff: r.agentsOff === true })),
     deletes: store.agentDeleteRows().some((p) => store.roleSet('agent')[p.key] === true),
@@ -7553,7 +7565,7 @@ function approveConnection(req, user, body, appFacts) {
       if (gone.length) liveAccessChanged();
     }
   }
-  store.setAgentClient(agent.key, appFacts.client, { person: user.key, owner: hasOwnerRights(user) }); // last: an Allow that failed changes no agent's app
+  store.setAgentClient(agent.key, appFacts.client, { person: user.key, owner: hasOwnerRights(user), address: addressOfResource(appFacts.resource), mine: (a) => ownsAddress(user, a) }); // last: an Allow that failed changes no agent's app
   if (before && before.kind === 'connection') connectionLine(env, before, 'ended', user.key);
   connectionLine(env, connection, 'connected', user.key);
   endAgentAsks(); // what the earlier token or connection asked for ends with it
@@ -7562,12 +7574,13 @@ function approveConnection(req, user, body, appFacts) {
   return { connection };
 }
 // GET: { token: { id, createdAt, lifetime, expiresAt (null for never), lastUsedAt, lastAddress } } or { token: null }, and
-// `connection` (connectionView) or null: the agent has at most one of the two. Never a token or its hash.
+// `connection` (connectionView) or null: the agent has at most one of the two. Never a token or its hash. `address`: the id of
+// its own connector address (/mcp/<id>), or null.
 app.get('/api/users/:key/token', requireManagerOf, (req, res) => {
   const agent = agentNamed(req, res);
   if (!agent) return;
   const tokens = currentEnvironment().tokens;
-  res.set('Cache-Control', 'no-store').json({ token: tokenView(tokens.of(agent.key, 'agent')), connection: connectionView(tokens.of(agent.key, 'connection')) });
+  res.set('Cache-Control', 'no-store').json({ token: tokenView(tokens.of(agent.key, 'agent')), connection: connectionView(tokens.of(agent.key, 'connection')), address: agent.address || null });
 });
 // POST { expires? }: a new token, shown this once: 201 { token, lifetime, expiresAt }. `expires` is one of the LIFETIMES
 // words (30d when absent; at most 90d for someone who is not an owner); expiresAt is null for "never". Any earlier token of the agent ends.

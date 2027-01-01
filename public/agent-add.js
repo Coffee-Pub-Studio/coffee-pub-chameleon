@@ -70,7 +70,7 @@ export const setupFirstQuestion = (spaceWord) => `Use the chameleon tools. Which
 
 // What a person connects. Signing in needs no token; each of the others is a token with its own steps, and a name to start from.
 export const ROUTES = [
-  { id: 'signin', label: 'An app that signs in (Claude app)' },
+  { id: 'signin', label: 'An app that signs in (Claude, Codex, etc.)' },
   { id: 'code', label: 'Claude Code', name: 'Claude', where: 'This runs in a terminal on your own computer. Put the token only there, never in a chat.' },
   { id: 'form', label: 'Codex or another app with a form', name: 'Codex', where: "Put the token only in the app's own form, never in a chat." },
   { id: 'script', label: 'A script or other tool', name: 'Script', where: "Put the token only in your tool's own settings, never in a chat." },
@@ -136,7 +136,12 @@ function steps(...items) {
   for (const item of items.filter(Boolean)) { const [text, ...more] = [].concat(item); const li = make('li'); li.append(make('span', '', text), ...more); ol.append(li); }
   return ol;
 }
-const mcpAddress = () => `${location.origin}/mcp`;
+// The connector address: an agent's own, /mcp/<id>, when `id` is given (an app can add each address once, so each agent has
+// its own), else the plain one a token works on.
+export const mcpAddress = (id) => `${location.origin}/mcp${id ? `/${id}` : ''}`;
+// A fresh id for a new address. Nothing is stored until Allow is pressed on the page it opens.
+const ADDRESS_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newAddress = () => [...crypto.getRandomValues(new Uint8Array(6))].map((n) => ADDRESS_LETTERS[n % ADDRESS_LETTERS.length]).join('');
 
 // The steps that put a token into the chosen way in, and what the agent is asked first. `works` is the spaces to tick, step 1 (none
 // for a set-up agent, which works only in the spaces it makes).
@@ -184,11 +189,11 @@ function tokenSteps(route, { token, word, setup, works, onCopy }) {
   return el;
 }
 // The address, for an app that signs in. Nothing of an agent is made here.
-function addressSteps(word) {
+function addressSteps(word, address) {
   const el = make('div', 'agent-route');
   el.dataset.agentRouteView = 'signin';
   el.append(steps(
-    ['Copy this address.', copyBlock('Address', mcpAddress())],
+    ['Copy this address.', copyBlock('Address', mcpAddress(address))],
     'In the app, add a connector and paste it. Leave any token empty.',
     `Press Allow on the page that opens. You name the agent and choose its ${word('space', { many: true })} there.`,
     ['Then ask it:', copyBlock('First question', firstQuestion(word('space', { many: true })))],
@@ -341,11 +346,13 @@ export async function showToken(ctx, { made, agent, route, title }) {
 // Reconnect, for an agent's own person. `wayIn` is 'token', 'connection' or '' (it has neither now: the person says which it will be).
 // `app` is the name of the app that signed in. A token's dialog makes the new one, whose window follows; an app is connected again only
 // from inside itself, so its dialog says how. Resolves true when a new token was made.
-export async function reconnectDialog(ctx, { agent, wayIn, app = '' }) {
+export async function reconnectDialog(ctx, { agent, wayIn, app = '', address = null }) {
   const name = agentName(agent);
+  // Its own address; an app that signed in on the plain one keeps that; with no way in by sign-in yet, a fresh one.
+  const at = mcpAddress(address || (wayIn === 'connection' ? null : newAddress()));
   const how = [`Do this from inside the app. ${app ? `In ${app}, connect` : 'Connect'} again. On the page that opens, choose ${name} under Connect as.`, ...(wayIn ? ['The old connection stops when you press Allow there.'] : [])];
   if (wayIn === 'connection') {
-    await confirmDialog({ title: `Reconnect ${name}?`, message: how.join('\n\n'), body: copyBlock('Address', mcpAddress()), action: 'Close', single: true });
+    await confirmDialog({ title: `Reconnect ${name}?`, message: how.join('\n\n'), body: copyBlock('Address', at), action: 'Close', single: true });
     return false;
   }
   const body = make('div', 'agent-reconnect');
@@ -353,7 +360,7 @@ export async function reconnectDialog(ctx, { agent, wayIn, app = '' }) {
   pick.dataset.focus = ''; // not the button that ends the old connection
   const life = lifetimeField(ctx.owner());
   const inside = make('div');
-  inside.append(...how.map((t) => make('p', '', t)), copyBlock('Address', mcpAddress()));
+  inside.append(...how.map((t) => make('p', '', t)), copyBlock('Address', at));
   body.append(field('What are you connecting?', pick), life.el, inside);
   let made = null;
   const asked = confirmDialog({
@@ -394,10 +401,11 @@ export function mountAgentAdd(root, ctx) {
     const chosen = routeSelect(['', ...ROUTES.map((r) => r.id).filter((id) => !full || id !== 'signin')], '');
     const rest = make('div', 'agent-add-rest');
     form.replaceChildren(...(full ? [make('p', 'hint', full)] : []), field('What are you connecting?', chosen), rest);
+    const address = newAddress(); // one for as long as the form is up
     let typed = null; // the name as the person typed it, kept over a change of the choice above
     chosen.addEventListener('change', () => {
       if (!chosen.value) { rest.replaceChildren(); return; }
-      if (chosen.value === 'signin') { rest.replaceChildren(addressSteps(ctx.word)); return; }
+      if (chosen.value === 'signin') { rest.replaceChildren(addressSteps(ctx.word, address)); return; }
       const route = routeOf(chosen.value);
       const name = make('input');
       name.type = 'text';

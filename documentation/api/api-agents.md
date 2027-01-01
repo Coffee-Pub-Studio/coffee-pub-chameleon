@@ -268,7 +268,7 @@ An agent made before agents belonged to a person is dropped the first time this 
 
 All three answer 404 `no such user` for an unknown key and 400 `That account is not an agent.` for a person, and are `Cache-Control: no-store`.
 
-- **`GET /api/users/:key/token`** answers `{ "token": { "id", "createdAt", "expiresAt", "lastUsedAt", "lastAddress" } }`, or `{ "token": null }`. Never the token or its hash. `lastAddress` is an IP address or null.
+- **`GET /api/users/:key/token`** answers `{ "token": { "id", "createdAt", "expiresAt", "lastUsedAt", "lastAddress" } }`, or `{ "token": null }`. Never the token or its hash. `lastAddress` is an IP address or null. It also answers `connection` (the app's sign-in, or null) and `address`, the id of the agent's own connector address `/mcp/<id>` or null ([api-agent-connect](api-agent-connect.md)).
 - **`POST /api/users/:key/token`** makes a new token and ends any earlier one. 201 `{ "token": "agt_...", "expiresAt": "<ISO time>" }`: **the only time the token is ever sent.** It lives as long as `expires` says: `30d` (the default), `60d`, `90d`, `1y` or `never`; a person who is not an owner may choose 90 days at most (400 `Choose 30, 60 or 90 days.`). 403 as for `POST /api/users` when agents are off; 409 `This agent is turned off. Turn it on first.`, or, when an owner turned it off and the person is not one, `An <owner word> turned this agent off. Only <owners> and the admin can turn it on again.`; 409 too while an owner's Off holds the person ("An owner's Off", above). The approval page answers the same.
 - **`DELETE /api/users/:key/token`** revokes it at once: `{ "ok": true, "revoked": true | false }` (`false` when there was none). It works while agents are off.
 
