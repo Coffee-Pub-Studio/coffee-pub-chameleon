@@ -8,7 +8,7 @@
  *   - Leave is DELETE /api/guest-door;
  *   - every page that makes its own fetch() loads agreement-redirect.js (brand.js and shared.js do), and that wrapper uses
  *     sameSiteNext, as api() in brand.js does (issue #684);
- *   - a guest link's form sends the versions of the texts to /api/guest-join where texts are set, and draws them as text;
+ *   - a guest link's form sends the versions of the texts to /api/guest-join where texts are set, and draws them by the safe reader;
  *   - the Set up radio "including guests" appears only while the door is on (branding guestDoor).
  */
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ ok(/button\.hidden = Boolean\(guestMode\)/.test(space), 'space: no creating for 
 ok(/if \(doorGuest\) \{[\s\S]{0,900}api\('DELETE', '\/api\/guest-door'\)/.test(space), 'space: the banner Leave ends the session');
 ok(!/initDashboard[^\n]*\n/.test(space.split('\n').filter((l) => /if \(!guestToken\) initDashboard/.test(l)).join('\n')), 'space: the member dashboard is not drawn for any guest');
 ok(/versions: Object\.fromEntries\(guestDocs/.test(space) && /api\('GET', '\/api\/agreements'\)/.test(space), 'space: a guest link sends the versions of the texts');
-ok(/textContent = d\.title/.test(space) && !/guest-docs'\)\.innerHTML/.test(space), 'space: the texts are drawn as text');
+ok(/agreementSteps\(\$\('guest-docs'\)/.test(space) && !/guest-docs'\)\.innerHTML/.test(space) && /words\.innerHTML = window\.hostText\.markdown\(doc\.text\)/.test(read('public/agreement-steps.js')), 'space: the texts are drawn by the safe reader');
 ok(/let name = entry\.who;/.test(space) && !/entry\.by === 'guest' \?/.test(space) && /head\.append\(say\('message-name', name \|\| 'someone'\)\)/.test(space) && /const say = \(cls, text\) => \{[^}]*s\.textContent = text;/.test(space), 'space: a guest\'s chat sender is shown as the server names them (the mark is in the name, once) and drawn as text');
 ok(!/\$\{me\.displayName\} \(\$\{word\('guest'\)\}\)/.test(space) && /You are in as \$\{me\.displayName\}\./.test(space), 'space: the banner says the name once');
 ok(!/\(\$\{word\('guest'\)\}\)/.test(guest) && /You are in as \$\{answer\.guest\.name\}\./.test(guest), 'landing: the greeting says the name once');

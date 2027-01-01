@@ -456,7 +456,7 @@ const refusedRoutes = (key) => [
 // The pages a browser asks for: each is sent to the agreement page, with where it was going.
 const PAGES = ['/', '/profile', '/admin', '/login', '/login?next=%2Fprofile', '/register', '/login/verify', '/login/enrol', '/calendar', '/map', '/modules/stream', '/guest/abc', '/invite/abc', '/j/abc', '/me', '/space.html', '/admin.html', '/profile.html', '/no-such-page'];
 // What stays open to them: the texts, branding, the agreement page and the files it is drawn with.
-const OPEN = ['/api/agreements', '/API/Agreements/', '/api/branding', '/api/branding/', '/agree', '/Agree/', '/style.css', '/brand.js', '/login-step.js', '/next-address.js', '/theme-head.js', '/mfa-enrol.js', '/theme.css', '/fa/css/all.min.css', '/sdk/system.css', '/img/site/icon', '/favicon.ico', '/manifest.webmanifest', '/assets/images/brand/favicon.svg', '/healthz', '/HEALTHZ/'];
+const OPEN = ['/api/agreements', '/API/Agreements/', '/api/branding', '/api/branding/', '/agree', '/Agree/', '/style.css', '/brand.js', '/login-step.js', '/agreement-steps.js', '/sdk/host.js', '/next-address.js', '/theme-head.js', '/mfa-enrol.js', '/theme.css', '/fa/css/all.min.css', '/sdk/system.css', '/img/site/icon', '/favicon.ico', '/manifest.webmanifest', '/assets/images/brand/favicon.svg', '/healthz', '/HEALTHZ/'];
 
 async function refusedEverywhere(host, who, label) {
   for (const [method, route, body] of refusedRoutes(who.key)) {
@@ -592,7 +592,9 @@ try {
     assert.match(page.text, /id="agree"/);
     assert.match(page.text, /id="agree-name"[^>]*required/);
     assert.ok(stepJs.includes('/api/agreements/accept') && stepJs.includes('sameSiteNext'), 'the page agrees and goes to the safe next');
-    assert.ok(!/innerHTML/.test(stepJs), 'the texts are drawn as text');
+    const stepsJs = fs.readFileSync(path.join(ROOT, 'public', 'agreement-steps.js'), 'utf8');
+    assert.ok(!/innerHTML|insertAdjacentHTML/.test(stepJs), 'the page itself writes no markup');
+    assert.deepEqual(stepsJs.match(/[^\n]*(?:innerHTML|insertAdjacentHTML)[^\n]*/g).map((l) => l.trim()), ['words.innerHTML = window.hostText.markdown(doc.text);'], 'a text reaches the page only through the safe reader');
     assert.match(brandJs, /agreementRequired === true[\s\S]{0,200}\/agree\?next=\$\{encodeURIComponent\(sameSiteNext/, 'api() sends an agreementRequired 403 to /agree');
   });
 

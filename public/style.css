@@ -8309,10 +8309,13 @@ body.chat-window {
 /* Two-step sign-in (plans/plan-mfa.md): the enrolment block (the QR, the key, the code, then the recovery codes), the
    code page, and the small rows on the profile and the console. */
 .login-step.wide { max-width: 560px; }
-/* the agreement step: each text in its own box that scrolls when long */
-.agree-doc { max-height: 40vh; overflow-y: auto; text-align: left; }
-.agree-doc h2 { margin: 0 0 8px; font-size: var(--text-16, 1rem); }
-.agree-doc p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* the texts to agree to (agreement-steps.js): one at a time, its title and "1 of 2" over a box that scrolls when long */
+.agree-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.agree-head h2 { margin: 0; font-size: var(--text-16); }
+.agree-head .hint { flex: none; margin: 0; }
+.agree-doc { max-height: 50vh; overflow-y: auto; text-align: left; }
+.agree-steps { display: flex; justify-content: flex-end; gap: 8px; }
+.agree-steps > .btn:not(.btn-primary) { margin-right: auto; } /* Back on the left, Continue on the right */
 .mfa-block { margin: 8px 0 12px; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-large); background: var(--bg-card, var(--bg)); }
 .mfa-scan { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
 .mfa-qr svg { display: block; width: 168px; height: 168px; padding: 8px; border-radius: var(--radius-medium); background: #fff; }
@@ -12806,8 +12809,6 @@ a.guest-space { text-decoration: none; }
 a.guest-space:hover { background: var(--bg-hover, var(--bg-card)); }
 a.guest-space:focus-visible { outline: 2px solid var(--focus-ring, var(--accent)); outline-offset: 2px; }
 .guest-banner { flex: none; }
-.guest-docs { max-height: 40vh; overflow-y: auto; text-align: left; margin: 8px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-medium); background: var(--bg-card); color: var(--text); }
-.guest-docs h2 { font-size: var(--text-14); margin: 8px 0 4px; }
 #guest-unavailable { margin: 8px 0 0; padding-left: 18px; }
 #guest-leave { margin-top: 12px; }
 

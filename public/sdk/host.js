@@ -578,11 +578,11 @@
     const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
     const out = [];
     let para = [];
-    let list = null; // { tag: 'ul' | 'ol', items: [] }
+    let list = null; // { tag: 'ul' | 'ol', items: [], start } (start: the number an ol begins with, so clause 2 after a paragraph stays 2)
     let quote = null; // lines inside a > quote, raw (not yet inlined)
     let code = null; // lines inside a ``` fence, raw (not yet escaped)
     const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
-    const flushList = () => { if (list) { out.push(`<${list.tag}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; } };
+    const flushList = () => { if (list) { out.push(`<${list.tag}${list.start > 1 ? ` start="${list.start}"` : ''}>${list.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; } };
     const flushQuote = () => { if (quote) { out.push(`<blockquote>${quote.map(inline).join('<br>')}</blockquote>`); quote = null; } };
     for (const line of lines) {
       if (code) {
@@ -597,13 +597,13 @@
       flushQuote();
       const h = /^(#{1,3})\s+(.+)$/.exec(line);
       if (h) { flushPara(); flushList(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); continue; }
-      const ol = /^\s*\d+[.)]\s+(.+)$/.exec(line);
+      const ol = /^\s*(\d{1,9})[.)]\s+(.+)$/.exec(line);
       const ul = !ol && /^\s*[-*]\s+(.+)$/.exec(line);
       if (ol || ul) {
         flushPara(); // the lines before a list come before it ("Links:" then its list)
         const tag = ol ? 'ol' : 'ul';
-        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [] }; }
-        list.items.push((ol || ul)[1]);
+        if (!list || list.tag !== tag) { flushList(); list = { tag, items: [], start: ol ? Number(ol[1]) : 1 }; }
+        list.items.push(ol ? ol[2] : ul[1]);
         continue;
       }
       flushList();
