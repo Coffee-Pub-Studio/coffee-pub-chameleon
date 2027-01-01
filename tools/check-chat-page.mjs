@@ -1141,6 +1141,22 @@ test('on a phone the shell follows the visual viewport, its top as well as its h
   assert.match(css, /@media \(max-width: 640px\) \{\n  body\.in-space \{[^}]*top: var\(--app-top, 0px\);/, 'the phone shell sits at the visible top');
 });
 
+test('opened from the home screen, a visible height short by the status bar is not a keyboard: no band under the tab bar (#2363)', () => {
+  const src = read('public/space.js');
+  const min = /const KEYBOARD_MIN = \d+;/.exec(src)[0];
+  const run = (installed, innerHeight, height, offsetTop = 0, innerWidth = 428) => {
+    const set = { '--app-vh': 'old', '--app-top': 'old' };
+    const style = { setProperty: (k, v) => { set[k] = v; }, removeProperty: (k) => { delete set[k]; } };
+    new Function('window', 'document', 'isInstalled', `${min}\n${fnBody(src, 'function syncViewportHeight() {')}\nsyncViewportHeight();`)(
+      { innerWidth, innerHeight, visualViewport: { height, offsetTop } }, { documentElement: { style } }, () => installed);
+    return set;
+  };
+  assert.deepEqual(run(true, 926, 879), {}, 'the installed app, no keyboard: plain 100dvh');
+  assert.deepEqual(run(true, 926, 590, 20), { '--app-vh': '590px', '--app-top': '20px' }, 'the installed app, the keyboard up');
+  assert.deepEqual(run(false, 777, 740), { '--app-vh': '740px', '--app-top': '0px' }, 'a browser tab follows the browser\'s bars');
+  assert.deepEqual(run(false, 926, 590, 0, 800), {}, 'wider than a phone');
+});
+
 console.log(`check-chat-page: OK (${n} tests)`);
 
 

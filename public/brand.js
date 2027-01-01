@@ -198,11 +198,7 @@ export async function loadBranding() {
   paintStudio(b.studio);
   // The phone's home-screen icon (Safari reads a PNG only): the environment's own, else the mark on its cream square.
   document.querySelectorAll('link[rel="apple-touch-icon"]').forEach((link) => (link.href = b.hasIcon ? icon.href : APPLE_TOUCH_ICON));
-  // The browser's toolbar colour (and the installed app's title bar) is the bar's own colour in the theme showing, from the
-  // tokens, not the fixed one the page starts with.
-  const rootStyle = getComputedStyle(document.documentElement);
-  const barColour = (rootStyle.getPropertyValue('--surface-bar-top') || rootStyle.getPropertyValue('--surface-page')).trim();
-  if (barColour) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => (m.content = barColour));
+  paintThemeColour();
   // A page marked data-brand="background" (the sign-in page) gets the
   // background picture when one is set. It goes on the root element: the
   // root has its own colour, so a picture on the body would stop at the
@@ -275,6 +271,14 @@ function paintStudio(studio) {
   }
 }
 document.addEventListener('app:theme', () => paintStudio());
+// The browser's toolbar colour (and the installed app's status bar strip) is the bar's own colour in the theme showing, from the
+// tokens, not the fixed one the page starts with. It follows light and dark: on an iPhone the strip sits right above the bar.
+function paintThemeColour() {
+  const rootStyle = getComputedStyle(document.documentElement);
+  const barColour = (rootStyle.getPropertyValue('--surface-bar-top') || rootStyle.getPropertyValue('--surface-page')).trim();
+  if (barColour) document.querySelectorAll('meta[name="theme-color"]').forEach((m) => (m.content = barColour));
+}
+document.addEventListener('app:theme', paintThemeColour);
 
 // One header, built once here, used by every page including the call page (plan-primary-nav.md, "The bar"). The
 // header can be moved to the popped-out window with the rest of the app, so its parts are looked up inside it as well
