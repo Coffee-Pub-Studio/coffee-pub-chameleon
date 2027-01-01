@@ -32,6 +32,7 @@ import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, late
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { keepArranged } from '/chat-list.js';
+import { createTypingSender, createTypingList, createTypingRow, writingMessage } from '/chat-typing.js';
 import { attachChatInput, viewOf, discussionWord, placeAbove, stripSummaryMarkers, clearChoices, ofClearType, inClearScope, clearTakesPicture, clearNoticeTakes, cleanPreview, cleanKept, siteName, linkKeeper, previewNoticeTakes, keptNoticeTakes } from '/chat-input.js';
 import { openHostMenu, openConfirmMenu, closeHostMenu, setGuestPass, joinStream } from '/module-host.js';
 import { confirmDialog } from '/confirm.js';
@@ -1828,6 +1829,21 @@ let liveSpaceId = null; // the space or aside it is for
 let livePeopleList = []; // the last presence event's people, as the server sent them
 let liveSaying = Promise.resolve(); // the PATCHes, in order
 let livePending = null; // the first `ready` an entry waits on (openLive's promise), until it comes or is refused
+// --- who is typing in Chat (chat-typing.js, GitHub #2307) ---
+const typingSender = createTypingSender({
+  post: (spaceId, on) => {
+    const q = guestToken ? `?${new URLSearchParams({ guest: guestToken, pass: guestPass })}` : '';
+    api('POST', `/api/spaces/${encodeURIComponent(spaceId)}/chat/typing${q}`, { on }).catch((err) => console.debug('[app] typing:', err.message));
+  },
+});
+const typingRow = createTypingRow({ el: $('chat-typing'), portraitUrl: spacePortraitUrl, profileUrl: (key) => imgUrl(key, 'profile') });
+const typingPeople = createTypingList({ onChange: typingRow.draw });
+// The chat a message is being written in, or null: what the box holds now (writingMessage).
+function typingTarget() {
+  if (!currentSpace || !canDo('chat')) return null;
+  return writingMessage({ text: $('chat-input').value, view: $('messages').dataset.view, aside: inAside() }) ? currentSpace.id : null;
+}
+function checkTyping() { typingSender.check(typingTarget()); }
 // My state as the server should have it.
 function presenceState() {
   return { onCall: Boolean(callSpace), away: isAway, awayMessage: isAway ? awayMessage : '' };
@@ -1926,6 +1942,8 @@ function openLive(spaceId) {
 let heldStream = null;
 let liveOpening = 0; // counted up as the stream changes, so a held one's events are left alone
 function closeLive({ hold = false } = {}) {
+  typingSender.stop();
+  typingPeople.clear();
   liveOpening += 1;
   livePending?.reject(Object.assign(new Error('closed'), { closed: true })); // an entry still waiting on it gives way
   livePending = null;
@@ -9300,6 +9318,9 @@ paintChatConn();
 document.addEventListener('chat-tools-changed', () => fitChatChrome());
 askInChat = (input) => chatInput.askAbout(input);
 attachInChat = (input) => chatInput.attach(input);
+$('chat-input').addEventListener('input', () => typingSender.typed(typingTarget()));
+// Sent, cleared, a command put in the box (each resizes it), or the other view (its tools are painted again).
+document.addEventListener('chat-tools-changed', checkTyping);
 $('chat-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const text = $('chat-input').value.trim();
@@ -9364,6 +9385,7 @@ function resizeChatInput() {
   el.style.height = 'auto';
   el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   if (chatLongFn) chatLongFn();
+  checkTyping();
 }
 $('chat-input').addEventListener('input', resizeChatInput);
 
@@ -10353,9 +10375,12 @@ function liveChatNotice(data) {
 // the answer to my own request) is not drawn again; one of mine from another tab is drawn as mine.
 function applyChatNotice(data) {
   if ((data.type === 'chat' || data.type === 'chat-picture') && chatIdOk(data.id)) {
+    typingPeople.drop(data.by); // what they were writing is here
     if (!canDo('chatRead') || chatMessageNode(data.id)) return;
     const entry = data.type === 'chat' ? storedEntry(data) : pictureEntry(data);
     if (entry) addEntry(entry, Boolean(me?.key && !guestMode && entry.by === me.key));
+  } else if (data.type === 'chat-typing') {
+    if (canDo('chatRead') && data.by !== liveYou()) typingPeople.note(data);
   } else if (data.type === 'chat-delete' && chatIdOk(data.id)) applyDeleteNotice(data);
   else if (data.type === 'chat-visibility') applyVisibilityNotice(data);
   else if (data.type === 'chat-reactions' && chatIdOk(data.id)) applyReactionsNotice(data);

@@ -77,7 +77,7 @@ export function makePortrait(doc, person, size, { portraitUrl, profileUrl, onlin
 
 // The faces of the people on one layout tab (space.js's tab side): an .sdk-avatar-stack of 20px portraits, at most
 // TAB_FACES, then the micro count of the rest. Portraits are kept per person, so a redraw does not fetch them again.
-// Answers { el, draw(faces, more) }; `faces` are people ({ key, name, you, onCall }). Each face names its person on hover (data-tip).
+// Answers { el, draw(faces, more, moreTip) }; `moreTip` names the rest on hover over the count. `faces` are people ({ key, name, you, onCall }). Each face names its person on hover (data-tip).
 export function createFaceStack({ doc = document, portraitUrl, profileUrl }) {
   const el = doc.createElement('span');
   el.className = 'sdk-avatar-stack tab-faces';
@@ -85,7 +85,7 @@ export function createFaceStack({ doc = document, portraitUrl, profileUrl }) {
   const kept = new Map(); // key -> { src, node }
   const moreEl = doc.createElement('span');
   moreEl.className = 'sdk-badge-micro';
-  function draw(faces, more = 0) {
+  function draw(faces, more = 0, moreTip = '') {
     const keys = new Set(faces.map((p) => p.key));
     for (const k of kept.keys()) if (!keys.has(k)) kept.delete(k);
     el.replaceChildren(...faces.map((p, i) => {
@@ -98,6 +98,8 @@ export function createFaceStack({ doc = document, portraitUrl, profileUrl }) {
       return entry.node;
     }));
     moreEl.textContent = `+${more}`;
+    if (moreTip) moreEl.dataset.tip = moreTip;
+    else delete moreEl.dataset.tip;
     if (more > 0) el.append(moreEl);
   }
   return { el, draw };

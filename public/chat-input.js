@@ -2347,10 +2347,11 @@ export function attachChatInput({ $, api, word, openObject = null, getSpace, get
     const wait = document.createElement('p');
     wait.className = 'chat-pending-line';
     wait.setAttribute('role', 'status');
-    const spin = document.createElement('span');
-    spin.className = 'sdk-spinner sdk-spinner-sm';
-    spin.setAttribute('aria-hidden', 'true');
-    wait.append(spin, document.createTextNode(' Waiting for the answer...'));
+    const dots = document.createElement('span');
+    dots.className = 'sdk-typing-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
+    wait.append(dots, document.createTextNode(' Waiting for the answer...'));
     if (attached) {
       const line = document.createElement('p');
       line.className = 'message-attached';
