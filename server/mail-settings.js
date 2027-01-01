@@ -22,7 +22,7 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const { writePrivate } = require('./private-files');
-const { SAY, PORTS, SECURITY, SENDER_BAD, cleanAddress } = require('./mail');
+const { SAY, PORTS, SECURITY, senderText, cleanAddress } = require('./mail');
 const linkPreview = require('./link-preview'); // the outbound guard
 const { StoreError } = require('./store');
 
@@ -48,7 +48,7 @@ function cleanSite(v) {
 
 // A sender name, trimmed, '' for none; null when it may not be one: a line break, a hidden character, an @, too long.
 function cleanSender(v) {
-  return typeof v === 'string' && !SENDER_BAD.test(v) && v.trim().length <= SENDER_MAX ? v.trim() : null;
+  return typeof v === 'string' && senderText(v) === v && v.trim().length <= SENDER_MAX ? v.trim() : null;
 }
 
 // What may be kept, from a parsed object; null when it is not a whole account.

@@ -108,6 +108,9 @@ await test('the From name is the sender name, else the product, on one line', ()
   assert.equal(mailLib.fromNameOf('Friday\r\nPub', 'Chameleon'), 'Friday Pub');
   assert.equal(mailLib.fromNameOf('', 'Chameleon'), 'Chameleon');
   assert.equal(mailLib.fromNameOf('Chameleon', 'Chameleon'), 'Chameleon');
+  // A joiner a name needs stays (a Persian word, joined emoji); anywhere else it is taken out (#2292).
+  for (const name of ['\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Pub', '\u{1F3F3}\uFE0F\u200D\u{1F308}']) assert.equal(mailLib.fromNameOf(name, 'Chameleon'), name);
+  assert.equal(mailLib.fromNameOf('Fri\u200Dday\u200C', 'Chameleon'), 'Fri day');
 });
 
 await test('Reply-To is the first owner with a confirmed address, never anyone else', () => {
@@ -330,9 +333,9 @@ await test('the sender name: the environment\'s, followed over a rename, until a
     const kept = () => JSON.parse(fs.readFileSync(path.join(dir, 'mail.json'), 'utf8')).sender;
     const good = { ...ACCOUNT, site: 'https://play.example.com' };
     assert.equal(s.view().sender, 'Friday Pub', 'filled in before there is an account');
-    for (const sender of ['Pub\r\nBcc: x@example.org', 'Pub\nX: y', 'nul\u0000', 'x'.repeat(61), 7, null, 'security@paypal.com', 'ceo\uFF20bank.com', 'a\u202Eb', 'a\u2066b', 'a\u200Bb', 'a\u2028b', 'a\u0085b', 'a\u00ADb', 'a\u3164b', 'a\u2800b', '\uD800']) await assert.rejects(() => s.set({ ...good, sender }), { message: mailLib.SAY.sender, status: 400 }, JSON.stringify(sender));
+    for (const sender of ['Pub\r\nBcc: x@example.org', 'Pub\nX: y', 'nul\u0000', 'x'.repeat(61), 7, null, 'security@paypal.com', 'ceo\uFF20bank.com', 'a\u202Eb', 'a\u2066b', 'a\u200Bb', 'a\u200Db', 'a\u200Cb', '\u200Cab', 'ab\u200D', '\u0645\u200C\u200C\u062E', '\u{1F468}\u200D\u200D\u{1F469}', '\u0645\u200C\u202E\u062E', 'a\u2028b', 'a\u0085b', 'a\u00ADb', 'a\u3164b', 'a\u2800b', '\uD800']) await assert.rejects(() => s.set({ ...good, sender }), { message: mailLib.SAY.sender, status: 400 }, JSON.stringify(sender));
     assert.equal(s.account, null, 'a refused one keeps nothing');
-    assert.equal(s.senderFrom('Caf\u00e9 \u2764\ufe0f \u9152\u5834').sender, 'Caf\u00e9 \u2764\ufe0f \u9152\u5834', 'letters of any kind and an emoji are fine');
+    for (const name of ['Caf\u00e9 \u2764\ufe0f \u9152\u5834', '\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645', '\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Pub']) assert.equal(s.senderFrom(name).sender, name, 'letters of any kind, an emoji and the joiners a name needs are fine');
     assert.equal(mailLib.fromNameOf('pay@bank.com\u202E x', 'P'), 'pay bank.com x', 'an environment\'s own name can\'t pass for an address either');
     for (const sender of [undefined, '', '   ', 'Friday Pub', ' Friday Pub ']) {
       await s.set({ ...good, ...(sender === undefined ? {} : { sender }) });

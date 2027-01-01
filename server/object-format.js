@@ -674,4 +674,5 @@ module.exports = {
   readObjects,
   decodeBytes,
   plain,
+  keepJoiner,
 };
