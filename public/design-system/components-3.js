@@ -726,7 +726,7 @@ window.DS_NOT_MOUNTED = window.DS_NOT_MOUNTED || [];
     // panel is. Not yet in the template editors (step 5) or a space's Layouts (step 6); this is where it is seen and tried.
     {
       id: 'live-layout-picker', block: 'pickers', name: 'Live: layout picker, a new layout', height: 640, title: 'Live layout picker, a new layout', ctx: 'app', module: true,
-      desc: 'The real public/layout-picker.js. Step 1: pick a shape (a click goes on; the arrow keys move and pick, Enter goes on). Step 2: press an area for the shared menu, Empty first, then what that area may hold. The stacked areas of the last two shapes never offer Calendar or Maps, nor To-do here, where the Calendar is on. Save hands back { shape, areas }, shown under the bar. Change the width at the top: at 390 step 2 is one row per area.',
+      desc: 'The real public/layout-picker.js. Step 1: pick a shape (a click goes on; the arrow keys move and pick, Enter goes on). Step 2: press an area for the shared menu, Empty first, then what that area may hold. A stacked area never offers Calendar or Maps, nor To-do here, where the Calendar is on. Save hands back { shape, areas }, shown under the bar. Change the width at the top: at 390 step 2 is one row per area.',
       body: '<div class="dsf-live"><div id="lp-new" style="height:560px"></div><p id="lp-new-out"></p></div>',
       script: `return import('/layout-picker.js').then(function (m) {
         var mods = [{ id: 'whiteboard', name: 'Whiteboard', icon: 'chalkboard', tint: 'teal' }, { id: 'goals', name: 'Goals', icon: 'bullseye', tint: 'green' }, { id: 'documents', name: 'Documents', icon: 'file-lines', tint: 'orange' },

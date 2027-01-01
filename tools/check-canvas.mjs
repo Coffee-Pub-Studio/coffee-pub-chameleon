@@ -244,6 +244,8 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
           ['wide-split', [null, 'goals', null], "Goals opens narrow on the right, at the top. The other two areas are empty. Each person chooses what goes in the empty areas."],
           ['wide-split', [null, null, 'polls'], "Polls opens narrow on the right, at the bottom. The other two areas are empty. Each person chooses what goes in the empty areas."],
           ['wide-split', [null, null, null], "Three empty areas open: one wide, and two above each other narrow beside it. Each person chooses what goes in the empty areas."],
+          ['large-two-splits', ['whiteboard', 'goals', 'polls', 'todo', 'vault'], "Whiteboard opens large, with Goals above Polls beside it, and To-do above Vault on the right."],
+          ['large-two-splits', [null, null, null, null, null], "Five empty areas open: one large, and two pairs, each one above the other, beside it. Each person chooses what goes in the empty areas."],
         ].map(([shape, areas, want]) => [`${shape} ${JSON.stringify(areas)}`, line({ shape, areas }), want]),
         ['every mix is covered, and no sentence names an empty area twice', (() => {
           const seen = [];
@@ -897,13 +899,13 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   const parts = [...new Set(COMPOSITES.flatMap((c) => c.parts))];
   const place = (shape, areas, width, opts = {}, canOpen = () => true) => placeShape({ shape, areas }, width, canOpen, { shape: shapeById(shape), ...opts });
   const ids = ['documents', 'goals', 'polls'];
-  const four = [...ids, 'budget']; // enough for the shapes of four areas
+  const five = [...ids, 'budget', 'vault']; // enough for the shape of five areas
   const close = (a, b, tol = 1) => Math.abs(a - b) <= tol;
   // Every shape, at every width the plan names: the columns, their widths from the percentages, the stacks.
   for (const s of SHAPES) {
     for (const W of [1600, 1000, 800, 700, 390]) {
       const label = `${s.id} at ${W}px`;
-      const got = place(s.id, four.slice(0, s.areas), W);
+      const got = place(s.id, five.slice(0, s.areas), W);
       if (got.shape !== s.id) { fail(F, `${label}: placed nothing`); continue; }
       const phone = W <= 640;
       if (got.narrow !== phone) fail(F, `${label}: narrow is ${got.narrow}`);
@@ -914,7 +916,7 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
         if (c.flex !== (i === 0)) fail(F, `${label}: the first column is the flexible one`);
       });
       if (Math.abs(got.columns.reduce((a, c) => a + c.width, 0) - W) > got.columns.length) fail(F, `${label}: the columns fill the view`);
-      if (got.slots.map((x) => x.id).join() !== four.slice(0, s.areas).join()) fail(F, `${label}: the modules in area order (${got.slots.map((x) => x.id)})`);
+      if (got.slots.map((x) => x.id).join() !== five.slice(0, s.areas).join()) fail(F, `${label}: the modules in area order (${got.slots.map((x) => x.id)})`);
       if ('dockW' in got.slots[0] || got.slots.slice(1).some((x) => x.column > 0 && !(x.dockW >= DOCK_MIN))) fail(F, `${label}: the flexible column has no width of its own, every other its share (at least DOCK_MIN): ${JSON.stringify(got.slots)}`);
       const stackSlots = got.slots.filter((x) => x.stack);
       if (s.stacked.length) {
@@ -929,6 +931,10 @@ for (const m of (css + '\n' + chromeBlock).replace(/\/\*[\s\S]*?\*\//g, '').matc
   // Too narrow for the shape: three-equal needs 760px of canvas; below that area 3 waits, by the canvas's own rule.
   if (place('three-equal', ids, 800).waiting.length || place('three-equal', ids, 760).waiting.length) fail(F, 'three-equal fits three columns from 760px');
   if (place('three-equal', ids, 759).waiting.join() !== '3' || place('three-equal', ids, 700).waiting.join() !== '3') fail(F, 'three-equal below 760px: area 3 waits');
+  // Large, two splits is three columns too: it waits below 760px like three-equal, its right-hand stack (areas 4 and 5).
+  const lts = (W) => place('large-two-splits', five, W);
+  if (lts(760).waiting.length || lts(759).waiting.join() !== '4,5') fail(F, `large-two-splits fits from 760px; below, areas 4 and 5 wait: ${lts(759).waiting}`);
+  if (lts(1600).slots.filter((x) => x.column > 0).some((x) => x.dockW !== 400) || lts(800).slots.filter((x) => x.column > 0).some((x) => x.dockW !== DOCK_MIN)) fail(F, 'large-two-splits: a quarter each, never under DOCK_MIN');
   if (place('tall-split', ids, 700).waiting.length) fail(F, 'tall-split is two columns, so it fits at 700px (a stack is one column)');
   const fd = fitDock(700, [{ id: 'a', width: 350, flex: true }, { id: 'b', width: 350 }], { wide: true });
   if (fd.waiting.length) fail(F, 'fitDock() agrees: two columns at 700px');

@@ -4951,6 +4951,9 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
   white-space: nowrap;
 }
 
+/* With nothing after it, a long label is cut beside its icon, never wrapped to a line under it. */
+:is(.sdk-menu-label, .host-menu-label):last-child { flex-basis: 0; }
+
 /* A hint is dim text at the row's end. One too long for the row goes to a line of its own, under the label (the row grows to hold it). */
 :is(.sdk-menu-hint, .host-menu-hint) {
   flex: 0 1 auto;
