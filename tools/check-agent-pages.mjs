@@ -401,7 +401,7 @@ async function main() {
     await tab.waitFor('#agent-add select');
     let f = await formNow();
     expect(await tab.eval('location.hash') === '#agents/add' && f.labels.join() === 'What are you connecting?' && !f.buttons.length && !f.steps.length, `Add agent opens with more than one question: ${JSON.stringify(f)}`);
-    expect(f.options.join('|') === '=Choose one|signin=An app that signs in (Claude app)|code=Claude Code|form=Codex or another app with a form|script=A script or other tool', `the ways are ${f.options.join('|')}`);
+    expect(f.options.join('|') === '=Choose one|signin=An app that signs in (Claude, Codex, etc.)|code=Claude Code|form=Codex or another app with a form|script=A script or other tool', `the ways are ${f.options.join('|')}`);
     await choose(tab, '#agent-add [data-agent-route]', 'signin');
     f = await formNow();
     const ORIGIN = await tab.eval('location.origin');

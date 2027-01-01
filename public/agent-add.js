@@ -70,7 +70,7 @@ export const setupFirstQuestion = (spaceWord) => `Use the chameleon tools. Which
 
 // What a person connects. Signing in needs no token; each of the others is a token with its own steps, and a name to start from.
 export const ROUTES = [
-  { id: 'signin', label: 'An app that signs in (Claude app)' },
+  { id: 'signin', label: 'An app that signs in (Claude, Codex, etc.)' },
   { id: 'code', label: 'Claude Code', name: 'Claude', where: 'This runs in a terminal on your own computer. Put the token only there, never in a chat.' },
   { id: 'form', label: 'Codex or another app with a form', name: 'Codex', where: "Put the token only in the app's own form, never in a chat." },
   { id: 'script', label: 'A script or other tool', name: 'Script', where: "Put the token only in your tool's own settings, never in a chat." },
