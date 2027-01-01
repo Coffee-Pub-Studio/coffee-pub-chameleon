@@ -9,7 +9,7 @@ import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
 import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, showWhoami, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, environmentName, maskPassword, spaceIconId, noticeToast } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
-import { goToIssueService } from '/issue-service.js';
+import { goToOutsidePage } from '/outside-page.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
 import { createSettingsPlace, pickSegment } from '/settings-place.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
@@ -1121,7 +1121,7 @@ function renderGithub(editing) {
 $('github-link').addEventListener('click', () => run(async () => {
   const { url } = await api('POST', '/api/me/github');
   // GitHub, then back to this page; framed, a new tab, and coming back reads the link again.
-  goToIssueService(url, { status: $('github-status'), onReturn: () => run(async () => { await reload(); render(); }, $('github-status')) });
+  goToOutsidePage(url, { status: $('github-status'), onReturn: () => run(async () => { await reload(); render(); }, $('github-status')) });
 }, $('github-status')));
 $('github-unlink').addEventListener('click', () => run(async () => {
   if (!await confirmDialog({ title: 'Unlink your GitHub account?', message: 'Your GitHub assignments show as your GitHub login again from the next pull.', action: 'Unlink', kind: 'destructive' })) return;

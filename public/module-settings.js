@@ -4,7 +4,7 @@
 // without the cards' Saves (`draft: true`), in the Set up panel's module places (one module each), whose own Save sends them. The
 // server decides who may change what; this only draws what it is given.
 import { api, escapeHtml, word, accessKeyHeaders, hasOwnerRights } from '/brand.js';
-import { goToIssueService } from '/issue-service.js';
+import { goToOutsidePage } from '/outside-page.js';
 import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
 import { colourFields } from '/colour-field.js';
@@ -187,7 +187,7 @@ function wireFollows(box, space) {
     try {
       const { url } = await api('POST', linkRoute, {});
       if (!githubAddress(url)) throw new Error('GitHub did not give an address to go to. Try again.');
-      if (goToIssueService(url, { status: q('[data-follows-line]') }) !== 'here') button.disabled = false;
+      if (goToOutsidePage(url, { status: q('[data-follows-line]') }) !== 'here') button.disabled = false;
     } catch (err) {
       if (err.status === 409 && /no GitHub app|GitHub app on this server is not working/.test(err.message)) { noApp = err.message; draw(last, { focus: true }); return; }
       say(err.message, true);
