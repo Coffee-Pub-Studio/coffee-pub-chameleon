@@ -12,6 +12,7 @@
   "icons": {
     "home": "suitcase-rolling"
   },
+  "scene": "camper-van",
   "modules": {
     "travel": {
       "name": "Itinerary"

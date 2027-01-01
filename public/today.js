@@ -55,7 +55,7 @@
 // Shared with the Dashboard (public/space-dashboard-pieces.js, one copy each): what a row says at its end (rowWhen) and a space's pace as
 // a status (paceStatus).
 import { api, escapeHtml, iconClasses, word, verb, openAsk, GET_STARTED_ASKED } from '/brand.js';
-import { takeGetStarted, getStartedShown, getStartedHtml, openGetStarted, onGetStarted, wireGetStarted } from '/get-started.js';
+import { takeGetStarted, getStartedShown, getStartedHtml, drawGetStarted, openGetStarted, onGetStarted, wireGetStarted } from '/get-started.js';
 import { tileRefTarget } from '/primary-nav.js';
 import { openRef } from '/dashboard.js';
 import { rowWhen as dashRowWhen, paceStatus } from '/space-dashboard-pieces.js';
@@ -556,7 +556,7 @@ function draw(data) {
   // space cards come straight after the week.
   html += weekHtml(data.week, needs);
   if (!needs.length && !on.length && !data.start && !(data.next && data.next.text)) html += '<p class="sdk-empty-line" id="today-empty"><i class="fa-solid fa-mug-hot" aria-hidden="true"></i> Nothing needs you today.</p>';
-  body.innerHTML = getStartedHtml() + html;
+  drawGetStarted(() => { body.innerHTML = getStartedHtml() + html; });
   paintHead({ summary: (data.start && data.start.reason === 'no-spaces') || (starting && !needs.length && !on.length) ? '' : summaryHtml(needs, on, Array.isArray(data.spaces) ? data.spaces : []) });
   // The first answer rises in once (style.css, .today-body[data-enter]); a later read is drawn in place, still.
   if (!entered) {

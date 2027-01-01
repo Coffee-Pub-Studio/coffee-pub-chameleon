@@ -16,6 +16,7 @@
   "icons": {
     "home": "dice-d20"
   },
+  "scene": "castle",
   "modules": {
     "maps": {},
     "research": {

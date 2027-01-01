@@ -8,7 +8,11 @@
  *   - Set up your profile opens Profile over the page, and what was done there is ticked once it is closed;
  *   - Hide takes the card away and says where it went; the account menu's "Get started (n left)" brings it back, from Home, from inside a
  *     space (which goes Home, the space kept) and from another page;
- *   - everything done: one "All set" line, its close beside the words on a phone, gone for good once closed; the menu still opens the list;
+ *   - the picture is the template's, one piece a step, drawn or an outline as its row says; the steps bar and the counts agree; its file
+ *     is not read while the card is hidden; a template's own scene is drawn, and a scene the page does not know is the shopfront;
+ *   - what was done plays once when the person is back: the row, its step and its piece move, a group done throws a small burst, the whole
+ *     list a larger one that the first press ends; a reload plays nothing again; with reduced motion nothing is thrown or moved;
+ *   - everything done: the head alone, "All set", its close beside the words on a phone, gone for good once closed; the menu still opens the list;
  *   - the terms, a call check and email notices are not offered where they do not exist;
  *   - where the server has a Google app, Sign in with Google in Manage over Home opens Google in a new tab (never the frame),
  *     the sign-in finishes there with the fake Google, and Manage shows the account when the person comes back;
@@ -76,13 +80,16 @@ async function main() {
       if (!c) return null;
       return {
         first: document.getElementById('today-body').firstElementChild === c,
-        groups: [...c.querySelectorAll('.sdk-group-head')].map((e) => e.textContent),
+        groups: [...c.querySelectorAll('.sdk-group-head')].map((e) => [...e.children].map((x) => x.textContent).join(' ').trim()),
         rows: [...c.querySelectorAll('[data-gs-row]')].map((e) => e.dataset.gsRow + ':' + e.dataset.state),
         titles: [...c.querySelectorAll('.sdk-row-title')].map((e) => e.textContent),
         starts: [...c.querySelectorAll('.btn-primary')].map((e) => e.closest('[data-gs-row]').dataset.gsRow + ' ' + e.textContent),
         primaries: [...document.querySelectorAll('#today .btn-primary')].filter((e) => e.getClientRects().length).length,
         doneOpens: c.querySelectorAll('[data-state="done"] :is(a, button)').length,
-        head: c.querySelector('.get-started-head .sdk-row-meta').textContent,
+        head: c.querySelector('.get-started-count').textContent,
+        steps: [...c.querySelectorAll('.sdk-progress-steps > *')].map((e) => e.dataset.gsStep + ':' + e.dataset.state).join(' '),
+        bar: c.querySelector('.sdk-progress-steps').getAttribute('aria-valuetext'),
+        pieces: [...c.querySelectorAll('.sdk-art-piece')].map((e) => e.dataset.piece + ':' + e.dataset.on),
         quiet: !document.getElementById('today-empty') && document.getElementById('today-start').hidden && document.getElementById('today-summary').hidden,
         sideways: document.documentElement.scrollWidth - innerWidth,
       };
@@ -100,6 +107,27 @@ async function main() {
       })()`);
     };
 
+    // Records what moves and what is thrown from now on, in this page.
+    // (A Tab asks for less motion, so a picture of it is still; here it does not, unless `less`.)
+    const record = async (tab, { less = false } = {}) => {
+      await tab.cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: less ? 'reduce' : 'no-preference' }] }, tab.sid);
+      return tab.eval(`(() => {
+      window.__moved = []; window.__thrown = [];
+      if (window.__recording) return true;
+      window.__recording = true;
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, o) {
+        const at = this.closest('[data-gs-row], [data-gs-step], [data-piece], .sdk-celebrate');
+        const moves = frames.some((f) => 'transform' in f || 'height' in f || 'strokeDashoffset' in f);
+        window.__moved.push((at ? at.dataset.gsRow ? 'row ' + at.dataset.gsRow : at.dataset.gsStep ? 'step ' + at.dataset.gsStep : at.dataset.piece ? 'piece ' + at.dataset.piece : 'bit' : 'other') + (moves ? '' : ' fades'));
+        return animate.call(this, frames, o);
+      };
+      new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.className === 'sdk-celebrate') window.__thrown.push(n.children.length); }).observe(document.body, { childList: true });
+      return true;
+    })()`);
+    };
+    const moved = (tab) => tab.eval(`({ moved: window.__moved, thrown: window.__thrown })`);
+
     const shot = async (tab, name) => { if (process.env.GS_SHOTS) { await sleep(700); fs.writeFileSync(path.join(process.env.GS_SHOTS, `get-started-${name}.png`), Buffer.from((await tab.cdp.send('Page.captureScreenshot', { format: 'png' }, tab.sid)).data, 'base64')); } };
     // A new owner, nothing made yet, at both widths.
     await person('olive', 'Olive Marsh', 'owner');
@@ -107,11 +135,18 @@ async function main() {
       const tab = await open(size, 'olive');
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the owner\'s card'), `${size} owner: no card`);
       const v = await look(tab);
-      expect(v && v.first && v.groups.join('|') === 'For everyone here|You', `${size} owner: ${JSON.stringify(v)}`);
+      expect(v && v.first && v.groups.join('|') === 'For everyone here 0 of 5|You 0 of 2', `${size} owner: ${JSON.stringify(v)}`);
       expect(v?.rows.join(' ') === 'look:open welcome:open space:open people:open email:open profile:open app:open', `${size} owner: the rows are ${v?.rows}`);
       expect(v?.starts.join() === 'look Start' && v.primaries === 1, `${size} owner: Start is on ${v?.starts}, ${v?.primaries} Primary buttons`);
       expect(v?.quiet, `${size} owner: Today still says nothing needs them, under the card`);
       expect(v?.head === '0 of 7 done', `${size} owner: the head says ${v?.head}`);
+      expect(v?.steps === v?.rows.join(' ') && v.bar === '0 of 7 done', `${size} owner: the steps bar is ${v?.steps}, ${v?.bar}`);
+      expect(await until(tab, `!!document.querySelector('.get-started-scene > svg')`, 'the picture'), `${size} owner: no picture`);
+      const pieces = (await look(tab)).pieces;
+      // Everything open is an outline; Connect your AI is off here, so its piece is simply there; no terms, no notice.
+      expect(JSON.stringify([...new Set(pieces)].sort()) === JSON.stringify(['ai:yes', 'app:no', 'email:no', 'look:no', 'people:no', 'profile:no', 'space:no', 'terms:none', 'welcome:no']), `${size} owner: the pieces are ${pieces}`);
+      const skipAt = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const main = r.querySelector('.sdk-row-main').getBoundingClientRect(); const meta = r.querySelector('[data-gs-skip]').getBoundingClientRect(); return { under: meta.top >= main.bottom - 1, level: Math.abs(meta.left + 9 - main.left) < 3, right: meta.right <= innerWidth }; })()`);
+      expect(skipAt.right && (size === 390 ? skipAt.under && skipAt.level : !skipAt.under), `${size} owner: Skip is ${JSON.stringify(skipAt)}`);
       expect(v?.sideways <= 0, `${size} owner: ${v?.sideways}px sideways`);
       const side = await tab.eval(`(() => { const [a, b] = [...document.querySelectorAll('.get-started-groups > *')].map((e) => e.getBoundingClientRect()); return { level: Math.abs(a.top - b.top) < 1, under: b.top >= a.bottom }; })()`);
       expect(size === 1280 ? side.level : side.under, `${size} owner: the two lists are ${JSON.stringify(side)}`);
@@ -165,6 +200,7 @@ async function main() {
       expect(await until(tab, `[...document.querySelectorAll('.sdk-toast')].some((e) => /account menu/.test(e.textContent))`, 'where it went'), `${size} member: Hide does not say where the list went`);
       await go(tab, '/');
       expect(await until(tab, `!document.getElementById('today').hidden && !document.querySelector('.today-loading')`, 'Today') && !(await look(tab)), `${size} member: the hidden card came back by itself`);
+      expect(await tab.eval(`!performance.getEntriesByType('resource').some((e) => /get-started-scenes/.test(e.name))`), `${size} member: the pictures are read while the card is hidden`);
       expect(await menu(tab, size, true) === 'Get started (1 left)', `${size} member: the menu does not say how many are left`);
       expect(await until(tab, `!!document.getElementById('get-started')`, 'the card again'), `${size} member: the menu did not bring the card back`);
       // From inside a space: Home over it, the space kept.
@@ -181,14 +217,28 @@ async function main() {
       // A real next step stays under the card, and Start is still the one Primary button.
       v = await tab.eval(`({ kicker: document.querySelector('#today-next .today-next-kicker')?.textContent, go: !!document.getElementById('today-next-go'), primaries: document.querySelectorAll('#today .btn-primary').length })`);
       expect(v.go && v.kicker === 'Next up' && v.primaries === 1, `${size} member: the next step under the card is ${JSON.stringify(v)}`);
-      // Start opens Profile over the page; the picture set there is ticked once it closes.
+      // Start opens Profile over the page; the picture set there is ticked once it closes, and the last one is celebrated.
+      await until(tab, `!!document.querySelector('.get-started-scene > svg')`, 'the picture');
+      await record(tab);
       await press(tab, '[data-gs-row="profile"] .btn-primary');
       expect(await until(tab, `!document.getElementById('page-overlay-frame').hidden && /\\/profile/.test(document.getElementById('page-overlay-frame').src)`, 'Profile'), `${size} member: Start did not open Profile`);
       expect((await call(who, 'PUT', '/api/me/images/profile', PNG, 'image/png')).status === 200, `${size}: the picture was refused`);
       await tab.eval('window.closeProfileOverlay()');
       expect(await until(tab, `!!document.getElementById('get-started-done')`, 'All set'), `${size} member: with nothing left there is no All set`);
-      v = await tab.eval(`(() => { const b = document.getElementById('get-started-done').getBoundingClientRect(); const x = document.getElementById('get-started-close').getBoundingClientRect(); const t = document.querySelector('#get-started-done .sdk-banner-text').getBoundingClientRect(); return { beside: x.left >= t.right - 1 && x.top < t.bottom, card: !!document.getElementById('get-started'), inside: x.right <= b.right }; })()`);
+      v = await tab.eval(`(() => { const b = document.getElementById('get-started-done').getBoundingClientRect(); const x = document.getElementById('get-started-close').getBoundingClientRect(); const t = document.getElementById('get-started-title').getBoundingClientRect(); return { beside: x.left >= t.left && x.top < t.bottom, card: !!document.getElementById('get-started'), inside: x.right <= b.right }; })()`);
       expect(v.beside && v.inside && !v.card, `${size} member: All set is ${JSON.stringify(v)}`);
+      const scene = await tab.eval(`({ bunting: !!document.querySelector('#get-started-done [data-bunting]'), skipped: getComputedStyle(document.querySelector('#get-started-done [data-piece="app"]')).display, done: document.querySelector('#get-started-done [data-piece="profile"]').dataset.on })`);
+      expect(scene.bunting && scene.skipped === 'none' && scene.done === 'yes', `${size} member: the finished picture is ${JSON.stringify(scene)}`);
+      expect(await until(tab, `window.__thrown.length > 0`, 'the celebration'), `${size} member: nothing is thrown when all is set`);
+      let m = await moved(tab);
+      expect(m.thrown.join() === '34' && m.moved.includes('piece profile') && m.moved.includes('step profile'), `${size} member: what moved is ${JSON.stringify({ ...m, moved: [...new Set(m.moved)] })}`);
+      await tab.eval(`(window.dispatchEvent(new PointerEvent('pointerdown')), true)`);
+      expect(await tab.eval(`!document.querySelector('.sdk-celebrate')`), `${size} member: a press does not end the celebration`);
+      expect(/^All set/.test(await tab.eval(`document.getElementById('today-said').textContent`)), `${size} member: All set is not said`);
+      await go(tab, '/');
+      await until(tab, `!!document.querySelector('#get-started-done svg')`, 'All set after a reload');
+      await sleep(400);
+      expect(await tab.eval(`!document.querySelector('.sdk-celebrate') && !document.querySelector('.get-started').getAnimations({ subtree: true }).length`), `${size} member: a reload plays it again`);
       await press(tab, '#get-started-close');
       expect(await until(tab, `!document.getElementById('get-started-done')`, 'All set closed'), `${size} member: All set did not close`);
       await go(tab, '/');
@@ -272,6 +322,32 @@ async function main() {
         await tab.eval('window.closeProfileOverlay()');
         expect(await until(tab, `document.querySelector('[data-gs-row="email"]')?.dataset.state === 'done'`, 'the row ticked'), 'the email row is not ticked after connecting Gmail');
       }
+      await tab.close();
+    }
+    // The template's picture and its icon on the sign; a group done is a small burst; then the same again with less motion.
+    expect((await call('admin', 'PATCH', '/api/settings', { template: 'games' })).status === 200, 'the template was refused');
+    await call('olive', 'PUT', '/api/environment/welcome', { text: 'Hello' });
+    for (const less of [false, true]) {
+      const settings = (body) => call('olive', 'PATCH', '/api/settings', body);
+      if (less) await person('reed', 'Reed Lane', 'owner');
+      const who = less ? 'reed' : 'olive';
+      const tab = await open(1280, who);
+      await until(tab, `!!document.querySelector('.get-started-scene > svg')`, 'the picture');
+      const sign = await tab.eval(`(() => { const s = document.querySelector('.get-started-scene'); const t = s.querySelector('text'); return { scene: s.dataset.scene, glyph: t ? [...t.textContent].map((x) => x.codePointAt(0).toString(16)).join() : '', castle: s.innerHTML.includes('M200 174V82h16') }; })()`);
+      expect(sign.scene === 'castle' && sign.castle && sign.glyph === 'f6cf', `the games picture is ${JSON.stringify(sign)}`);
+      await record(tab, { less });
+      if (less) await call(who, 'PUT', '/api/me/images/profile', PNG, 'image/png');
+      else await settings({ environmentName: 'Friday Pub' });
+      await tab.eval(`(document.dispatchEvent(new CustomEvent('app:notification')), true)`);
+      const row = less ? 'profile' : 'look';
+      expect(await until(tab, `document.querySelector('[data-gs-row="${row}"]')?.dataset.state === 'done'`, 'the step done'), `${who}: the step is not ticked`);
+      await sleep(500);
+      const m = await moved(tab);
+      const which = [...new Set(m.moved)];
+      if (less) expect(!m.thrown.length && which.length && which.every((x) => x.endsWith(' fades')), `reduced motion: ${JSON.stringify({ thrown: m.thrown, which })}`);
+      else expect(m.thrown.join() === '10' && which.includes('row look') && which.includes('piece look'), `a group done: ${JSON.stringify({ thrown: m.thrown, which })}`);
+      if (less) expect(await tab.eval(`import('/celebrate.js').then((c) => { c.celebrate(200, 200); return !document.querySelector('.sdk-celebrate'); })`), 'a celebration with reduced motion');
+      await shot(tab, less ? 'games-reduced' : 'games-group-done');
       await tab.close();
     }
   } finally {

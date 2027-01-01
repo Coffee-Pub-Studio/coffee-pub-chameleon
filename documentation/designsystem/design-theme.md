@@ -468,6 +468,25 @@ A smaller button sets `--action-btn-h` only, never the icon's size. The rules ar
 
 The Save and Cancel bar of a settings or edit surface (`.action-bar`, from `actionBar()` in `public/action-bar.js`; [architecture-canvas](../architecture/architecture-canvas.md), "Configuration") is locked to the bottom of its surface: `--bg-section` with a 1px `--border` line above, 12px by 16px of padding (the bottom padded by the safe-area inset), and `position: sticky; bottom: 0` so the content above it scrolls (`.action-content`, `overflow-y: auto`). Its status line ("Saved", a refusal) is `--text-dim`, 13px, semibold. **Save** is Primary and **Cancel** Secondary (small buttons); Save is disabled until something changed. The "Discard changes?" row replaces the buttons in the same place, with **Keep editing** and a danger-styled **Discard**. It uses no colour of its own. It is for the app's pages; a module's form uses the editor window's button row (`.sdk-editor-actions`), which looks the same.
 
+## Drawings and celebration
+
+A drawing (`.sdk-art`, an svg; the `art` block of `public/sdk/system.css`, GitHub #2298) is line work with flat fills, and its colours are roles made from the theme's own, so every theme and mode draws it again. Get started's eight pictures (`public/get-started-scenes.js`) are the first; the template's `scene` picks one.
+
+| Token | Class | What it is |
+|---|---|---|
+| `--drawing-line` | `l` (a line), `k` (a fill) | the text colour |
+| `--drawing-main` | `a` | the accent at 34% over the card |
+| `--drawing-accent` | `b` | `--ink-brand`, Chameleon's coral |
+| `--drawing-paper` | `c` | the card |
+| `--drawing-light` | `d` | lamplight and faces: the gold tint, lifted to `--drawing-light-l` |
+| `--drawing-ground` | `g` | the ground, and the fill behind the drawing: `--wash-ink` at 20% over the panel |
+
+A piece that is earned is `.sdk-art-piece` with `data-on`: `no` (a faint dotted outline; `data-hint` darkens it), `yes` or `none`. A drawing is hidden from a screen reader, because the words beside it say the same.
+
+**Motion for something finished**: `--motion-slow` (400ms) for a thing that arrives once, and `--ease-pop`, a little past the end and back. **A celebration** is `celebrate()` in `public/celebrate.js`: bits of the studio's mark thrown from a point, 10 for a group of steps and 34 for a whole list, for a real finish only. Nothing waits for it, the first press, key or scroll ends it, and with reduced motion there is none.
+
+**Steps** (`.sdk-progress-steps`) is the progress track cut in one part a step, for a few named steps; an open step is `--pg-step-track`. **The soft icon** (`.sdk-card-icon-soft`) is the card's icon in its tint on a pale 32px square of it, for a list that is to stay calm.
+
 ## The outline and the small progress line
 
 The shared outline (`host.ui.outline`, [api-module-sdk](../api/api-module-sdk.md), "The shared outline pieces") is an ordered, nested list the module fills, in the `outline` block of `public/sdk/system.css`: `.sdk-outline` (the container) with `.sdk-outline-body` (its list, or its empty line `.sdk-outline-empty`), `.sdk-outline-list` (a level; a nested level steps in by `--space-6` with a hairline `--edge-hairline` on its start side, rows `--gap-card-rows` apart), `.sdk-outline-item` and `.sdk-outline-row` (an entry and its line), `.sdk-outline-fold` (the fold button; `.sdk-outline-fold-gap` holds its place on an entry with no children), `.sdk-outline-content` (the module's own row) and `.sdk-outline-handle` (the grip that drags, or the "..." that opens the menu on a phone). `.sdk-outline-live` is the polite line a screen reader hears a move in; it is not drawn. Every colour is a theme token. On a phone or a touch screen (640px and narrower, measured on the outline itself, not the window, which sets `.is-stacked`; or a coarse pointer) there is no dragging, a row is at least 44px tall, the fold's place is 44px wide and the handle is the "..."; the fold's turn stops under reduced motion. The small progress line (`host.ui.progress`, "2 of 4" beside a bar) is `.sdk-progress-line` with `.sdk-progress-words`, on the shared progress bar (`.sdk-progress`). `host.ui.peoplePicker` draws the same choice chips as the rest. The design system pages show them as the **Outline and progress** component and a live one (`public/design-system/components-3.js`).

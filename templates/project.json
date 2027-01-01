@@ -12,6 +12,7 @@
   "icons": {
     "home": "diagram-project"
   },
+  "scene": "building-site",
   "modules": {
     "schedule": {
       "name": "Project plan",

@@ -8,6 +8,8 @@
  *   - a row whose feature is off is not there: the terms with no text, Connect your AI with Agents off or the server's switch off;
  *   - with a text set, the terms row is done once agreed, and an account that has not agreed reaches neither Today nor the list;
  *   - Skip only for the optional rows, doing one after skipping counts as done, Hide is each person's own, both survive a restart;
+ *   - the picture's scene is the one the environment's template names, the shopfront without one; the sign's icon is the owner's home icon,
+ *     else the template's, else none;
  *   - a guest, the access key and an agent are refused; a demo account has no list; GET /api/me says how many are left.
  */
 import fs from 'node:fs';
@@ -111,6 +113,18 @@ try {
     assert.equal(state(await today(olive)).people, 'open');
     await make('lee', 'member');
     assert.equal(state(await today(olive)).people, 'done');
+  });
+  await test('the scene and the sign follow the template, live; the owner\'s own icon wins', async () => {
+    const seen = async () => { const v = await today(olive); return [v.scene, v.icon]; };
+    assert.deepEqual(await seen(), ['shopfront', null]);
+    for (const [template, want] of [['games', ['castle', 'dice-d20']], ['travel', ['camper-van', 'suitcase-rolling']]]) {
+      assert.equal((await srv.call('PATCH', '/api/settings', { token: admin, body: { template } })).status, 200);
+      assert.deepEqual(await seen(), want);
+    }
+    assert.equal((await srv.call('PATCH', '/api/settings', { token: olive, body: { homeIcon: 'couch' } })).status, 200);
+    assert.deepEqual(await seen(), ['camper-van', 'couch']);
+    assert.equal((await srv.call('PATCH', '/api/settings', { token: olive, body: { homeIcon: null } })).status, 200);
+    assert.deepEqual(await seen(), ['camper-van', 'suitcase-rolling']);
   });
   const lee = await srv.signIn('lee');
   await test('a member reads only their own rows', async () => assert.deepEqual(state(await today(lee)), { profile: 'open', app: 'open' }));
