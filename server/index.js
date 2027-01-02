@@ -5253,10 +5253,13 @@ app.post('/api/product/signup', (req, res) => {
     // address being taken, with the same answer, and never read, changed or removed.
     const asked = addressOnDisk(req.body?.slug); // a leftover (leftoverAddress) or a registered one: the same answer
     if (asked) throw new HostError(`"${asked}" is already in use`, 409);
+    // Their birth date, `born` beside `owner` (plan-minors.md): asked last, so nothing is made for anyone refused.
+    const age = ageForAccount(req, res, { owner: true });
+    if (!age) return;
     const environment = hostRegistry.addEnvironment({ slug: req.body?.slug, name: req.body?.name, plan: { name: 'free', ...free.caps }, template });
     const token = auth.oneTimeToken();
     try {
-      environmentFor(environment.slug).store.addUser({ login, displayName: owner.displayName || login, role: 'owner', passwordHash: null, firstPassword: { hash: auth.tokenHash(token), expiresAt: new Date(Date.now() + FIRST_PASSWORD_SIGNUP_MS).toISOString() } });
+      environmentFor(environment.slug).store.addUser({ login, displayName: owner.displayName || login, role: 'owner', passwordHash: null, firstPassword: { hash: auth.tokenHash(token), expiresAt: new Date(Date.now() + FIRST_PASSWORD_SIGNUP_MS).toISOString() }, ...age });
     } catch (err) {
       // The folder was checked to be absent above, with nothing in between that waits, so this request made it.
       discardNewEnvironment(environment.slug); // nothing is left behind: no environment without its owner
@@ -5938,13 +5941,17 @@ function refuseForAge(req, res, error) {
   res.status(403).json({ error, noAccount: true });
 }
 // What a person making their own account adds to it for their age: { born } where it is kept, {} where it is only asked or not asked at
-// all; null once it is refused.
-function ageForAccount(req, res) {
+// all; null once it is refused. `owner`: the account owns an environment, so with PARENT_CONSENT it is an adult's (an owner can't wait).
+function ageForAccount(req, res, { owner = false } = {}) {
   if (!asksBirthDate) return {};
   const said = auth.noAccount(req) ? { standing: 'closed' } : bornIn(req, res);
   if (!said) return null;
   if (said.standing === 'closed') {
     refuseForAge(req, res, BORN_SAY.noAccount);
+    return null;
+  }
+  if (owner && holdsMinors && said.standing !== 'adult') {
+    res.status(403).json({ error: BORN_SAY.noAccount });
     return null;
   }
   return holdsMinors ? { born: said.born } : {};

@@ -864,7 +864,7 @@ try {
     r = await as('POST', '/api/host/environments', { slug: 'marked', name: `${MARK}<script>__xss=1</script>`, plan: { name: 'mark', modules: 'all', members: 5 }, template: 'marked', owner: { login: 'own-marked', displayName: MARK, password: 'owner-password-1' } });
     assert.equal(r.status, 201, r.text);
     // An owner with no password yet (sign-up), for the first-password link.
-    r = await call(p2, 'POST', '', '/api/product/signup', { slug: 'waiting', name: MARK, template: 'project', owner: { login: 'ownwaiting', displayName: MARK } });
+    r = await call(p2, 'POST', '', '/api/product/signup', { born: '1990-05-01', slug: 'waiting', name: MARK, template: 'project', owner: { login: 'ownwaiting', displayName: MARK } });
     assert.equal(r.status, 201, r.text);
     const noScript = async (tab, where) => {
       await sleep(300);

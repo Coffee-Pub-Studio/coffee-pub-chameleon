@@ -6,6 +6,7 @@
  *   - nothing set on a single install (and a value that is neither true nor false): no new route, field, cookie or stored key, and a date sent is not kept;
  *   - the question alone (a hosted server, or ASK_BIRTH_DATE=true): sign-up, an invite and both guest forms refuse under 13 and keep no
  *     date of anyone's; 13 and over comes in as before, and nobody who has an account is asked;
+ *   - a new environment at the product host: the same question for its owner, and nothing is made for anyone refused;
  *   - PARENT_CONSENT=true, every way in: sign-up, an invite, an account an owner makes, a personal link, the cookie and the bearer session, an agent's
  *     token, a guest link, the guest door, a calendar address, the access key's list, a restored copy and a demo mark. Under 13 makes no
  *     account and leaves nothing behind; 13 to 17 is held; no date is asked;
@@ -89,7 +90,7 @@ let ip = 0;
 const nextIp = () => { ip += 1; return `198.51.${100 + Math.floor(ip / 250)}.${1 + (ip % 250)}`; };
 function call(method, urlPath, { body, cookie, bearer, headers = {}, host = null, raw = null, type = 'application/json' } = {}) {
   const payload = raw || (body === undefined ? null : Buffer.from(JSON.stringify(body)));
-  const h = { host: host === null ? `127.0.0.1:${server.port}` : `${host}.localhost:${server.port}`, accept: 'application/json', 'x-forwarded-for': nextIp(), ...headers };
+  const h = { host: host === null ? `127.0.0.1:${server.port}` : `${host ? `${host}.` : ''}localhost:${server.port}`, accept: 'application/json', 'x-forwarded-for': nextIp(), ...headers };
   if (payload) { h['content-type'] = type; h['content-length'] = payload.length; }
   if (cookie) h.cookie = cookie;
   if (bearer) h.authorization = `Bearer ${bearer}`;
@@ -243,6 +244,36 @@ for (const [what, env] of [['hosted, nothing set', { BASE_DOMAIN: 'localhost', A
     for (const born of Object.values(AGE)) assert.ok(!all.includes(born), 'and no date of anyone\'s');
     assert.ok(!all.includes('"born"') && !all.includes('ageClosed'));
     assert.notEqual((await call('GET', '/api/me/birth-date', as)).status, 200, 'the birth date step is not there');
+  });
+  await server.stop();
+}
+
+// --- a new environment's owner, at the product host ------------------------------------------------------------------
+for (const full of [false, true]) {
+  const dir = fs.mkdtempSync(path.join(tmp, 'signup-'));
+  server = await startServer(dir, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', SIGNUP: 'on', ...(full ? { PARENT_CONSENT: 'true' } : {}) });
+  await test(`a new environment${full ? ', PARENT_CONSENT=true' : ''}: no date or under 13 makes no environment and no owner${full ? ', nor does 13 to 17' : ', 13 and over as before'}`, async () => {
+    const go = (slug, born, opts = {}) => call('POST', '/api/product/signup', { host: '', ...opts, body: { slug, name: 'Camp', template: 'project', owner: { login: `own${slug}`, displayName: `own${slug}` }, born } });
+    const filesOf = () => fs.readdirSync(dir, { recursive: true }).filter((f) => f.includes('environments')).sort();
+    const before = filesOf();
+    for (const [born, error] of [[undefined, 'Say when you were born.'], ['2011-02-30', 'That is not a date you could be born on.']]) {
+      const r = await go('nodate', born);
+      assert.deepEqual([r.status, r.json, Object.keys(r.jar)], [400, { error, bornRequired: true }, []]);
+    }
+    const kid = await go('smallone', AGE.child);
+    assert.deepEqual([kid.status, kid.json, Object.keys(kid.jar)], [403, { error: "You can't make an account here.", noAccount: true }, ['no_account']]);
+    const again = await go('smallone', AGE.adult, { cookie: `no_account=${kid.jar.no_account}` });
+    assert.deepEqual([again.status, again.json.noAccount], [403, true], 'another date from the same browser');
+    const teen = await go('teen', AGE.teen);
+    if (full) assert.deepEqual([teen.status, teen.json, Object.keys(teen.jar)], [403, { error: "You can't make an account here." }, []]);
+    else assert.equal(teen.status, 201, teen.text);
+    if (full) assert.deepEqual(filesOf(), before, 'no folder is left');
+    const grown = await go('grown', AGE.adult);
+    assert.equal(grown.status, 201, grown.text);
+    const all = allText(dir) + server.output();
+    assert.ok(!all.includes('smallone') && !all.includes('nodate') && !all.includes(AGE.child), 'nothing of who was refused');
+    const owner = appOf(path.join(dir, 'environments', 'grown')).users.find((u) => u.login === 'owngrown');
+    assert.equal(owner.born, full ? AGE.adult : undefined, full ? 'kept with the account' : 'asked and not kept');
   });
   await server.stop();
 }

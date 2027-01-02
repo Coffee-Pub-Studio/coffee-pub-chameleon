@@ -208,7 +208,7 @@ async function live() {
     // Every environment records a template (#1544): sign-up refuses one without, so the first the host offers is named.
     const offered = await (await fetch(`${front}api/product`, { headers: { host: `localhost:${port}` } })).json();
     assert.ok(offered.templates && offered.templates.length, 'the host offers a template');
-    const made = await fetch(`${front}api/product/signup`, { method: 'POST', headers: { 'content-type': 'application/json', host: `localhost:${port}` }, body: JSON.stringify({ slug: 'alpha', name: 'The Alpha Crew', template: offered.templates[0].id, owner: { login: 'ownalpha' } }) });
+    const made = await fetch(`${front}api/product/signup`, { method: 'POST', headers: { 'content-type': 'application/json', host: `localhost:${port}` }, body: JSON.stringify({ born: '1990-05-01', slug: 'alpha', name: 'The Alpha Crew', template: offered.templates[0].id, owner: { login: 'ownalpha' } }) });
     assert.equal(made.status, 201, 'the first environment is made');
     browser = await launch(bin);
 

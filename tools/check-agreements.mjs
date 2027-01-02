@@ -1124,7 +1124,7 @@ try {
   });
 
   await test('every way in ends at the gate: the first password; its page is never redirected', async () => {
-    const signup = await call('', 'POST', '/api/product/signup', { body: { slug: 'ccc', name: 'Env ccc', template: 'project', owner: { login: 'carol', displayName: 'Carol' } }, from: nextIp() });
+    const signup = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'ccc', name: 'Env ccc', template: 'project', owner: { login: 'carol', displayName: 'Carol' } }, from: nextIp() });
     assert.equal(signup.status, 201, signup.text);
     const token = signup.json.url.split('#')[1];
     const exchange = await call('ccc', 'POST', '/api/login/first-password', { body: { token }, from: nextIp() });
