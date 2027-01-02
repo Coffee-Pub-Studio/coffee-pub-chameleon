@@ -1042,6 +1042,7 @@ export function createModuleFrame(opts = {}) {
   // { text, lead, items, title }: the words at the start (`text`, or `lead`, its parts [{ text, icon?, title?, tone? }] with
   // a dot between), cut with an ellipsis when the bar is too narrow, and the items at the end [{ text, icon?, tone?, title? }],
   // never cut. `title` is the bar's tooltip (else the words). Nothing in it is a button. Hidden while it holds nothing.
+  let said = '';
   function setStatus(s) {
     status.textContent = '';
     const st = s || {};
@@ -1049,6 +1050,7 @@ export function createModuleFrame(opts = {}) {
     const lead = Array.isArray(st.lead) ? st.lead : [];
     status.hidden = !st.text && items.length === 0 && lead.length === 0;
     const words = lead.length ? lead.map((p) => p.text).join(' · ') : st.text || '';
+    said = [words, ...items.map((it) => it.text)].filter(Boolean).join(' · ');
     const left = el('span', 'mf-status-text', { 'data-tip': st.title || words, 'data-tip-if-truncated': '' });
     if (lead.length) {
       lead.forEach((p, at) => {
@@ -1088,6 +1090,7 @@ export function createModuleFrame(opts = {}) {
     titlebarMenu,
     tools,
     openFinding,
+    statusWords: () => said, // the status line in words, where it is not drawn (a phone)
     // The title bar's options, changed in part ({ actions }, { add }, ...) and drawn again.
     setTitlebar(patch) { tbOpts = { ...tbOpts, ...(patch || {}) }; drawTitlebar(); fit(); },
     setToolbar(list) { entries = Array.isArray(list) ? list : []; redraw(); },

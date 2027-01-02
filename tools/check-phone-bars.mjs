@@ -46,7 +46,6 @@ else {
       const send = (m, p) => tab.cdp.send(m, p, tab.sid);
       await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: w < 700 });
       if (w < 700) await send('Emulation.setTouchEmulationEnabled', { enabled: true });
-      browser.cdp.listeners.push((m) => { if (m.sessionId === tab.sid && m.method === 'Runtime.exceptionThrown') say('script error', m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); if (m.sessionId === tab.sid && m.method === 'Runtime.consoleAPICalled') say('CONSOLE', m.params.type, JSON.stringify(m.params.args.map((a) => a.description || a.value)).slice(0, 700)); });
       await driveScreen(tab, { id: `bars-${w}`, as: 'mia', url: `/#join=${boot.ctx.trip}`, wait: 'body.in-space', space: true, call: true, steps: [{ sleep: 1500 }] }, server.base, boot.cookies, boot.ctx);
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }, { name: 'prefers-color-scheme', value: mode }] }); // shots.mjs asks for less motion
       const errs = [];
@@ -91,7 +90,8 @@ else {
       expect(upward.length > 4 && upward.every((v, i) => i === 0 || v < upward[i - 1]), `${mode}: going away it slides up without a jump back`, upward);
       const gone = await p.look();
       expect(gone.away && gone.top > 0 && gone.top <= 6 && gone.bar >= gone.vh, `${mode}: down leaves a thin line on top and no bar below`, gone);
-      expect(gone.h > before.h + 100 && gone.wide === 390, `${mode}: the module is taller (${before.h} to ${gone.h})`, gone);
+      expect(gone.h >= before.h + 45 && // the top row's height, less the thin line: the bar floats, so its going changes none
+         gone.wide === 390, `${mode}: the module is taller (${before.h} to ${gone.h})`, gone);
       const heights = await p.tab.eval('window.__h');
       expect(heights.length === 2, `${mode}: one turn lays the module out once`, heights);
       await p.shot(`hide-390-${mode}-2-away`);
@@ -117,7 +117,7 @@ else {
       await p.tab.eval(`(() => { const i = document.querySelector('.module[data-module="travel"] .mf-search-input'); i.value = 'hotel'; i.dispatchEvent(new Event('input', { bubbles: true })); return 0; })()`);
       await sleep(800);
       const found = { status: (await words('.module[data-module="travel"] .mf-status'))[0] || '', bar: await words('.module[data-module="travel"] .mf-toolbar > *') };
-      expect(/Found \d/.test(found.status) && found.bar.some((w) => w.includes('Filters')), `${mode}: Find and filter shows the search, Filters and how many`, found);
+      expect(!found.status && found.bar.some((w) => w.includes('Filters')), `${mode}: Find and filter shows the search and Filters, no status line`, found);
       await p.shot(`row-390-${mode}-find`);
       await press('.mf-narrow-close');
       expect(!(await words('.module[data-module="travel"] .mf-toolbar')).length, `${mode}: closed, the row is gone`);
@@ -162,7 +162,7 @@ else {
         await p.shot('hide-390-light-4-end');
         // Flung there, the same.
         await p.put(600); await p.swipe(-160); await sleep(600);
-        expect((await p.look()).away, 'down hides again');
+        { const l = await p.look(); expect(l.away, 'down hides again', l); }
         await p.put(99999);
         await sleep(400);
         const flung = await p.look();
@@ -207,6 +207,31 @@ else {
         await p.swipe(-300); await sleep(600);
         expect(await p.tab.eval("!document.body.classList.contains('bars-away')"), 'another module scrolled: the bars stay');
 
+        // The bar floats: everything shown runs to the end of the screen behind it, with no status line, and its last line, the composer
+        // and whatever stands on a module's foot are clear of it.
+        const foot = (end) => p.tab.eval(`(() => { const bar = document.getElementById('subnav').getBoundingClientRect().top; const out = { bar, work: Math.round(document.getElementById('work').getBoundingClientRect().bottom), status: [...document.querySelectorAll('.mf-status')].filter((e) => e.getClientRects().length).length, room: null, foot: [] };
+          const walk = (r, dy) => { for (const e of r.querySelectorAll('*')) { if (!e.getClientRects().length && e.tagName !== 'IFRAME') continue;
+            if (${end} && e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 200 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = 1e6; const last = [...e.querySelectorAll('button, p, span, article, h2, h3')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().height); if (last.length) out.room = Math.round(bar - dy - Math.max(...last.map((x) => x.getBoundingClientRect().bottom))); }
+            if (e.hasAttribute('data-foot-test')) out.foot.push(Math.round(bar - dy - e.getBoundingClientRect().bottom));
+            if (e.shadowRoot) walk(e.shadowRoot, dy); if (e.tagName === 'IFRAME' && e.contentDocument && e.getClientRects().length) walk(e.contentDocument, dy + e.getBoundingClientRect().top); } };
+          walk(document, 0); return out; })()`);
+        for (const name of ['Calendar', 'Maps', 'Budget', 'Itinerary']) {
+          await p.go(name);
+          const f = await foot(true);
+          expect(f.work === 844 && f.status === 0 && f.room !== null && f.room >= 0, `${name}: to the end of the screen behind the bar, its last line clear of it`, f);
+        }
+        await p.go('Budget');
+        await p.tab.eval(`(() => { const slot = document.querySelector('.module[data-module="budget"] .module-holder').shadowRoot.querySelector('.sdk-slot'); slot.insertAdjacentHTML('beforeend', '<footer data-foot-test style="flex:none;height:40px">A bar on the foot</footer><div data-foot-test style="position:absolute;right:8px;bottom:8px;width:40px;height:40px"></div>'); return 0; })()`);
+        await sleep(400);
+        const stands = await foot(false);
+        expect(stands.foot.length === 2 && stands.foot.every((v) => v >= 0 && v < 40), 'a bar and a placed control on a module\'s foot stand over the bar', stands);
+        for (const [name, sel] of [['Chat', '#chat-input'], ['Call', '#mic']]) {
+          await press('#subnav-more'); await press('dialog.sdk-bottom-sheet .sdk-bottom-sheet-tile', name);
+          await sleep(1500);
+          const b = await p.tab.eval(`(() => { const r = document.querySelector('${sel}').getBoundingClientRect(); return { bottom: r.bottom, h: r.height, bar: document.getElementById('subnav').getBoundingClientRect().top }; })()`);
+          expect(b.h > 0 && b.bottom <= b.bar, `${name}: what it stands on its foot is over the bar`, b);
+        }
+
         // Less motion: a fade, nothing slides.
         await p.go('Itinerary');
         await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
@@ -222,6 +247,8 @@ else {
     }
 
     const wide = await open(1280, 800, 'light');
+    await wide.tab.eval(`([...document.querySelectorAll('.space-nav button, .space-nav a')].find((b) => /^Itinerary/.test(b.textContent.trim()) && b.getClientRects().length)?.click(), 0)`);
+    await sleep(2500);
     const first = await wide.tab.eval(`Boolean(document.querySelector('.module[data-module="travel"]'))`);
     if (first) {
       await wide.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 640, y: 500, deltaX: 0, deltaY: 600 });

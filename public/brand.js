@@ -357,7 +357,7 @@ export function setMenuNote(note = '') {
 }
 // The bell's list from another button (More, where the bell is not drawn), and how many wait in it.
 export const noticesWaiting = () => bellNow().count;
-export function openNoticesFrom(opener) { return openNotices(opener); }
+export function openNoticesFrom(opener) { return toggleNotices(opener); }
 function paintMenuToggle() {
   const toggle = headerEl?.querySelector(':scope > #nav-toggle');
   if (!toggle) return;

@@ -47,7 +47,7 @@ fs.copyFileSync(path.join(ROOT, 'public/space-card.js'), path.join(tmp, 'space-c
 const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
 const { menuMoreHtml } = await import(pathToFileURL(path.join(path.dirname(spaceNavCopy), 'space-card.js')).href);
 // The phone's More (phone-more.js): its order and a space's words.
-for (const f of ['phone-more.js', 'bottom-sheet.js', 'sheet-history.js']) fs.writeFileSync(path.join(tmp, f), fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').replace(/from '\//g, "from './"));
+for (const f of ['phone-more.js', 'bottom-sheet.js', 'sheet-history.js', 'host-menu.js', 'menu-flyout.js']) fs.writeFileSync(path.join(tmp, f), fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').replace(/from '\//g, "from './"));
 const { moreOrder, spaceLine } = await import(pathToFileURL(path.join(tmp, 'phone-more.js')).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
@@ -488,7 +488,8 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   assert.ok(!/\.subnav:has\(\.join-call/.test(css), 'no #165 rule narrows the tabs while Join shows');
   assert.match(css, /body\.in-space \.subnav\.sdk-tabbar \{\n\s*display: flex;/, 'the space bar is a row of tabs on a phone');
   assert.match(css, /body\.in-space \.sdk-tabbar #subnav-more \{\n\s*order: 1;[\s\S]*?body\.in-space \.sdk-tabbar #rejoin-call \{\n\s*order: 2;[\s\S]*?body\.in-space \.sdk-tabbar #leave-space \{\n\s*order: 3;/, 'the module tabs, More, then an aside\'s Back, and Leave at the right end');
-  assert.match(look, /\.sdk-tabbar \{[^}]*margin: [^;]*env\(safe-area-inset-bottom, 0px\)[^;]*;[^}]*border-radius: var\(--radius-round\);/, 'the bar floats: rounded, clear of the phone\'s own insets');
+  assert.match(look, /\.sdk-tabbar \{[^}]*margin: [^;]*var\(--tabbar-under\)[^;]*;[^}]*border-radius: var\(--radius-round\);/, 'the bar floats: rounded, clear of the phone\'s own insets');
+  assert.match(look, /--tabbar-under: max\(var\(--space-2\), env\(safe-area-inset-bottom, 0px\)\);/, 'its room under it is the phone\'s own inset, at least 8px');
   assert.match(css, /\.subnav \.sdk-tabbar-label \{\n\s*display: none;/, 'their short words only in the tab bar');
   assert.match(css, /body\.in-space\.popout \.subnav \{\n\s*flex: 0 0 100%;\n\s*min-width: 0;/, 'a narrow pop-out\'s bar is its own row, never wider than the window');
   assert.match(css, /body\.in-space\.popout \.subnav > \.nav-left,\n\s*body\.in-space\.popout \.subnav > \.nav-right \{\n\s*margin: 0;\n\s*padding: 0;/, 'the header\'s zone padding and edge margins (.topbar .nav-left, .nav-right) are not the pop-out tab bar\'s');
@@ -500,7 +501,7 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   // The Call tab: the call's colour on the call, and its name says who is on it; who is here is in More.
   assert.match(space, /canvas\.showBuiltin\('conference'\); \/\/ shows the conference view/, 'Call settings shows the conference without a tab');
   assert.match(space, /tab\.classList\.toggle\('in-call', inCall\);\n\s*tab\.dataset\.mic = inCall && micLive \? 'live' : 'off';/);
-  assert.match(space, /nav\.setPhoneMore\(\{ four: \(\) => Boolean\(currentSpace\) && !inAside\(\), open: openMore \}\);/, 'an aside keeps Call, Chat and Leave');
+  assert.match(space, /nav\.setPhoneMore\(\{ four: \(\) => Boolean\(currentSpace\) && !inAside\(\), open: openMore, waiting: \(\) => \(oneRowNow\(\) \? noticesWaiting\(\) : 0\) \}\);/, 'an aside keeps Call, Chat and Leave');
   assert.match(space, /if \(!own && entry\.visibility !== 'private' && !chatInSight\(\)\) \{\n\s*unread \+= 1;/, 'a message counts while Chat is behind another view on a phone, so More says it');
   assert.match(space, /onTabs: \(\) => \{ paintCallTab\(\); readChatInSight\(\); syncPhoneRows\(\); \}/, 'and is read once Chat is the view shown');
   assert.match(space, /phoneBar: \(\) => \(Array\.isArray\(spaceLook\?\.look\.phone\?\.bar\)/, 'the four are the space\'s own look\'s');
@@ -3410,7 +3411,7 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   assert.ok(!/refreshMenuSpaces|menu-space-/.test(brand), 'the phone menu\'s space entries are gone: the drawer\'s cards replace them');
   assert.equal((brand.match(/&& !menuDrawer/g) || []).length, 3, 'home, the destinations and New <space>');
   assert.match(brand, /export function setMenuNav\(\{ drawer = false, name = '' \} = \{\}\) \{/);
-  assert.match(brand, /toggle\.setAttribute\('aria-label', `\$\{menuNavName\}\. Menu`\);/);
+  assert.match(brand, /toggle\.setAttribute\('aria-label', menuNavNote \? `\$\{menuNavName\}, \$\{menuNavNote\}\. Menu` : `\$\{menuNavName\}\. Menu`\);/);
   assert.match(brand, /if \(named && left && left\.nextElementSibling !== toggle\) left\.after\(toggle\);/, 'after the logo, so the keyboard goes as the row reads');
   assert.match(brand, /export function closeNavMenu\(\{ focus = false \} = \{\}\) \{/);
   assert.match(brand, /if \(event\.key === 'Escape' && isOpen\(\) && !event\.defaultPrevented\)/, 'an Escape the drawer took (All projects closing) leaves the menu open');

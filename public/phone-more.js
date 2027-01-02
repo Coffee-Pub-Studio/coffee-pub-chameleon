@@ -6,8 +6,8 @@
 //           in it now
 //   who     { count, title, list() }: how many are here, the list's heading and the list of them as an element; null for none
 //   spaces  the other spaces as the left column has them (primary-nav.js, columnSpaces), or null for none
-//   module  { title, note, items } for a module with one top row (host.screen.oneRow): its actions, as the shared menu's entries
-//           (host-menu.js), first in the sheet; null for none
+//   module  { title, note, items } the module shown, first in the sheet: `note` its status line, which a phone does not draw, and with
+//           one top row (host.screen.oneRow) its actions, as the shared menu's entries (host-menu.js); null for none
 //   actions the bar's folded tools and what left the top bar, [{ icon, label, hint?, pick() }]
 import { openBottomSheet } from '/bottom-sheet.js';
 import { openHostMenu } from '/host-menu.js';
@@ -55,7 +55,7 @@ export function openPhoneMore({ opener, title, module = null, tabs = [], who = n
   };
   const heading = (text) => el('h3', 'sdk-menu-heading', text);
   const body = [];
-  if (module?.items.length) {
+  if (module && (module.items.length || module.note)) {
     body.push(heading(module.title));
     if (module.note) body.push(el('p', 'sdk-bottom-sheet-note', module.note));
     for (const it of module.items) {

@@ -28,7 +28,7 @@
 /* A day in the strip is the Day cards block's day chip (.sdk-daychip, system.css); the chosen day is aria-current. */
 
 /* ---- the days ---- */
-.body { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--phone-foot, 0px); } /* room for the phone's buttons over its bar (host.screen.oneRow) */
+.body { flex: 1; min-height: 0; overflow: auto; }
 /* The days run top to bottom at every width, so a long trip is just a longer list; on a wide pane the list stays a readable width. */
 .days { display: block; max-width: 900px; margin: 0 auto; }
 .day-empty { margin: 0; padding: 18px 10px; border: 1px dashed var(--edge-hairline); border-radius: var(--radius-medium); color: var(--text-muted); text-align: center; font-size: var(--text-13); }

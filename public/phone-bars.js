@@ -99,10 +99,14 @@ export function createPhoneBars({ top, area, foot, over, wanted }) {
   }
 
   const deep = () => { let a = doc.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement; return a; };
+  // The keyboard moves about the bars, not a finger: a button keeps the focus after its sheet closed, which holds nothing.
+  let keys = false;
+  doc.addEventListener('pointerdown', () => { keys = false; }, true);
+  doc.addEventListener('keydown', () => { keys = true; const a = doc.activeElement; if (away && (top.contains(a) || foot.contains(a))) show({ now: true }); }, true);
   // Typing, something open over the page, or the keyboard on a bar: the bars do not go.
   function busy() {
     const a = deep();
-    if (a?.matches(TYPES) || (a?.matches(':focus-visible') && (top.contains(a) || foot.contains(a)))) return true;
+    if (a?.matches(TYPES) || (keys && (top.contains(a) || foot.contains(a)))) return true;
     return [...doc.querySelectorAll(OPEN)].some((e) => e.getClientRects().length);
   }
 

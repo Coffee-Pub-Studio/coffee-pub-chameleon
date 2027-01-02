@@ -1739,7 +1739,7 @@ const canvas = createCanvas({
   onTabs: () => { paintCallTab(); readChatInSight(); syncPhoneRows(); }, // the phone's tabs are new: the Call says whether I am on it, and Chat shown is read
   phoneBar: () => (Array.isArray(spaceLook?.look.phone?.bar) ? spaceLook.look.phone.bar : null), // the space's own four, its template's
   onModule: () => noteLooked(),
-  onBars: (el, r) => phoneBars.report(el, r),
+  onPhoneScroll: (el, r) => phoneBars.report(el, r),
   onPhoneTools: () => syncPhoneRows(),
   // A module made for a bigger screen, reached on a phone (plan-phone-app.md, step 4): its own page over the space, which shows the
   // host's card (module.js) with its link, never the module squeezed; Back closes it onto the space.
@@ -2193,8 +2193,8 @@ const phoneDock = createPhoneDock(subnav);
 const phoneBars = createPhoneBars({ top: topbarEl, area: spaceBodyEl, foot: subnav, over: phoneDock.el, wanted: (el) => oneRowNow()?.el === el });
 function oneRowNow() {
   if (!spaceDrawerShown() || settingUp || dashShown || !overlayFrame.hidden || topbarEl.ownerDocument !== document || !document.body.classList.contains('in-space')) return null;
-  const m = canvas.oneRowModule();
-  return m && m.el.getClientRects().length ? m : null;
+  const m = canvas.shownModule();
+  return m?.oneRow && m.el.getClientRects().length ? m : null;
 }
 new ResizeObserver(() => syncPhoneRows()).observe(canvasEl); // its size goes when the Dashboard or Home is shown in its place, and comes back
 new MutationObserver(() => syncPhoneRows()).observe(overlayFrame, { attributeFilter: ['hidden'] });
@@ -2213,15 +2213,15 @@ syncPhoneRows = () => {
   phoneDock.draw(m ? m.frame.tools() : null, { find: () => m.frame.openFinding() });
   if (was !== Boolean(m)) nav.draw('secondary'); // More's count holds the notices only then
 };
-// What left the screen, for More: the module's own actions first, then the phases, the notices, and light or dark.
+// What left the screen, for More: the module's status line, and with one top row its own actions first, then the phases, the notices, and light or dark.
 function oneRowMore(opener) {
   const m = oneRowNow();
-  if (!m) return {};
+  if (!m) { const at = canvas.shownModule(); return at?.el.getClientRects().length ? { module: { title: at.name, note: at.frame.statusWords(), items: [] } } : {}; }
   const t = m.frame.tools();
   const count = noticesWaiting();
   const light = topbarEl.querySelector('#theme-mode-button');
   return {
-    module: { title: m.name, note: t.note, items: t.items },
+    module: { title: m.name, note: [t.note, m.frame.statusWords()].filter(Boolean).join(' · '), items: t.items },
     actions: [
       ...(phaseNote() ? [{ icon: 'timeline', label: 'Phases', hint: phaseNote(), pick: () => openPhaseSheetFrom(opener) }] : []),
       { icon: 'bell', label: 'Notifications', hint: count ? `${count} new` : '', pick: () => openNoticesFrom(opener) },
