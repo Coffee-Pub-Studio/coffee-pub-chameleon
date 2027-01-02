@@ -1,8 +1,8 @@
 # Address Check Plan
 
-**Audience:** Thomas decides; server-development builds the lookup (core); experience-design builds the shared piece (core SDK); the Itinerary's module agent uses it; content-manager updates the privacy notice, the terms and the guide.
+**Audience:** Thomas decides; server-development builds the lookup (core); experience-design builds the shared piece (core SDK); the Itinerary's module agent uses it; content-manager updates the privacy notice and the guide.
 
-**Status:** Planned, 2027-01-02, from issue #2389. Thomas: help the user be accurate even if they don't know they need to; it is "not much of a travel tool if we don't deal with something as core as location". He is also worried it may spiral, so the first version has a fixed edge. Nothing is built. Google's terms were read on 2027-01-02 by software, not by a lawyer; no address service was asked and no account was made.
+**Status:** Planned, 2027-01-02, from issue #2389. Thomas: help the user be accurate even if they don't know they need to; it is "not much of a travel tool if we don't deal with something as core as location". He is also worried it may spiral, so the first version has a fixed edge. He first chose Google's free amount, then switched to Geoapify the same day. Nothing is built. Terms were read on 2027-01-02 by software, not by a lawyer; no address service was asked and no account was made.
 
 ## What it is today
 
@@ -15,39 +15,27 @@ Thomas's, 2027-01-02.
 1. **Full addresses are checked with an address service.** Why: an invalid address on a trip would be horrible.
 2. **The person picks the match; anything unconfirmed is marked "Not checked".**
 3. **A small first version:** one service, stays and stops only, a map link, one shared core piece, no new map features. Why: so it does not spiral.
-4. **Start with Google, its free amount only, with a hard cap.** This fits the standing rule "never a paid service" (2026-11-25) only while nothing past the free amount is ever asked.
-5. **Never ask for the same address twice.**
-6. **Not Stadia Maps.** For $80 a month he would look for a service that also gives other data we need.
+4. **The service is Geoapify, on its free plan.** It replaces Google. The standing rule holds: never a paid service (2026-11-25).
+5. **A hard cap, and never ask for the same address twice.** Said when the choice was Google; kept.
 
-## Google's terms against these decisions
+## What Geoapify says
 
-Read in Google's [terms](https://cloud.google.com/maps-platform/terms), [service terms](https://cloud.google.com/maps-platform/terms/maps-service-terms) and [geocoding policies](https://developers.google.com/maps/documentation/geocoding/policies). A billing address in the European Economic Area has [different terms](https://cloud.google.com/terms/maps-platform/eea/maps-service-terms).
+Read in its [pricing](https://www.geoapify.com/pricing/), [pricing details](https://www.geoapify.com/pricing-details/), [getting started](https://www.geoapify.com/get-started-with-maps-api/), [terms](https://www.geoapify.com/terms-and-conditions/), [privacy policy](https://www.geoapify.com/privacy-policy/) and [geocoding documentation](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding/).
 
-1. **Private homes may not be allowed.** Terms 4.4(c): the customer "will not provide to Google (1) any End User's personally identifiable information; or (2) any European End User's Personal Data". A hotel's address is neither. Someone's own home can be. We send less (see "What is sent"), but software can't tell a home from a hotel for certain. **Get Google's or a lawyer's answer before step 2.**
-2. **"Never twice" holds, with two gaps.** The place id may be kept for good, so a checked address is never asked again. Google's addresses may not be kept in place of a second call, nor shown to other users. So:
-   - someone who closes the matches without picking can't get them back without a second ask;
-   - a second person typing an address nobody has confirmed causes a new ask.
-3. **Google's results may not be used "with or near a non-Google Map".** Our Maps module is one. See "On our screens".
-
-## Which Google service
-
-**The Geocoding API (version 4), not Address Validation.** This is the planner's choice, on these facts:
-
-| | Geocoding | Address Validation |
-|---|---|---|
-| Free each month | 10,000 | 5,000 |
-| After that, per 1,000 | $5 | $17 |
-| Countries | No country list found; the trial tests this | [About 40](https://developers.google.com/maps/documentation/address-validation/coverage); India and Japan in preview. Greece, Turkey and Thailand are not listed |
-| Answer | Usually one match, sometimes several | One corrected address |
-| How sure it is | Exact building or not, and whether only part matched | Each part of the address |
-| US postal service | Nothing in its terms | May get our name and address, and the address typed, if a made-up US address is sent |
-
-Address Validation is the stricter check. It loses because a trip goes anywhere, and because people do type wrong US addresses. Places (autocomplete) is for suggestions while typing, which are out of scope.
+- **Cost:** free, no payment card. 3,000 credits a day, and one address lookup is **one credit**. At most 5 lookups a second.
+- **Over the limit:** lookups may be refused. "The Free plan is never charged." Their limit is soft, and an account that keeps going over may be blocked, so we hold our own.
+- **Commercial use:** allowed on the free plan, in production. An older line in the terms (version 5, February 2024) adds "with some limitations"; the pricing and getting started pages name only the limits and the credit.
+- **Credit:** a "Powered by Geoapify" link and "© OpenStreetMap contributors", near the results. OpenStreetMap's credit stays with kept answers too.
+- **Keeping answers:** allowed, with no time limit given.
+- **Maps:** nothing in the terms stops results showing on or near another service's map.
+- **Personal data:** nothing in the terms forbids sending it, so a private home may be checked. They keep each request, generally no longer than 24 hours when it succeeds. Servers are in the EU; requests pass through Cloudflare. A data processing agreement can be asked for.
+- **The key** can go in a header, `x-api-key`. Their specification advises this between servers, because web addresses get logged.
+- **Accounts:** all free projects in one account share the 3,000. Making more accounts to get more is against the terms.
 
 ## The first version, and nothing more
 
 - The **address** field of a stay and of a stop.
-- One lookup when the person finishes typing it. They pick a match, or it stays "Not checked".
+- One lookup when the person finishes typing it. Up to 5 matches; they pick one, or it stays "Not checked".
 - The mark wherever that address shows, and **Open in maps**.
 
 **Out of scope.** Each needs its own yes from Thomas:
@@ -58,141 +46,125 @@ Address Validation is the stricter check. It loses because a trip goes anywhere,
 - checking a trip's old addresses in bulk
 - warning that an address is far from the rest of the trip
 - Places, booking imports, Calendar and other modules
-- pins, routes or anything new on a map
+- pins, routes or anything new on a map, though the terms would allow it
 - a second service, or paying for more
-- weather using the checked address: it stays on our own town list, and we keep no position from Google
+- weather using the checked address (see "Later")
 
-**Build size:** four small try builds (steps 2 to 5), after a trial. One server folder, one route, one SDK piece, one stored field, two small server files. If a step needs more, it stops and comes back to Thomas.
+**Build size:** four small try builds (steps 2 to 5), after a trial. One adapter, two small routes, one SDK piece, one stored field, two small server files. If a step needs more, it stops and comes back to Thomas.
 
 ## The hard cap
 
-Two locks, either of which alone keeps us inside the free 10,000 a month:
+- **2,500 lookups in any 24 hours,** for the whole server, under the free 3,000. Counting any 24 hours means it does not matter when their day starts, which they don't say.
+- The count goes up before each ask, so a failed ask counts. It is kept on disk, so a restart does not clear it. If it can't be read or written, nothing is asked.
+- At most 4 a second for the server, and 50 a day for one person, so nobody uses it all.
+- No setting raises it. Nothing else should use the same Geoapify account.
 
-1. **Our own counter: 250 a day,** at most 7,750 in a month, for the whole server. It is raised before each ask, so a failed ask counts too. Days change at midnight Pacific time, as Google's do. It is kept on disk; if it can't be read or written, nothing is asked. One person may ask 30 a day, so nobody uses it all.
-2. **Google's own daily limit: 300,** set in their console, at most 9,300 in a month. Google then refuses, even if our counter is wrong. Google advises this method, and a limit slightly under the free amount because its limit and its billing can differ.
-
-There is no setting to raise ours. Google can change the free amount, so the administrator checks it now and then. The free amount appears to be counted per billing account, so nothing else should use Geocoding on that account.
-
-**When the cap is reached:** the address saves as always and says "Not checked". Opened, it says "No more address checks today. Try again tomorrow." Nothing is queued or sent later by itself.
-
-**A billing account is required,** even for free use. Expect Google to ask for a payment card. Budget alerts only send a message; they stop nothing.
+**When the cap is reached:** the address saves as always and says "Not checked". Opened, it says "No more address checks right now. Try again tomorrow." Nothing is sent later by itself.
 
 ## Never the same address twice
 
-- **Checked** is our own record: this person confirmed this text on this day, and Google's place id. It lasts until the address changes. Showing it, printing it or opening the map link never asks Google.
-- **The same text again in this environment** (another trip, a copied stay): if someone confirmed it before, it is "Checked" at once, with the same place id. The server looks it up by a keyed hash, not the text.
-- **Asked but not picked:** kept on the stay as "asked". It is not asked again until the address changes.
-- **Google's answer is not stored at all,** though some of it may be kept for 30 days. It is on the person's screen while they choose, then gone.
-- **Their own words are always kept** and are what everyone sees. Google's spelling is not copied in, so there is no "use this address" button; the person fixes the words themselves, and that is a new address.
+Geoapify lets us keep answers, so this holds fully:
+
+- **On the stay or stop:** the pick, until the address changes. Showing it, printing it or opening the map link asks nobody.
+- **In the environment:** every answer, "nothing found" included, under a keyed hash of the typed text. Closing the matches and coming back, a second person, or another trip with the same address all get the kept answer. Each person still picks for themselves.
+- A failed ask has no answer, so it may be asked again.
+- **Lean, not asked:** a kept answer nobody has used for 12 months is deleted, because it can hold a private address. That is the only way the same address could be asked again.
 
 ## What a person sees
 
 | Case | What it shows | What they can do |
 |---|---|---|
-| Picked, exact building | Their address; "Checked" when opened | **Open in maps** opens that exact place |
-| Matches waiting | The matches, each in full with its country | Pick one, or **Keep mine, not checked** |
-| Only part matched, or only the street | "Not checked", and "Google found the street, not this number" | Correct it, or keep it |
+| Picked, exact building or named place | Their address; "Checked" and the matched address when opened | **Open in maps** opens the exact spot |
+| Matches waiting | "Not checked", and the matches, each in full with its country | Pick one, or **Keep mine, not checked** |
+| Only the street or town found | "Not checked", and "We found the street, not this number" | Correct it, or keep it |
 | Nothing found | "Not checked", and "No match for this address" | The same |
-| Closed without picking | "Not checked" | Change the address to check it again |
-| Off, down or at the cap | "Not checked" | Saving is never stopped |
+| Off, down or at the cap | "Not checked" | Try later; saving is never stopped |
 
-- "Checked" means Google's map has the address and a person picked it, not that the hotel is there. The word is never "Verified".
+- "Checked" means the address is on the service's map and a person picked it, not that the hotel is there. Geoapify uses open data, which may lack some house numbers. The word is never "Verified".
+- Their own words stay and are never replaced. Changing the address clears the check.
 - The mark shows on the card, in print and on shared pages, and agents read it. It is in words, never colour alone.
 - Only people confirm. An address an agent writes is "Not checked" and is not sent.
-
-### On our screens
-
-- **The matches open in a dialog over the page,** with the Google Maps logo beside them (16 to 19 px high, unchanged, readable on light and dark themes). No map of ours is in it.
-- **No Google result is ever drawn on, listed beside or saved into our Maps module or Places.** Turning a checked stay into a Place uses the person's own words.
-- **Once picked, nothing of Google's stays on the page,** so the trip needs no logo and can sit beside our map. Whether a dialog over a canvas that has our map counts as "near" is a second question for Google.
-- **Open in maps** for a checked address is a [Google Maps link](https://developers.google.com/maps/documentation/urls/get-started) with the person's words and the place id. It needs no key and costs nothing. An unchecked address uses today's search link, with the mark beside it.
+- The matches open in the shared dialog, with both credits under them. The credits show again wherever the matched address does.
+- **Open in maps** for an unchecked address searches for the words, as today, with the mark beside it.
 
 ## Reuse check
 
 | Piece | What core has | Which |
 |---|---|---|
-| Asking an outside service safely | `getOnce` and `publicAddresses` (`server/link-preview.js`); the adapter shape of `server/weather-providers/` | Use them: `server/address-providers/`, one adapter |
-| Place search | `server/geocode.js` (Photon) | Not used: it does not say how sure it is, and it keeps what it finds, which Google forbids |
-| Terms | `server/service-terms.js`, `public/service-terms.js` | Extend once, with the place kind plan-weather-places also needs |
-| The key | `server/connections.js`, `public/connections.js`: kept in compose, the console shows Set up or Not set up (Thomas, 2027-01-01) | Extend: one entry, `ADDRESS_SERVICE_KEY` |
-| Limits | `server/module-limits.js` (per minute) | Extend for the minute limit; the daily cap is new, in core |
-| Map link | `host.util.geo.mapsSearch` | Use it, and add a place id link beside it |
+| Asking an outside service safely | `getOnce` and `publicAddresses` (`server/link-preview.js`); it sends no extra headers today | Extend once: a header for the key. The key never follows a redirect |
+| The adapter | The shape of `server/weather-providers/` | Use it: `server/address-providers/geoapify.js` |
+| Counting asks | `AutoAsks` (`server/place-searches.js`), in memory, with fixed numbers | Extend once: its numbers and a file are handed in |
+| Place search | `server/geocode.js` (Photon) | Not used: it does not say how sure it is, and its public server is for very occasional searches |
+| Terms | `server/service-terms.js`, `public/service-terms.js` | Extend: an `addresses` kind beside `places` |
+| The key | `server/connections.js`, `public/connections.js`: kept in compose, the console shows Set up or Not set up (Thomas, 2027-01-01) | Extend: one entry, `GEOAPIFY_API_KEY` |
+| Limits | `server/module-limits.js` | Extend: an `address` limit |
+| Map link | `host.util.geo.mapsLink` and `mapsSearch` | Use them |
 | The mark and the matches | The shared dialog; no address piece | Extend core once: `host.ui.addressCheck`, with its Design System entry |
 | Keeping the pick | The Itinerary's own stays and stops | Build in the module |
 
 ## The contract
 
-**Route.** `POST /api/modules/:id/address-check` with `{ text }`, for a module that declares `"address": true`; the asker needs `write` and may not be an agent.
+**Check.** `POST /api/modules/:id/address-check` with `{ text }`, for a module that declares `"address": true`; the asker needs `write` and may not be an agent.
 
 ```text
-{ configured, state, credit, placeId, matches: [{ placeId, line, country, exact }] }
+{ configured, state, credit, matches: [{ key, line, country, lat, lng, exact }] }
 ```
 
-`state` is `checked` (confirmed here before; `placeId` is given), `matches`, `none` or `capped`. `exact` is true only for an exact building with no partial match; only those can become "Checked". `{ configured: false }` when off. 429 over 10 a minute per person. 502 when Google fails.
+`state` is `matches`, `none` or `capped`. `{ configured: false }` when off. 429 over 10 a minute per person. 502 when Geoapify fails.
 
-`POST /api/modules/:id/address-check/confirm` with `{ text, placeId }` records the pick. The server takes it only for a match it has just given that person, held in memory for 30 minutes.
+**Confirm.** `POST /api/modules/:id/address-check/confirm` with `{ text, key }` answers the `addressCheck` to store. The server takes only an exact match from its kept answer for that text.
 
-**What is sent.** The address text and our key, from our server. Never the title, place name, dates, booking, trip or who asked. An address can still name someone ("c/o Anna Smith").
+`exact` is true for a building or a named place that Geoapify calls a full match with high confidence. Their own example accepts 0.95; the trial sets ours.
 
-- **By itself:** a stay marked hotel, rental, hostel or camp, and a stop with a type such as restaurant or museum.
-- **Only when pressed:** anything with no type or "other", which is where a friend's home would be. The button says "Check with Google", and beside it: "Don't send a private home."
+**What is sent,** from our server to `https://api.geoapify.com/v1/geocode/search`: the address text, a limit of 5, and the key in `x-api-key`. Never the title, place name, dates, booking, trip or who asked. An address can still name someone ("c/o Anna Smith").
 
 **What is kept:**
 
-- On the stay or stop: `"addressCheck": { "state": "checked", "placeId": "...", "at": "..." }`, or `"state": "asked"`. Changing the address clears it.
-- `address-checks.json`, per environment: keyed hash, place id, date. Confirmed addresses only.
-- `address-usage.json`, for the whole server: today's count. The server logs no address.
+- On the stay or stop: `"addressCheck": { "key": "...", "line": "...", "lat": 0, "lng": 0, "credit": "© OpenStreetMap contributors", "at": "..." }`.
+- `address-checks.json`, per environment: the keyed hash, the matches, when it was last used.
+- `address-usage.json`, for the whole server: the times of the last 24 hours' asks.
+- No log line holds an address or the key.
 
-**Who turns it on.** Taken on the lean, not asked: the administrator sets the key and accepts Google's terms under **Service terms**; each owner then turns on **Check addresses**, off at first. While it is off, addresses say "Not checked".
+**Who turns it on.** Taken on the lean, not asked: the administrator sets the key and accepts Geoapify's terms under **Service terms**; each owner then turns on **Check addresses**, off at first because addresses leave the server. While it is off, addresses say "Not checked".
 
 **Privacy notice,** new line (content-manager, in the same release):
 
-> **Address checks.** If the owner turns this on, the address you type for a hotel, a restaurant or another stop goes to Google to look for a match. Other addresses go only if you press **Check with Google**. Google gets the address, not your account or your internet address. It may keep it and use it to improve its services, under the [Google Privacy Policy](https://policies.google.com/privacy). Please don't send a private home.
+> **Address checks.** If the owner turns this on, an address you type for a stay or a stop, including a private home, goes to Geoapify to look for a match. They get the address, not your account or your internet address. They say they generally keep it for no longer than 24 hours. We keep the matches so that we don't ask again, and delete them after a year without use.
 
-There is no US postal service line, because that applies only to Address Validation. If we ever switch, the notice must say that addresses in the US can be passed to it.
+## What Thomas does at Geoapify
 
-**Terms of service,** which Google requires: say that Chameleon includes Google Maps features, and that using them is under the [Google Maps terms](https://maps.google.com/help/terms_maps/) and the Google Privacy Policy.
+1. Sign up at [myprojects.geoapify.com](https://myprojects.geoapify.com/) with an email, Google or GitHub. No card is asked for. One account only.
+2. Press **Create project** and name it for the server. Its first API key is made with it.
+3. Under **API keys**, restrict the key to the server's internet address, if the page offers it. Their guide mentions restrictions for server keys but does not show which.
+4. Put the key in the server's compose file as `GEOAPIFY_API_KEY`, and restart. **Never paste it into a chat, an issue or a pull request.** Once step 2 is built, the admin console says Set up and never shows the key.
+5. Once step 2 is built, read and accept the terms under **Service terms**.
 
-## What Thomas does at Google
-
-**For the trial** (no card):
-
-1. Signed in with a personal Google account, get a [Maps Demo Key](https://developers.google.com/maps/demo-key). It is free, allows 100 asks a day, and is for testing only.
-2. Put it in the sandbox server's compose file as `ADDRESS_SERVICE_KEY`. Don't paste it into a chat or an issue.
-
-**For real use,** in the [Google Cloud console](https://console.cloud.google.com/):
-
-1. Create a project only for this.
-2. Create a billing account and link it.
-3. Turn on the **Geocoding API** and no other.
-4. Create an API key. Restrict it to the Geocoding API and to the server's internet address.
-5. Under **Google Maps Platform**, **Quotas**, **Geocoding API**, set the requests per day to **300**. Do this before the key goes on the server.
-6. Add a budget of $1 with an email alert, as a warning only.
-7. Put the key in compose and restart. Read and accept the terms under **Service terms**.
-
-Anyone else who runs their own server needs their own key.
+If the key ever gets out, make a new one there, change the compose file, then remove the old one. Anyone else who runs their own server makes their own account.
 
 ## Left to build, in order
 
-1. **Trial and the two questions.** With the demo key, server-development tries 20 public addresses (hotels, restaurants) in the countries Thomas travels to, some with a wrong number put in on purpose. Count right, wrong and missing, and whether wrong numbers are caught. Thomas asks Google about private homes and about "near". He sees both results before step 2.
-2. **The adapter, routes, cap, key and terms** (server-development, core).
+1. **Trial.** Server-development runs a small script on a server that has the key: 20 public addresses (hotels, restaurants) in the countries Thomas travels to, some with a wrong number put in on purpose. Count right, street only, wrong and missing, and whether wrong numbers are caught. Thomas sees the result before step 2.
+2. **The adapter, routes, cap, kept answers, key and terms** (server-development, core).
 3. **The shared piece** (experience-design, core SDK).
 4. **The Itinerary** (module agent, patch bump).
-5. **Privacy notice, terms and guide** (content-manager), before anyone turns it on.
+5. **Privacy notice and guide** (content-manager), before anyone turns it on.
+
+## Later
+
+**Weather could use a checked address.** Geoapify's terms allow it: the checked address would give that day's position ahead of the town list, rounded to about 1 km, and a linked Place would still win. One small core change, only if Thomas asks. Until then weather uses its own town list.
 
 ## Verify
 
-- Step 2, with a stand-in service: the request holds only the address and the key; ask 251 is never made, also after a restart; a counter that can't be read means no ask; a confirmed address typed again makes no ask; no file holds Google's text or a position.
+- Step 2, with a stand-in service: the request holds only the address, the limit and the key, and the key is in the header, never in the web address; ask 2,501 is never made, also after a restart; a counter that can't be read means no ask; the same text from a second person or trip makes no ask; an inexact match can't be confirmed.
 - Steps 3 and 4: the Design System checks, `npm run check:module -- travel`, phone width, print and a shared page; changing an address clears the check; an agent cannot set it.
-- Not checkable here: real answers until there is a key, and Google's own limit, which Thomas sets. None of this needs a LiveKit call.
+- Not checkable here: real answers, until there is a key. None of this needs a LiveKit call.
 
 ## What is not decided
 
-- **Private homes** (blocks step 2). If Google says no, the "Check with Google" button for untyped places goes, and only typed hotels and stops are checked.
-- **Closed without picking:** the plan follows "never twice", so the person must change the address to check again. The other choice is to allow one more ask when they press it.
+Nothing blocks the trial but the key. Its result may change the confidence we ask for, or show that Geoapify is not good enough in some countries.
 
-## Services not chosen, read 2027-01-02
+## Options not taken, read 2027-01-02
 
-- **Geoapify:** 3,000 a day free, and answers may be kept for good. The way out if Google's terms don't fit. Its [pricing page](https://www.geoapify.com/pricing/) allows commercial use on the free plan; its [terms](https://www.geoapify.com/terms-and-conditions/) say "with some limitations".
+- **Google, free amount only** (Thomas's first choice, replaced). Its Geocoding API gives 10,000 free lookups a month but needs a billing account. Its [terms](https://cloud.google.com/maps-platform/terms) forbid giving it users' personal information, which a private home can be; forbid using results "with or near a non-Google Map"; and do not let its addresses be kept in place of a second ask. Its Address Validation API is stricter but covers about 40 countries.
+- **Stadia Maps:** [$80 a month](https://stadiamaps.com/pricing/) to keep answers. Thomas: for that he would look for a service that also gives other data we need.
 - **LocationIQ:** 5,000 a day free, but answers may be kept [only 48 hours](https://locationiq.com/tos).
-- **Stadia Maps:** [$80 a month](https://stadiamaps.com/pricing/) to keep answers.
