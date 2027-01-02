@@ -4,8 +4,8 @@
     "hash": "22dce9a8ba2e6e9e"
   },
   "budget": {
-    "version": "0.1.40",
-    "hash": "737627d7504561ed"
+    "version": "0.1.41",
+    "hash": "b26a0e35e7d4737d"
   },
   "calendar": {
     "version": "1.24.70",
@@ -56,8 +56,8 @@
     "hash": "cd68da16b6fc83a5"
   },
   "travel": {
-    "version": "0.16.64",
-    "hash": "e17e3f17aaf402f2"
+    "version": "0.16.65",
+    "hash": "95bf14458f9a6708"
   },
   "vault": {
     "version": "0.4.16",

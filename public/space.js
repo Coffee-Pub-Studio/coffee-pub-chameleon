@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk, waitingMentions, seeMentions } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk, waitingMentions, seeMentions, pickSpace, showAllSpaces } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
@@ -31,6 +31,7 @@ import { openGetStarted } from '/get-started.js';
 import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, latelineHtml, finishedOf, finishedBeforeOf, finishedWords } from '/today.js';
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
+import { openPhoneMore } from '/phone-more.js';
 import { keepArranged } from '/chat-list.js';
 import { EVERYONE, createMentionPicker, highlightMentions, namedIn, waitingWords } from '/mentions.js';
 import { editOffer, quoteButton, createChatAbout, createLatest, jumpTo } from '/chat-about.js';
@@ -85,13 +86,13 @@ if (new URLSearchParams(location.search).has('layout')) import('/layout-debug.js
 // area right of the left nav (#space-area; plan-left-nav-layout.md, step 4: it starts at the nav's right edge and runs over
 // the canvas and the chat column to the window's right edge), and hides itself with nothing in it (style.css); on a phone
 // it is the tab bar at the foot of the page (the strip is then a line under the top row): the modules to open (canvas.js
-// fills #modules-menu), Join, Online, Rejoin call, the "..." and Leave. It moves with the header when the app is popped out.
+// fills #modules-menu) and More; in an aside Call, Chat, Back and Leave. It moves with the header when the app is popped out.
 const subnav = document.createElement('div');
 subnav.className = 'subnav';
 subnav.id = 'subnav';
 // The secondary nav is about the space, in two zones (plan-two-zone-nav.md, decisions 1, 4 and 5; see
-// architecture-navigation.md): left, the module selector and then Online, who is here (the space's name is the top bar's
-// breadcrumb, not repeated here: plan-primary-nav.md, decision 14); right, the space's actions: full screen, pop out, pulling people back
+// architecture-navigation.md): left, the module selector (the space's name is the top bar's breadcrumb and who
+// is here is beside the bell, not repeated here: plan-primary-nav.md, decision 14); right, the space's actions: full screen, pop out, pulling people back
 // from an aside, and leaving. The controls are registrations in the nav-bar registry (public/nav-bar.js), made below
 // beside the code each one drives, as Workspace tools (`workspace`): the registry puts them in the top bar wider than a
 // phone (placeSubnav, nav.setWorkspace) and here on a phone; a module's own tools (host.nav.set) go with them.
@@ -164,7 +165,7 @@ function placeSubnav() {
     list.hidden = !tabs;
     window.hostModules?.updateMenu(); // tabs or switches (not yet made on the first call)
   }
-  placeColumnTools(); // Join the call and Online: in the side column wider than a phone, in the bar (the tab bar) below
+  placeColumnTools(); // Join the call and Who is here: in the side column and the top bar, wider than a phone only
   placeStatusStrip(tabs); // the status strip: this row wider than a phone, a line under the top row on a phone
   // The Workspace's tools (Layout, Full screen, Pop out, Pull participants back, a module's): in the top
   // bar wider than a phone, in the tab bar's "..." on a phone (nav-bar.js, `workspace`).
@@ -1716,7 +1717,7 @@ function layoutNote(text) {
 // The space's canvas: the Modules menu and every module open on it, docked, floating or in a window.
 let askInChat = null;
 let attachInChat = null;
-let paintCallTab = () => {}; // the phone's call item (Online), set with who is here below
+let paintCallTab = () => {}; // the phone's Call tab, set with who is here below
 let micLive = false; // the microphone is live (reflectMic): the call item says so on a phone
 const canvas = createCanvas({
   guestToken,
@@ -1734,7 +1735,8 @@ const canvas = createCanvas({
   // A composite's page (the Calendar and Map tabs' too) gets the handoff a page over the call gets, and its links home
   // stay in this page (overlayParams, below).
   frameParams: () => (guestMode ? new URLSearchParams() : overlayParams()),
-  onTabs: () => paintCallTab(), // the phone's tabs are new: Online, the call item, says whether the call is the view
+  onTabs: () => { paintCallTab(); readChatInSight(); }, // the phone's tabs are new: the Call says whether I am on it, and Chat shown is read
+  phoneBar: () => (Array.isArray(spaceLook?.look.phone?.bar) ? spaceLook.look.phone.bar : null), // the space's own four, its template's
   onModule: () => noteLooked(),
   // A module made for a bigger screen, reached on a phone (plan-phone-app.md, step 4): its own page over the space, which shows the
   // host's card (module.js) with its link, never the module squeezed; Back closes it onto the space.
@@ -1982,7 +1984,7 @@ function syncCallControl() {
   paintTabSides(); // and the faces on the layout tabs
   nav.draw('secondary'); // Join the call shows only out of the call
   paintJoinCall();
-  paintCallTab(); // and Online is the call item on a phone while on the call
+  paintCallTab(); // and the phone's Call tab
   syncColumn(); // and in the always-on column, where the two are wider than a phone
   paintBackToCall();
 }
@@ -2058,19 +2060,18 @@ function paintBackToCall() {
 }
 
 // --- Join the call (GitHub #165) ---------------------------------------------------------------------
-// In the space bar's left zone, after Layout and before Online: one press shows the Conference (as its Show switch
+// In the call's title bar, first: one press shows the Conference (as its Show switch
 // does) and joins, through joinTheCall(), the same startCall() the conference's own "Join the call" uses. Shown only
 // while connected to a space (or an aside: there the call is the aside's), out of the call, and where this person may
-// see the conference; Leave and the conference's own Hang up end the call as before. On a phone it is a tab in the tab
-// bar, between the module tabs and Online's count, reading "Join".
+// see the conference; Leave and the conference's own Hang up end the call as before. Not on a phone: the Call there (a tab or in
+// More) shows the conference, whose own "Join the call" is the button.
 const joinCallButton = document.createElement('button');
 joinCallButton.type = 'button';
 joinCallButton.id = 'join-call';
 joinCallButton.className = 'btn btn-small btn-primary join-call nav-text'; // the nav text's type, the accent button's colours
 joinCallButton.setAttribute('aria-label', 'Start call');
 joinCallButton.dataset.tip = 'Start a call from this chat';
-joinCallButton.dataset.role = 'join'; // on a phone a tab whose phone is in the call's ok colour (system.css, tabbar block)
-joinCallButton.innerHTML = '<i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> <span class="join-call-label sdk-tabbar-label"><span class="join-call-verb">Start</span><span class="join-call-more"> call</span></span>';
+joinCallButton.innerHTML = '<i class="fa-solid fa-phone fa-fw" aria-hidden="true"></i> <span class="join-call-label"><span class="join-call-verb">Start</span><span class="join-call-more"> call</span></span>';
 // "Start call" while no one is in the call, "Join call" while one is running (the live stream's people on the call, as
 // the conference's note lists them).
 function paintJoinCall() {
@@ -2088,7 +2089,6 @@ const joinCallWanted = () => Boolean(currentSpace) && entered && !inCall
 // The call's own area (its title bar, and out of the call the large Start call, plan-workspaces.md decisions 15 and 28)
 // is there all the time wherever the call could be joined, and while on it.
 const callAreaWanted = () => inCall || joinCallWanted();
-nav.register({ bar: 'secondary', zone: 'left', group: 'call', groupOrder: 1.5, id: 'join-call', order: 1, icon: 'phone', label: 'Start call', element: joinCallButton, visible: () => joinCallWanted() && !inAside() }); // in an aside the call is a tab of its own (primary-nav.js moduleRows)
 // Entering joins by itself where the space says so (plan-templates-redesign.md, step 4: `call.joinOnEntry`, from the space's
 // look, GET /api/spaces/:id/look; the space's own, else its template's): the rule is shouldAutoJoin (opens-with.js, held by
 // check-canvas), asked once by enterSpace() on each entry, and it joins only where Join the call would show
@@ -2120,7 +2120,7 @@ function askForTap() {
     tapToast = actionToast({ title: TAP_SAID, text: TAP_WHY, ms: 3600000, actions: [{ id: 'join', label: 'Tap to join', primary: true }], onAction: () => { joinTheCall(); }, onClose: () => { tapToast = null; } });
   });
 }
-const tapButtonShows = () => [joinCallButton, $('call-start')].some((b) => b?.checkVisibility({ visibilityProperty: true }));
+const tapButtonShows = () => [joinCallButton, $('call-start'), $('no-call-join')].some((b) => b?.checkVisibility({ visibilityProperty: true }));
 // --- end Join the call ---
 
 // --- who is here (space-people.js) ------------------------------------------------------------------
@@ -2131,8 +2131,8 @@ const tapButtonShows = () => [joinCallButton, $('call-start')].some((b) => b?.ch
 // an element tool of its right zone, after the Workspace's tools and before the bell and your picture, in a space call or
 // no call, in an aside too, but not while Home is shown (Home's own Who's around
 // says it there). Short of room it gives way first (its `fit`, nav-bar.js's fitRight), before any of the Workspace's tools
-// fold: the names become the count, portraits drop, then it shows only the icon and the short count. On a phone it is the
-// count in the tab bar, before Leave (plan-phone-space-bar.md), not in an aside (Call, Chat, Leave); its list opens above it there.
+// fold: the names become the count, portraits drop, then it shows only the icon and the short count. On a phone it is in the
+// bar's More (openMore below), which opens its list in a sheet; not in an aside (Call, Chat, Leave).
 const whoHere = createWhoHere({
   people: livePeople,
   where: () => (inAside() ? word('aside') : word('space')),
@@ -2141,35 +2141,43 @@ const whoHere = createWhoHere({
   wanted: () => Boolean(currentSpace) && entered,
   tabOf: (p) => (p.layout ? tabLabelOf(p.layout) : ''),
   events: {
-    redraw: () => nav.draw(nav.get('who-here')?.bar || 'secondary'),
+    redraw: () => { if (nav.get('who-here')) nav.draw('primary'); },
   },
 });
-nav.register({ bar: 'secondary', zone: 'left', group: 'people', groupOrder: 2, id: 'who-here', order: 1, fold: false, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, visible: () => Boolean(currentSpace) && entered && !inAside() });
-const whoHereBar = nav.get('who-here'); // the phone's, in the tab bar
-// On a phone the conference is not a tab: the call is the tab bar's pinned call item (the Tab bar family; Thomas,
-// 2026-10-21): Join out of the call, then Online. On the call Online is the call itself: its icon in the call's ok colour
-// (the readable red while the microphone is live), current while the conference is the view shown, and a press shows the
-// conference when another view is shown (and opens who is here when the conference already is). Out of the call a press
-// opens who is here, as wider.
-function callTabShown() {
-  return phoneWidth() && inCall && canvas.shownView() === 'conference';
-}
+// The phone's Call tab (canvas.js draws it; in the space's four or in More, nav-bar.js): on the call its icon is in the call's ok
+// colour, the readable red while the microphone is live, and More says the same while the Call is in it. Off the call it is in the
+// ok colour while others are on it, and its name says how many.
 paintCallTab = () => {
-  const toggle = whoHere.el.querySelector('.who-here-toggle');
-  if (!toggle) return;
-  const phone = phoneWidth();
-  toggle.classList.toggle('in-call', phone && inCall);
-  toggle.dataset.mic = phone && inCall && micLive ? 'live' : 'off';
-  toggle.classList.toggle('on', callTabShown());
+  const tab = moduleChooser.querySelector('.sdk-tabbar-tab[data-builtin="conference"]');
+  if (!tab) return;
+  const others = liveOthersOnCall().length;
+  tab.classList.toggle('in-call', inCall);
+  tab.dataset.mic = inCall && micLive ? 'live' : 'off';
+  if (others && !inCall) tab.dataset.role = 'join'; else delete tab.dataset.role;
+  const label = tab.querySelector('.sdk-tabbar-label').textContent;
+  tab.setAttribute('aria-label', inCall ? `${label}, you are on it, microphone ${micLive ? 'on' : 'off'}` : others ? `${label}, ${others} on it` : label);
+  nav.draw('secondary'); // More carries the mark
 };
-whoHere.el.addEventListener('click', (event) => {
-  if (!phoneWidth() || !inCall || callTabShown() || !event.target.closest('.who-here-toggle')) return;
-  event.stopPropagation(); // the conference instead of the list
-  canvas.showBuiltin('conference');
-  paintCallTab();
-}, true);
+// More, on the phone's bar in a space (GitHub #2362; phone-more.js draws the sheet): the tools that are not one of its four, who is
+// here, the person's other spaces (the left column's list) and the bar's own actions. A guest has no other space.
+function openMore(opener, { tabs, tools }) {
+  const here = currentSpace?.id;
+  whoHere.refresh();
+  openPhoneMore({
+    opener,
+    title: spaceName,
+    tabs: tabs.map((t) => (t.key === 'builtin:conference' ? { ...t, people: liveOthersOnCall().length } : t)),
+    who: whoHere.count ? { count: whoHere.count, title: whoHere.title(), list: () => whoHere.listNow() } : null,
+    spaces: spaceDrawerShown() && leftColumn ? leftColumn.spaces().filter((s) => s.id !== here) : null,
+    actions: tools,
+    words: { otherSpaces: `Other ${word('space', { many: true })}`, allSpaces: `All ${word('space', { many: true })}` },
+    onSpace: (id) => pickSpace(id),
+    onAllSpaces: () => showAllSpaces(),
+  });
+}
+nav.setPhoneMore({ four: () => Boolean(currentSpace) && !inAside(), open: openMore });
 // With the workspaces in the left nav (their faces say who is where) Who is here is back in the top bar all the same
-// (plan-left-nav-layout.md, decision 1, which changes plan-workspaces.md decision 47); a phone keeps its Online tab.
+// (plan-left-nav-layout.md, decision 1, which changes plan-workspaces.md decision 47); a phone has it in More.
 const whoHereTopWanted = () => Boolean(currentSpace) && !viewingHome && entered && !phoneWidth();
 const whoHereTop = { id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere.el, fit: whoHere.fit, visible: whoHereTopWanted };
 // --- end who is here ---
@@ -2183,22 +2191,18 @@ const whoHereTop = { id: 'who-here', bar: 'primary', zone: 'right', group: 'peop
 // (localStorage `app.column.<space>`); it never closes. At 640px and below the column is not drawn and both go back to
 // the tab bar (decision 3). An aside is the Conference layout (conferenceShown). A screen share lifts
 // the conference into the Workspace as a floating module and back (syncShareLift).
-const joinCallTool = nav.get('join-call'); // the registration above, to put back
-let columnToolsIn = null; // 'column' or 'bar', where Join the call and Who is here are now
+let columnToolsIn = null; // 'column' or 'none', where Join the call is now
 placeColumnTools = () => {
   const wide = !phoneWidth();
-  const toColumn = Boolean(columnEl) && wide;
-  const where = toColumn ? 'column' : 'bar';
+  const where = Boolean(columnEl) && wide ? 'column' : 'none';
   if (where !== columnToolsIn) {
     columnToolsIn = where;
-    if (toColumn) {
-      nav.unregister(joinCallTool.id);
-      $('call-head-tools')?.prepend(joinCallButton); // the call's title bar, before its other tools (plan-workspaces.md, decision 28)
-    } else if (!nav.get(joinCallTool.id)) nav.register(joinCallTool);
+    if (where === 'column') $('call-head-tools')?.prepend(joinCallButton); // the call's title bar, before its other tools (plan-workspaces.md, decision 28)
+    else joinCallButton.remove(); // a phone: the conference's own "Join the call"
   }
-  // Who is here: the top bar's wider than a phone, the tab bar's on a phone (the same element, moved by the registry).
-  const people = wide ? whoHereTop : whoHereBar;
-  if (nav.get('who-here')?.bar !== people.bar) nav.register(people);
+  // Who is here: the top bar's wider than a phone; on a phone it is in the bar's More.
+  if (wide && !nav.get('who-here')) nav.register(whoHereTop);
+  else if (!wide && nav.get('who-here')) { whoHere.close(); nav.unregister('who-here'); }
   syncConferenceView(); // the Conference layout is the column's: across a phone's width it comes and goes
   syncColumn();
 };
@@ -3125,6 +3129,7 @@ function paintLook() {
   updateCrumb();
   renderSpaces();
   if (typeof updatePhaseChip === 'function') updatePhaseChip();
+  canvas.updateMenu(); // the phone's bar: the space's own four
 }
 // Home is the environment's: its words while Home shows over a space, the space's again on Back.
 function lookForHome() { heldLook = spaceLook; useEnvironmentLook(); }
@@ -5583,7 +5588,7 @@ layoutTabsEl.addEventListener('click', (event) => {
 // shared face stack from space-people.js: three and "+N"). Its press opens who is where, on the shared menu; for an owner,
 // the admin or a moderator, the tab's one menu (its caret, or the faces) starts with Bring everyone here.
 // The Dashboard is a place too, said as 'dashboard': its row wears its faces, and a person on it is on no workspace.
-// A guest says nothing (no tabs); a phone says its tab too (the bring reaches it), and reads who is where in Online's list.
+// A guest says nothing (no tabs); a phone says its tab too (the bring reaches it), and reads who is where in Who is here's list.
 let whereTimer = 0;
 let whereSaid = ''; // `${stream}|${layout}` the server has
 function sayWhere() {
@@ -7496,15 +7501,11 @@ function addEntry(entry, own = false) {
   if (entry.quote) chatAbout.check(); // it may answer the message being edited
   chatInput.arrived(el, { own }); // the other view's mark, the Assistant's news read out (GitHub #203)
   // The unread number counts new public messages from others, whatever the filter shows.
-  if (!canvas.builtinOpen('chat') && !own && entry.visibility !== 'private') {
+  // Chat closed, behind the column's collapsed rail (the rail shows the number) or behind another view on a phone is not read.
+  if (!own && entry.visibility !== 'private' && !chatInSight()) {
     unread += 1;
     entry.counted = true; // so a clear can take it off the number again (dropChatEntries)
-    canvas.setBuiltinUnread('chat', unread);
-  } else if (canvas.columnMode() && columnCollapsed() && !own && entry.visibility !== 'private') {
-    // The chat in the column behind the collapsed rail is not read either: the rail shows the number.
-    unread += 1;
-    entry.counted = true;
-    canvas.setBuiltinUnread('chat', unread);
+    canvas.setBuiltinUnread('chat', unread + assistantNew);
   }
   syncRail();
 }
@@ -8039,7 +8040,7 @@ function reflectMic() {
   $('mic').classList.toggle('off', !on);
   $('mic').classList.toggle('ptt', prefs.ptt);
   // On a phone the conference can be hidden behind the chat while the mic is live, so the tab bar's call item says so
-  // (paintCallTab: Online's icon turns the readable red).
+  // (paintCallTab: its icon turns the readable red).
   micLive = Boolean(on);
   paintCallTab();
   if (call.state === 'connected') updateMuted(call.localParticipant);
@@ -8568,7 +8569,7 @@ async function leaveTalk(aside) {
 // Leaving entirely (not "Back to <space>": I'm not going anywhere myself). A private conversation goes on without me until the others leave
 // too (GitHub #2244). An ordinary aside is a moment out of a space: whoever is still in it goes back there, as Back to <space> sends them.
 async function leaveSpace() {
-  // On a call, Leave drops it, and sits beside the Online tab: ask first (Thomas, 2026-11-01). Off a call it is one tap.
+  // On a call, Leave drops it: ask first (Thomas, 2026-11-01). Off a call it is one tap.
   // A kick or the space ending does not come through here (leaveKicked, leaveSpaceNow), so they never ask.
   if (inCall && !await confirmDialog({ title: `Leave and end your call?`, message: `You leave ${inAside() ? spaceName : `this ${word('space')}`} and the call.`, action: 'Leave', cancel: 'Stay', kind: 'destructive' })) return;
   if (!entered) return; // the space ended while the question was open
@@ -9002,6 +9003,15 @@ function chatInSight() {
   if (!canvas.builtinOpen('chat') || (canvas.columnMode() && columnCollapsed())) return false;
   const shown = canvas.shownView();
   return shown === null || shown === 'chat';
+}
+
+// On a phone Chat is read once it is the view shown.
+function readChatInSight() {
+  if ((!unread && !assistantNew) || !entered || !chatInSight()) return;
+  chatViews?.seen();
+  if (!unread) return;
+  unread = 0;
+  canvas.setBuiltinUnread('chat', assistantNew);
 }
 
 // Leave the conference and stay in the space: disconnect from the call service (which stops sending and receiving
@@ -9471,8 +9481,7 @@ const chatInput = attachChatInput({
   mayMention: mayMentionHere,
   canAddPicture: () => canDo('sendPictures'),
   conversation: () => (inAside() ? { hint: privateWords(asideSaid(asideNow())).hint } : null),
-  // Chat in sight: open, and not behind the column's collapsed rail.
-  isShown: () => canvas.builtinOpen('chat') && !(canvas.columnMode() && columnCollapsed()),
+  isShown: chatInSight,
   // The Assistant's new results count on the rail and Chat's switch too (GitHub #203).
   onAssistantNew: (n) => {
     assistantNew = n;

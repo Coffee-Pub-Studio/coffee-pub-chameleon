@@ -85,9 +85,9 @@
         <div class="sdk-field sdk-m" role="group" aria-labelledby="f-date-label"><span class="sdk-label" id="f-date-label">Date</span><input id="f-date" name="date" type="date" aria-labelledby="f-date-label"><span class="sdk-hint"></span></div>
       </div>
       <label class="sdk-field"><span class="sdk-label">Paid by</span><select id="f-payer" name="payer"></select><span class="sdk-hint"></span></label>
-      <div class="sdk-field" role="group" aria-labelledby="f-shared-label">
-        <span class="sdk-label" id="f-shared-label">Shared by</span>
-        <div class="sdk-choice-list" id="f-shared"></div>
+      <div class="sdk-field">
+        <span class="sdk-label">Shared by</span>
+        <div class="sdk-people" id="f-shared"></div>
         <span class="sdk-hint" id="f-shared-note">Leave everyone unticked to share it with everyone.</span>
       </div>
       <!-- a mark for a module that bills a client (plan-timesheets-invoicing.md); it changes no total and no settle-up. Shown only while
@@ -151,7 +151,6 @@
 <template id="tpl-legend"><li class="key"><span class="swatch"></span><span data-slot="label"></span></li></template>
 <template id="tpl-person"><div class="sdk-row person-row"><span class="avatar" data-slot="initial"></span><span class="person-name" data-slot="name"></span><span class="grow"></span><span class="person-nums"><span data-slot="paid"></span><span data-slot="share"></span></span><span class="net" data-slot="net"></span></div></template>
 <template id="tpl-payment"><p class="sdk-row payment"><span class="ic" data-icon="arrow-right"></span><span data-slot="text"></span><b class="pay-amount" data-slot="amount"></b></p></template>
-<template id="tpl-check"><label class="sdk-choice-row"><input type="checkbox"><span data-slot="name"></span></label></template>
 <template id="tpl-state"><div class="sdk-empty"><span class="ic" data-icon="wallet"></span><h2 class="sdk-empty-title" data-slot="title"></h2><p class="sdk-empty-text" data-slot="text"></p><div class="sdk-empty-actions"><button class="btn btn-primary" type="button" data-action="add" hidden><span class="ic" data-icon="plus"></span> Add a cost</button></div></div></template>
 
 <script>

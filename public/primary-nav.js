@@ -343,15 +343,12 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
 // everyone who has a tab bar, a guest and an aside too). The inputs are what the canvas already knows, taken as it holds them:
 //   - `builtin`: the built-in modules this person may use here, [{ id, name, icon, order, allowed? }] as the canvas registers them
 //     (the chat, the assistant), names and icons as this environment shows them. The caller passes none while a column holds
-//     them (canvas columnMode()). `allowed: false` leaves one out. The conference is never listed: the call is the column's, not
-//     a module's row (the tab bar skips it too).
+//     them (canvas columnMode()). `allowed: false` leaves one out. The conference is listed as Call, with a phone, unless the environment names it.
 //   - `modules`: the space's modules this person may read, [{ id, name, icon }] as GET /api/modules/for-space answers them
 //     (composeList()); the server already gives the template's themed name and icon, so a name here is what a person reads.
 //     One the person may not read is not in it, and so is not listed.
-//   - `open`: the ids open in this workspace (an array or a Set; the canvas's `opened`). `locked`: a locked shared workspace
-//     lists only the modules open in it, as its tabs do, since nothing is added there.
+//   - `open`: the ids open in this workspace (an array or a Set; the canvas's `opened`).
 //   - `current`: the id being shown (the canvas's `view`; null wider than a phone, where every open module shows).
-//   - `call`: the call is a tab of its own here, first, called Call: an aside, which is only the call and its chat.
 //   - `unread`: { <id>: count }, as the canvas counts them (a composite's parts summed by the caller).
 // Returns [{ id, kind ('builtin' or 'module'), icon, label, open, current, unread }]: built-ins by `order`, then the modules in
 // their own order. `id` is the module's id, the one canvas.js's data-builtin and data-module carry. An id listed twice, or not a
@@ -359,7 +356,7 @@ export function layoutTabs({ bar = [], system = [], shared = [], own = [], curre
 // A row's id: a module's (WORKSPACE_ID's form) or a composite's in its main's place (composites.js, `dest:<id>`: the Calendar
 // and the Map on a phone are tabs of their own).
 const MODULE_ROW_ID = /^(?:dest:)?[a-z][a-z0-9-]{1,31}$/;
-export function moduleRows({ builtin = [], modules = [], open = [], current = null, locked = false, call = false, unread = {} } = {}) {
+export function moduleRows({ builtin = [], modules = [], open = [], current = null, unread = {} } = {}) {
   const isOpen = new Set(open && typeof open[Symbol.iterator] === 'function' ? open : []);
   const name = (s, id) => String((s && s.name) || '').trim().slice(0, 40) || id;
   const icon = (s) => (s && TAB_ICON.test(s.icon || '') ? s.icon : 'puzzle-piece');
@@ -370,11 +367,22 @@ export function moduleRows({ builtin = [], modules = [], open = [], current = nu
     out.push({ id: s.id, kind, icon: icon(s), label: name(s, s.id), open: isOpen.has(s.id), current: s.id === current && isOpen.has(s.id), unread: count(s.id) });
   };
   const rank = (s) => (Number.isFinite(s.order) ? s.order : Infinity);
-  const builtins = (Array.isArray(builtin) ? builtin : []).filter((s) => s && (call || s.id !== 'conference') && s.allowed !== false)
-    .map((s) => (s.id === 'conference' && s.name === 'Conference' ? { ...s, name: 'Call' } : s));
+  const builtins = (Array.isArray(builtin) ? builtin : []).filter((s) => s && s.allowed !== false)
+    .map((s) => (s.id === 'conference' && s.name === 'Conference' ? { ...s, name: 'Call', icon: 'phone' } : s));
   for (const s of builtins.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((p) => p[0])) add(s, 'builtin');
-  for (const s of Array.isArray(modules) ? modules : []) if (s && (!locked || isOpen.has(s.id))) add(s, 'module');
+  for (const s of Array.isArray(modules) ? modules : []) add(s, 'module');
   return out;
+}
+
+// The phone's tab bar in a space (GitHub #2362): moduleRows()'s rows, the space's own four first. `bar` is its template's `phone.bar`
+// (server/templates.js), up to four module ids in the order the bar shows them; a composite (`dest:<id>`) answers for its main, the id
+// the template names (`mainOf`). One the space does not have here is skipped, and the space's next tool takes its place, so Chat and the
+// Call (the built-ins) fill a place only where nothing else can. The rest follow in their own order: they are in More. Pure.
+export function phoneBarRows(rows, bar, mainOf = (id) => id) {
+  const list = Array.isArray(rows) ? rows : [];
+  const own = (Array.isArray(bar) ? bar : []).map((id) => list.find((r) => mainOf(r.id) === id)).filter(Boolean);
+  const rest = list.filter((r) => !own.includes(r));
+  return [...own, ...rest.filter((r) => r.kind !== 'builtin'), ...rest.filter((r) => r.kind === 'builtin')];
 }
 
 // Which layout tabs stay in the bar when it is tight (plan-layout-views.md, decisions 11, 14 and 17): all of them while

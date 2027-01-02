@@ -112,7 +112,7 @@
     "layout": "grid"
   },
   "phone": {
-    "bar": ["chat", "travel", "calendar", "maps"],
+    "bar": ["travel", "calendar", "maps", "budget"],
     "lead": "next",
     "add": ["budget.addCost", "research.savePhoto", "research.addNote"],
     "hide": ["whiteboard"]

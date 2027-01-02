@@ -6419,6 +6419,8 @@ body.chat-window {
 .setup-waiting-who { flex: 1 1 10rem; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .setup-waiting-who .hint { margin: 0; }
 .setup-waiting-actions { display: flex; gap: 8px; }
+/* Join as takes a line of its own, and the buttons the one under it. */
+.setup-waiting-row > .setup-waiting-join { flex: 1 1 100%; margin: 0; }
 
 /* The whole card enters the space (GitHub #225): its one link's cover (.sdk-open); the hover fill and the focus outline are the card's (system.css). */
 .space-choice:has(> .space-choice-main .sdk-open) {
@@ -6529,14 +6531,14 @@ body.chat-window {
    Below 640px (the same width the canvas calls "narrow") the call is a phone layout: a slim
    header, the canvas, and the space bar as a tab bar fixed to the bottom, one thumb away. Its look is the
    Tab bar family's (public/sdk/system.css, tabbar block: space.js gives the bar .sdk-tabbar); here is where it
-   sits and the order of its tabs: the module tabs (canvas.js; Chat first, the Conference is not a tab), the "..."
-   that holds the tabs that do not fit, then the pinned call item: Join out of the call, Online, Rejoin call in an
-   aside, and Leave. The call toolbar sits directly above it.
+   sits and the order of its tabs: the space's own four (canvas.js, its template's `phone.bar`) and More, which holds the
+   rest; in an aside Call, Chat, Back and Leave. It floats: a rounded bar with the page's colour around it, in the page's
+   column, so nothing is ever under it. The call toolbar sits directly above it.
    The page is pinned to the visible screen with position: fixed rather than a measured
    height, so a browser's own bottom bar (Chrome on an iPhone) can never cover the toolbar. */
 @media (max-width: 640px) {
   body.in-space {
-    --tabbar-h: 54px;
+    --tabbar-h: 60px;
     /* Sized in dynamic viewport units, not pinned with inset: 0 (which is the large viewport in
        Chrome on an iPhone, 37px taller than what shows) and not 100% (47px short in the
        home-screen app). Measured on an iPhone 13 Pro Max, see documentation/architecture. */
@@ -6573,8 +6575,7 @@ body.chat-window {
      bar's width alike (nav-bar.js counts them in slots of TAB_MIN) and take the order below. */
   body.in-space .sdk-tabbar > :is(.nav-left, .nav-right),
   body.in-space .sdk-tabbar .module-chooser,
-  body.in-space .sdk-tabbar .sdk-tabbar-tabs,
-  body.in-space .sdk-tabbar .who-here {
+  body.in-space .sdk-tabbar .sdk-tabbar-tabs {
     display: contents;
   }
 
@@ -6582,26 +6583,15 @@ body.chat-window {
     order: 1;
   }
 
-  body.in-space .sdk-tabbar #join-call {
+  body.in-space .sdk-tabbar #rejoin-call {
     order: 2;
   }
 
-  body.in-space .sdk-tabbar :is(#who-here-toggle, #rejoin-call) {
+  body.in-space .sdk-tabbar #leave-space {
     order: 3;
   }
 
-  body.in-space .sdk-tabbar #leave-space {
-    order: 4;
-  }
-
-  /* Online as a tab: its icon, the word and the count (space-people.js); not the portraits or the short count. */
-  body.in-space .sdk-tabbar .who-here .who-here-icon {
-    display: inline-flex;
-  }
-
-  body.in-space .subnav .nav-divider,
-  body.in-space .sdk-tabbar .who-here :is(.who-here-faces, .who-here-count),
-  body.in-space .sdk-tabbar .join-call-more {
+  body.in-space .subnav .nav-divider {
     display: none;
   }
 
@@ -6612,9 +6602,9 @@ body.chat-window {
   /* A narrow popped-out window: the tab bar is the header's second row, its own full-width row under the logo's
      (not squeezed onto it), and slides away with the header when the window is idle (.popout .topbar). */
   body.in-space.popout .subnav {
-    flex: 0 0 calc(100% + 2 * var(--bar-pad-x, var(--space-4)));
+    flex: 0 0 100%;
     min-width: 0; /* a flex item's least width is its content's otherwise, and the tabs would push Leave out */
-    margin: 0 calc(-1 * var(--bar-pad-x, var(--space-4)));
+    margin: 0 0 var(--space-2);
   }
 
   /* Still inside the header there: the header's own zones' padding and edge margins (.topbar .nav-left, .nav-right)
@@ -8724,11 +8714,6 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   display: none;
 }
 
-/* Online's word and count: only as a tab of the phone's tab bar (space-people.js; system.css, tabbar block). */
-.who-here-toggle > :is(.who-here-word, .who-here-n) {
-  display: none;
-}
-
 /* The camera, the same mark the space list and the conference use: never the colour alone (the camera's shape, and
    the list says it in words). */
 .who-here-faces .who-here-call {
@@ -8821,6 +8806,13 @@ body.in-space .sdk-banner[data-page-banner="template"], body:not(.in-space) .sdk
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* In the phone's sheet (More, Who is here) the sheet scrolls, not the list in it. */
+.sdk-bottom-sheet-list > .who-here-people {
+  flex: none;
+  max-height: none;
+  overflow: visible;
 }
 
 .who-here-person {
@@ -10393,6 +10385,22 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   border-radius: var(--radius-round);
   object-fit: cover;
   background: var(--bg-card);
+}
+
+/* The person's role, under their name: past the switch and the face, and a step in. It wraps when the words are long. */
+.setup-member-role {
+  padding: 0 var(--space-2) var(--space-2) calc(var(--space-9) * 2 + var(--space-1));
+}
+
+.setup-member-role > .mf-switch {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--field-h);
+  max-width: 100%;
+}
+
+.setup-member-role[hidden] {
+  display: none;
 }
 
 /* The invite and the guest link: actions, at once. The address takes its own line. */

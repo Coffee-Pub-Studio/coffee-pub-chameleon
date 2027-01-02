@@ -21,7 +21,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nav-check-'));
 const copy = path.join(tmp, 'nav-bar.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/nav-bar.js'), copy);
-const { arrange, isVisible, cleanModuleTools, bandOf, BANDS, DEFAULT_ORDER, phoneZones, tabBarZones, phoneTabs, phoneFold, TAB_MIN, TAB_GAP, isShown, foldSteps, foldCount, fitWidth, register, nav: navApi } = await import(pathToFileURL(copy).href);
+const { arrange, isVisible, cleanModuleTools, bandOf, BANDS, DEFAULT_ORDER, phoneZones, tabBarZones, phoneTabs, phoneFold, TAB_MIN, TAB_GAP, PHONE_BAR_MAX, isShown, foldSteps, foldCount, fitWidth, register, nav: navApi } = await import(pathToFileURL(copy).href);
 // Who is here (Online, the space bar's left zone) gives way before the bar folds; its fitting and its reading of the live
 // stream's presence (space-live.js) are pure.
 const peopleCopy = path.join(tmp, 'space-people.mjs');
@@ -39,13 +39,16 @@ const { conferenceAllowed } = await import(pathToFileURL(opensCopy).href);
 // The primary nav's pure parts (plan-primary-nav.md, step 2): the profile menu by role, the switcher, the bell, the breadcrumb.
 const primaryCopy = path.join(tmp, 'primary-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/primary-nav.js'), primaryCopy);
-const { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
+const { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, crumbSegments, anchorSegments, phoneBarRows, pageOpens, isHere, steppedOut, asidePlaceholder, whereWords, destinationTools, layoutTabs, moduleRows, tabOverflow, layoutIconChoices, gridStep, openAddress, readOpenAddress, tileRefTarget, hashPanel } = await import(pathToFileURL(primaryCopy).href);
 // The left nav's pure parts (plan-left-nav-layout.md, step 4): its name and the module rows it draws.
 const spaceNavCopy = path.join(tmp, 'space-nav.mjs');
 fs.copyFileSync(path.join(ROOT, 'public/space-nav.js'), spaceNavCopy);
 fs.copyFileSync(path.join(ROOT, 'public/space-card.js'), path.join(tmp, 'space-card.js')); // the cards and the deck it draws, imported from beside it
 const { NAV_KEY, NAV_FOLD_QUERY, readNavFold, navFolded, foldWords, menuCaretHtml, FIND_FROM, findMatches } = await import(pathToFileURL(spaceNavCopy).href);
 const { menuMoreHtml } = await import(pathToFileURL(path.join(path.dirname(spaceNavCopy), 'space-card.js')).href);
+// The phone's More (phone-more.js): its order and a space's words.
+for (const f of ['phone-more.js', 'bottom-sheet.js', 'sheet-history.js']) fs.writeFileSync(path.join(tmp, f), fs.readFileSync(path.join(ROOT, 'public', f), 'utf8').replace(/from '\//g, "from './"));
+const { moreOrder, spaceLine } = await import(pathToFileURL(path.join(tmp, 'phone-more.js')).href);
 // The server's presence by membership (plan-primary-nav.md, step 3), so the pages' reading is held against the real answer.
 const { presenceView } = createRequire(import.meta.url)('../server/presence-view.js');
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -67,12 +70,12 @@ const stripCssOf = (css) => css.slice(css.indexOf('/* status-strip:start'), css.
 test('the space bar on a phone: the "..." follows the module tabs in the left zone, so the keyboard order is the screen order', () => {
   const click = () => {};
   const byZone = {
-    left: [{ id: 'module-chooser', group: 'modules', order: 1, zone: 'left' }, { id: 'join-call', group: 'call', groupOrder: 1.5, order: 1, zone: 'left' }, { id: 'who-here', group: 'people', groupOrder: 2, order: 1, zone: 'left' }],
+    left: [{ id: 'module-chooser', group: 'modules', order: 1, zone: 'left' }, { id: 'm:x', group: 'people', groupOrder: 2, order: 1, zone: 'left' }],
     right: [{ id: 'rejoin-call', order: 52, zone: 'right', onClick: click }, { id: 'subnav-more', group: 'leave', order: 998, afterTabs: true, zone: 'right' }, { id: 'leave-space', group: 'leave', groupOrder: 999, order: 999, zone: 'right', onClick: click }],
   };
   const z = tabBarZones(byZone);
   const ids = [...arrange(z.left), ...arrange(z.right)].flat().map((t) => t.id);
-  assert.deepEqual(ids, ['module-chooser', 'subnav-more', 'join-call', 'who-here', 'rejoin-call', 'leave-space']);
+  assert.deepEqual(ids, ['module-chooser', 'subnav-more', 'm:x', 'rejoin-call', 'leave-space']);
   assert.deepEqual(tabBarZones({ left: [], right: [{ id: 'x', order: 1 }] }), { left: [], right: [{ id: 'x', order: 1 }] }, 'a tool that does not say afterTabs stays');
 });
 
@@ -345,11 +348,11 @@ test('the space bar folds only as much as it must: two zones, the left taking wh
 
 test('the space bar\'s "..." uses the shared menu, shows a toggle\'s state and clicks the tool itself', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public/nav-bar.js'), 'utf8');
-  const menu = src.slice(src.indexOf('async function openFoldMenu('));
-  assert.match(menu, /openHostMenu\(fold\.more, \[\.\.\.tabItems, /);
+  const menu = src.slice(src.indexOf('function foldedTabs('));
+  assert.match(menu, /openHostMenu\(fold\.more, \[\.\.\.tabs\.map\(/);
   assert.match(menu, /checked: t\.toggleable && !relabelled \? on : undefined/);
   assert.match(menu, /label: relabelled \? t\.activeLabel : t\.label/, 'a toggle on with its own words reads them ("Pop it back in")');
-  assert.match(menu, /onPick: \(\) => \{\s*fold\.picked = c;\s*c\.click\(\);/);
+  assert.match(menu, /pick: \(\) => \{\s*fold\.picked = c;\s*c\.click\(\);/);
   // After a pick the keyboard goes to the tool, else the "..." while it shows, else the left zone (the module chooser).
   const fit = src.slice(src.indexOf('function fitBar('), src.indexOf('function paintMoreBadge('));
   assert.match(fit, /\[focusable\(picked\), fold\.more\.hidden \? null : fold\.more, inLeft\(\)\]/);
@@ -362,27 +365,53 @@ test('the space bar\'s "..." uses the shared menu, shows a toggle\'s state and c
   assert.match(hm, /aria-checked/);
 });
 
-test('the phone\'s tab bar (plan-phone-space-bar.md): phoneTabs() shows the tabs that fit at 56 px, the rest and the tools in the "..."', () => {
-  assert.equal(TAB_MIN, 56, 'decision 7: the least width of a tab');
+test('the phone\'s tab bar: phoneTabs() shows a space\'s four and More, always there (GitHub #2362); an aside\'s tabs all show where they fit; each keeps its place', () => {
+  assert.equal(TAB_MIN, 56, 'the least width of a tab');
+  assert.equal(PHONE_BAR_MAX, 4, 'four places beside More, the most a template\'s phone.bar names');
+  assert.match(fs.readFileSync(path.join(ROOT, 'server/templates.js'), 'utf8'), new RegExp(`const PHONE_BAR_MAX = ${PHONE_BAR_MAX};`), 'the server\'s own number');
   const tabs = (k) => Array.from({ length: k }, (_, i) => `t${i + 1}`);
-  // 390 px: the bar's inner width 382 (4 px padding each side), Online and Leave 48 each; the "..." 48.
-  const at390 = { width: 382, fixed: 96, more: 48 };
-  const at320 = { width: 312, fixed: 96, more: 48 };
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(3), shown: 't1' }), { shown: tabs(3), folded: [] }, 'three tabs: all shown, no "..."');
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(5), shown: 't1' }), { shown: tabs(5), folded: [] }, 'five tabs: all shown');
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(8), shown: 't1' }), { shown: tabs(4), folded: ['t5', 't6', 't7', 't8'] }, 'eight tabs: four and the "..."');
-  assert.deepEqual(phoneTabs({ ...at390, fixed: 96 + 48, tabs: tabs(5), shown: 't1' }), { shown: tabs(3), folded: ['t4', 't5'] }, 'Join showing: it takes its own 48 px, so the "..." comes and one tab fewer than without Join');
-  assert.deepEqual(phoneTabs({ ...at390, fixed: 96 + 48, tabs: tabs(4), shown: 't1' }), { shown: tabs(4), folded: [] }, 'Join showing: four still fit with no "..."');
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(5), shown: 't1', foldsTools: true }), { shown: tabs(4), folded: ['t5'] }, 'a tool already folded: the "..." is reserved');
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(3), shown: 't1', foldsTools: true }), { shown: tabs(3), folded: [] }, 'a tool folded and every tab fits beside the "..."');
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(8), shown: 't7' }), { shown: ['t1', 't2', 't3', 't7'], folded: ['t4', 't5', 't6', 't8'] }, 'the shown view past the cut takes the last place');
-  assert.deepEqual(phoneTabs({ ...at320, tabs: tabs(8), shown: 't1' }), { shown: tabs(3), folded: tabs(8).slice(3) }, '320 px: three and the "..."');
-  assert.deepEqual(phoneTabs({ ...at320, fixed: 96 + 48 + 48 + 48, tabs: tabs(8), shown: 't6' }), { shown: ['t6'], folded: ['t1', 't2', 't3', 't4', 't5', 't7', 't8'] }, 'never fewer than one tab, the shown view\'s');
-  assert.deepEqual(phoneTabs({ ...at320, tabs: [], shown: null, foldsTools: true }), { shown: [], folded: [] }, 'no tabs');
-  assert.deepEqual(phoneTabs({ ...at390, tabs: tabs(8), shown: 'gone' }), phoneTabs({ ...at390, tabs: tabs(8), shown: null }), 'a shown view with no tab changes nothing');
-  const input = { ...at390, tabs: tabs(8), shown: 't6', foldsTools: true };
+  const slot = TAB_MIN + TAB_GAP;
+  // The bar's inner width: the window less 12 px a side, the 1 px edges and 4 px of padding a side; one gap more, as fitPhone gives it.
+  const at = (win) => ({ width: win - 24 - 2 - 8 + TAB_GAP, more: slot, tabMin: slot });
+  for (const win of [360, 375, 390, 412, 430]) {
+    assert.deepEqual(phoneTabs({ ...at(win), tabs: tabs(9), four: true }), { shown: tabs(4), folded: tabs(9).slice(4) }, `${win}: four and More`);
+    assert.deepEqual(phoneTabs({ ...at(win), tabs: tabs(4), four: true }), { shown: tabs(4), folded: [] }, `${win}: exactly four, and More is still there`);
+  }
+  assert.deepEqual(phoneTabs({ ...at(640), tabs: tabs(9), four: true }).shown, tabs(4), 'never more than four, however wide');
+  assert.deepEqual(phoneTabs({ ...at(320), tabs: tabs(9), four: true }).shown, tabs(3), '320 px: three and More, none under 56 px');
+  assert.deepEqual(phoneTabs({ ...at(120), tabs: tabs(9), four: true }).shown, ['t1'], 'never fewer than one');
+  assert.deepEqual(phoneTabs({ ...at(390), tabs: [], four: true }), { shown: [], folded: [] }, 'no tabs');
+  // An aside: Call and Chat with Back and Leave beside them, no "..." while they fit.
+  assert.deepEqual(phoneTabs({ ...at(390), fixed: 2 * slot, tabs: tabs(2) }), { shown: tabs(2), folded: [] });
+  assert.deepEqual(phoneTabs({ ...at(390), fixed: 2 * slot, tabs: tabs(2), foldsTools: true }), { shown: tabs(2), folded: [] }, 'a tool folded: the "..." beside them');
+  assert.deepEqual(phoneTabs({ ...at(300), fixed: 2 * slot, tabs: tabs(3) }), { shown: ['t1'], folded: ['t2', 't3'] }, 'too narrow: the first ones stay');
+  const input = { ...at(390), tabs: tabs(8), four: true };
   assert.deepEqual(phoneTabs(input), phoneTabs({ ...input }), 'the same answer for the same input');
   assert.deepEqual(input.tabs, tabs(8), 'the input is left alone');
+});
+
+test('phoneBarRows() (GitHub #2362): the space\'s own four first, as its template names them; one it does not have is skipped and the next tool takes its place', () => {
+  const row = (id, kind = 'module') => ({ id, kind });
+  const rows = [row('conference', 'builtin'), row('chat', 'builtin'), row('travel'), row('dest:map'), row('research'), row('dest:calendar'), row('budget'), row('todo')];
+  const main = (id) => ({ 'dest:map': 'maps', 'dest:calendar': 'calendar' })[id] || id;
+  const order = (bar, list = rows) => phoneBarRows(list, bar, main).map((r) => r.id);
+  assert.deepEqual(order(['travel', 'calendar', 'maps', 'budget']), ['travel', 'dest:calendar', 'dest:map', 'budget', 'research', 'todo', 'conference', 'chat'], 'Travel: a composite answers for its main');
+  assert.deepEqual(order(['chat', 'conference', 'polls', 'calendar']).slice(0, 4), ['chat', 'conference', 'dest:calendar', 'travel'], 'Social with no Polls here: skipped, the next tool takes its place');
+  assert.deepEqual(order(null).slice(0, 4), ['travel', 'dest:map', 'research', 'dest:calendar'], 'no bar: the space\'s tools in their order, not Chat or the Call');
+  assert.deepEqual(order(['travel'], rows.slice(0, 3)), ['travel', 'conference', 'chat'], 'with few tools Chat and the Call fill the rest');
+  assert.deepEqual(order('travel'), order([]), 'a bar that is not a list: none');
+  assert.equal(order(['nosuch', 'travel'])[0], 'travel');
+  assert.deepEqual(phoneBarRows(null, ['travel']), []);
+});
+
+test('More\'s sheet (phone-more.js): Chat, the Call and who is here first, then the rest in the bar\'s order; a space\'s row says what the left column says', () => {
+  assert.deepEqual(moreOrder(['polls', 'builtin:conference', 'research', 'builtin:chat', 'who']), ['builtin:chat', 'builtin:conference', 'who', 'polls', 'research']);
+  assert.deepEqual(moreOrder(['polls']), ['polls']);
+  assert.equal(spaceLine({ name: 'x' }), '', 'nothing to say: no words');
+  assert.equal(spaceLine({ seen: 'Seen today' }), 'Seen today');
+  assert.equal(spaceLine({ status: 'Call, 2 on it', seen: 'Seen today' }), 'Call, 2 on it', 'a live call before when they were there');
+  const more = fs.readFileSync(path.join(ROOT, 'public/phone-more.js'), 'utf8');
+  assert.match(more, /openBottomSheet\(/, 'the one bottom sheet, not one of its own');
 });
 
 test('the phone\'s fold of the space bar\'s right zone: every tool but Leave and Rejoin call (phone: \'bar\') and the "..."; Full screen and Pop out only popped out', () => {
@@ -398,6 +427,7 @@ test('the phone\'s fold of the space bar\'s right zone: every tool but Leave and
     { id: 'leave-space', order: 999, phone: 'bar', onClick: click },
   ];
   assert.deepEqual(phoneFold(right), ['recall-button', 'm:a', 'm:b'], 'a phone or a narrow main window: Pull participants back and the module tools');
+  assert.deepEqual(phoneFold(right, { four: true }), ['recall-button', 'rejoin-call', 'm:a', 'm:b', 'leave-space'], 'the space\'s bar is its four and More: Leave is in More too');
   assert.deepEqual(phoneFold(right, { popped: true }), ['fullscreen-toggle', 'popout', 'recall-button', 'm:a', 'm:b'], 'a narrow pop-out: Full screen and Pop out too, in the bar\'s order');
   // The page marks them so; a module can set none of it.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
@@ -410,41 +440,37 @@ test('the phone\'s fold of the space bar\'s right zone: every tool but Leave and
   assert.deepEqual(phoneFold([{ ...m, seq: 1 }]), ['todo:a'], 'so a module tool always goes into the "..." on a phone');
 });
 
-test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab one slot of TAB_MIN, the module tabs, the "...", then the pinned call item and Leave; no Conference tab', () => {
+test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab one slot of TAB_MIN, the module tabs, More, then an aside\'s Back and Leave', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public/nav-bar.js'), 'utf8');
   const fit = src.slice(src.indexOf('function fitBar('), src.indexOf('function paintMoreBadge('));
   assert.ok(!/if \(!phoneNow/.test(fit), 'fitBar() no longer skips a phone');
-  assert.match(fit, /if \(phoneNow\) \{\n\s*if \(width > 0 && shownEl\(el\)\) \(\{ ids, tabs \} = fitPhone\(b, el, width\)\);/);
+  assert.match(fit, /if \(phoneNow\) \{\n\s*if \(width > 0 && shownEl\(el\)\) \(\{ ids, tabs \} = fitPhone\(b, el, width, four\)\);/);
   const phone = src.slice(src.indexOf('function fitPhone('), src.indexOf('function fitBar('));
   assert.match(phone, /phoneFold\(shown, \{ popped: /);
   assert.match(phone, /phoneTabs\(\{/);
-  assert.match(phone, /t\.fit\(width\)/, 'Online draws its short count again in the window it is in (the narrow pop-out\'s full words, #160)');
-  assert.ok(!/in-call/.test(src), 'no in-call dot on the "...": the conference is not a tab, the call item says it (space.js, paintCallTab)');
+  assert.match(src, /more\.classList\.toggle\('in-call', Boolean\(call\)\);\n\s*more\.dataset\.mic = call\?\.dataset\.mic === 'live' \? 'live' : 'off';/, 'More carries the call\'s mark while the Call is in it, so nobody talks unseen');
+  assert.match(src, /more\.classList\.toggle\('on', Boolean\(here\)\);/, 'and is the one marked while the view shown is one of its own');
+  assert.match(src, /fold\.showMore = four \|\| /, 'More is always on a space\'s bar');
   assert.equal(TAB_GAP, 4, 'tabs 4px apart');
   assert.match(phone, /const slot = TAB_MIN \+ TAB_GAP;/, 'every tab is one slot of the bar');
-  assert.match(phone, /width: width \+ TAB_GAP,\n\s*fixed: pinned \* slot,\n\s*more: slot,\n\s*tabMin: slot,/, 'the tools still shown (Join, Online, Rejoin call, Leave) take a slot each and never fold; the "..." one');
-  // 390 px (382 inside): six slots; Join, Online and Leave pinned: two module tabs and the "..."; on the call (no Join), three.
-  const slots = (inner, pinned, n) => phoneTabs({ width: inner + TAB_GAP, fixed: pinned * (TAB_MIN + TAB_GAP), more: TAB_MIN + TAB_GAP, tabMin: TAB_MIN + TAB_GAP, tabs: Array.from({ length: n }, (_, i) => `t${i + 1}`), shown: 't1' }).shown.length;
-  assert.equal(slots(382, 3, 8), 2, '390: Join, Online, Leave and the "...": two module tabs');
-  assert.equal(slots(382, 2, 8), 3, '390 on the call: three module tabs');
-  assert.equal(slots(312, 3, 8), 1, '320: one module tab, the chat');
-  assert.equal(slots(382, 3, 3), 3, 'three module tabs and the three pinned fit with no "..."');
+  assert.match(phone, /width: width \+ TAB_GAP,\n\s*fixed: pinned \* slot,\n\s*more: slot,\n\s*tabMin: slot,/, 'the tools still shown (an aside\'s Back and Leave) take a slot each; the "..." one');
   // On a phone every tool shown in the space bar is a tab; the module tabs are canvas.js's.
   assert.match(src, /if \(bar === 'secondary'\) markTabs\(b, phoneNow\);/);
   assert.match(src, /if \(tab\) tab\.classList\.toggle\('sdk-tabbar-tab', phoneNow && t\.bar === 'secondary'\);/);
   assert.match(src, /s\.className = 'sdk-tabbar-label';/, 'a tool\'s short word is its tab\'s label');
   assert.match(src, /for \(const tab of fold\.tabs\) n \+= unreadOf\(tab\);/, 'the folded tabs\' unread counts on the "..."');
-  const menu = src.slice(src.indexOf('async function openFoldMenu('));
-  assert.match(menu, /\[\.\.\.tabItems, \.\.\.\(tabItems\.length && items\.length \? \[\{ divider: true \}\] : \[\]\), \.\.\.items\]/, 'the folded tabs, a divider, then the tools');
-  assert.match(menu, /fold\.picked = key;\s*tab\.click\(\);/, 'a folded tab\'s entry clicks the tab itself');
+  const menu = src.slice(src.indexOf('function foldedTabs('));
+  assert.match(menu, /\(tabs\.length && items\.length \? \[\{ divider: true \}\] : \[\]\), \.\.\.items\.map\(entry\)\]/, 'in the shared menu: the folded tabs, a divider, then the tools');
+  assert.match(menu, /fold\.picked = key;[\s\S]{0,300}now\?\.click\(\);/, 'a folded tab\'s entry clicks the tab itself');
+  assert.match(menu, /if \(bar === 'secondary' && fourNow\([^\n]*\) \{ phoneMore\.open\(fold\.more, \{ tabs, tools: items \}\); return; \}/, 'in a space the page\'s own More: the sheet');
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   const update = canvasJs.slice(canvasJs.indexOf('  function update() {'), canvasJs.indexOf('  function bindDoc(doc) {'));
   assert.ok(update.lastIndexOf("nav.draw('secondary');") > update.lastIndexOf('menu.appendChild(b);'), 'update() asks for the fold again after drawing the tabs');
-  // The tabs are moduleRows()'s, the one order rule the left nav and the phone drawer read (plan-left-nav-layout.md, step 6),
-  // which leaves the conference out (the call is the pinned call item): no list of its own here.
-  assert.match(update, /for \(const r of moduleRows\(navList\(\)\)\) tab\(r\.kind === 'builtin' \? \{ builtin: r\.id \} : \{ module: r\.id \}, r\.icon, r\.label, r\.open && \(!isNarrow\(\) \|\| r\.current\), r\.unread, r\.kind === 'builtin' \? builtinNamed\[r\.id\] : null\);/, 'the tab bar draws moduleRows(navList())');
+  // The tabs are moduleRows()'s, in a space its own four first (phoneBarRows): no list of its own here.
+  assert.match(canvasJs, /const phoneRows = \(\) => \(spaceId \? phoneBarRows\(moduleRows\(navList\(\)\), phoneBar\(\), \(id\) => COMPOSITE_MAINS\[id\] \|\| id\) : moduleRows\(navList\(\)\)\);/);
+  assert.match(update, /for \(const r of phoneRows\(\)\) tab\(r\.kind === 'builtin' \? \{ builtin: r\.id \} : \{ module: r\.id \}, r\.icon, r\.label, r\.open && \(!isNarrow\(\) \|\| r\.current\), r\.unread, r\.kind === 'builtin' \? builtinNamed\[r\.id\] : null\);/, 'the tab bar draws phoneRows()');
   assert.ok(!/for \(const m of available\)/.test(update) && !/builtinList/.test(update), 'no order rule of its own');
-  assert.match(canvasJs, /import \{ moduleRows \} from '\/primary-nav\.js';/);
+  assert.match(canvasJs, /import \{ moduleRows, phoneBarRows \} from '\/primary-nav\.js';/);
   assert.match(update, /b\.className = 'sdk-tabbar-tab';/);
   assert.match(update, /<span class="sdk-tabbar-glyph"><i class="fa-solid fa-\$\{escapeHtml\(icon\)\} fa-fw" aria-hidden="true"><\/i>\$\{n \|\| at \? `<span class="sdk-badge-micro" aria-hidden="true">/, 'the icon in its box, the Chips micro count at the box\'s corner');
   assert.match(update, /if \(current\) b\.setAttribute\('aria-current', 'page'\);/);
@@ -461,22 +487,23 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   assert.match(look, /\.sdk-tabbar \.sdk-tabbar-tab > \.sdk-badge-micro \{\n\s*top: calc\(var\(--tabbar-pad-top\) \+ \(var\(--tabbar-icon\) - var\(--tabbar-box\)\) \/ 2 \+ var\(--tabbar-badge-top\)\);\n\s*right: calc\(50% - var\(--tabbar-box\) \/ 2 \+ var\(--tabbar-badge-right\)\);/, 'a tool\'s count at the same corner, measured from the centred box');
   assert.ok(!/\.subnav:has\(\.join-call/.test(css), 'no #165 rule narrows the tabs while Join shows');
   assert.match(css, /body\.in-space \.subnav\.sdk-tabbar \{\n\s*display: flex;/, 'the space bar is a row of tabs on a phone');
-  assert.match(css, /body\.in-space \.sdk-tabbar #subnav-more \{\n\s*order: 1;[\s\S]*?body\.in-space \.sdk-tabbar #join-call \{\n\s*order: 2;[\s\S]*?body\.in-space \.sdk-tabbar :is\(#who-here-toggle, #rejoin-call\) \{\n\s*order: 3;[\s\S]*?body\.in-space \.sdk-tabbar #leave-space \{\n\s*order: 4;/, 'the module tabs, the "...", then Join, Online or Rejoin call, and Leave at the right end');
+  assert.match(css, /body\.in-space \.sdk-tabbar #subnav-more \{\n\s*order: 1;[\s\S]*?body\.in-space \.sdk-tabbar #rejoin-call \{\n\s*order: 2;[\s\S]*?body\.in-space \.sdk-tabbar #leave-space \{\n\s*order: 3;/, 'the module tabs, More, then an aside\'s Back, and Leave at the right end');
+  assert.match(look, /\.sdk-tabbar \{[^}]*margin: [^;]*env\(safe-area-inset-bottom, 0px\)[^;]*;[^}]*border-radius: var\(--radius-round\);/, 'the bar floats: rounded, clear of the phone\'s own insets');
   assert.match(css, /\.subnav \.sdk-tabbar-label \{\n\s*display: none;/, 'their short words only in the tab bar');
-  assert.match(css, /body\.in-space\.popout \.subnav \{\n\s*flex: 0 0 calc\(100% \+ 2 \* var\(--bar-pad-x, var\(--space-4\)\)\);/, 'a narrow pop-out\'s bar is its own row, full bleed across the bar\'s side padding');
-  assert.match(css, /body\.in-space\.popout \.subnav \{\n\s*flex: 0 0 calc\(100% \+ 2 \* var\(--bar-pad-x, var\(--space-4\)\)\);\n\s*min-width: 0;/, 'and never wider than the window');
+  assert.match(css, /body\.in-space\.popout \.subnav \{\n\s*flex: 0 0 100%;\n\s*min-width: 0;/, 'a narrow pop-out\'s bar is its own row, never wider than the window');
   assert.match(css, /body\.in-space\.popout \.subnav > \.nav-left,\n\s*body\.in-space\.popout \.subnav > \.nav-right \{\n\s*margin: 0;\n\s*padding: 0;/, 'the header\'s zone padding and edge margins (.topbar .nav-left, .nav-right) are not the pop-out tab bar\'s');
   // Moving between windows: the bar folds again in its new window, and a frame left pending in a closed pop-out does not block it.
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const placeSub = space.slice(space.indexOf('function placeSubnav()'), space.indexOf('\nplaceSubnav();'));
   assert.match(placeSub, /nav\.draw\('secondary'\);/);
   assert.match(placeSub, /subnav\.classList\.toggle\('sdk-tabbar', tabs\);/, 'the bar is the Tab bar family\'s on a phone');
-  // The call item: Online on the call shows the conference, carries the call's colour and is current while it is shown.
+  // The Call tab: the call's colour on the call, and its name says who is on it; who is here is in More.
   assert.match(space, /canvas\.showBuiltin\('conference'\); \/\/ shows the conference view/, 'Call settings shows the conference without a tab');
-  assert.match(space, /toggle\.classList\.toggle\('in-call', phone && inCall\);/);
-  assert.match(space, /toggle\.classList\.toggle\('on', callTabShown\(\)\);/);
-  assert.match(space, /event\.stopPropagation\(\); \/\/ the conference instead of the list\n\s*canvas\.showBuiltin\('conference'\);/);
-  assert.match(space, /joinCallButton\.dataset\.role = 'join';/);
+  assert.match(space, /tab\.classList\.toggle\('in-call', inCall\);\n\s*tab\.dataset\.mic = inCall && micLive \? 'live' : 'off';/);
+  assert.match(space, /nav\.setPhoneMore\(\{ four: \(\) => Boolean\(currentSpace\) && !inAside\(\), open: openMore \}\);/, 'an aside keeps Call, Chat and Leave');
+  assert.match(space, /if \(!own && entry\.visibility !== 'private' && !chatInSight\(\)\) \{\n\s*unread \+= 1;/, 'a message counts while Chat is behind another view on a phone, so More says it');
+  assert.match(space, /onTabs: \(\) => \{ paintCallTab\(\); readChatInSight\(\); \}/, 'and is read once Chat is the view shown');
+  assert.match(space, /phoneBar: \(\) => \(Array\.isArray\(spaceLook\?\.look\.phone\?\.bar\)/, 'the four are the space\'s own look\'s');
   assert.match(space, /tabRole\('leave-space', 'leave'\);/);
   const schedule = src.slice(src.indexOf('function scheduleFit(bar)'), src.indexOf('function watchFit('));
   assert.match(schedule, /if \(f\.frame && f\.frameView !== view\) \{/);
@@ -964,12 +991,12 @@ test('moduleRows() (plan-left-nav-layout.md, step 3): the workspace\'s modules i
     { id: 'maps', name: 'Maps', icon: 'map-location-dot' },
   ];
   const nav = (more = {}) => moduleRows({ builtin, modules, ...more });
-  // The order: built-ins by their order (never the conference), then the modules as the server listed them.
+  // The order: built-ins by their order (the conference as Call), then the modules as the server listed them.
   const all = nav();
-  assert.deepEqual(all.map((r) => r.id), ['chat', 'assistant', 'planner', 'calendar', 'maps'], 'built-ins by order, the conference left out, then the modules in their own order');
-  assert.deepEqual(all.map((r) => r.kind), ['builtin', 'builtin', 'module', 'module', 'module']);
-  assert.deepEqual(all.map((r) => r.icon), ['comments', 'wand-magic-sparkles', 'list-check', 'calendar-days', 'map-location-dot']);
-  assert.deepEqual(all.map((r) => r.label), ['Chat', 'Assistant', 'Planner', 'Calendar', 'Maps']);
+  assert.deepEqual(all.map((r) => r.id), ['conference', 'chat', 'assistant', 'planner', 'calendar', 'maps'], 'built-ins by order, then the modules in their own order');
+  assert.deepEqual(all.map((r) => r.kind), ['builtin', 'builtin', 'builtin', 'module', 'module', 'module']);
+  assert.deepEqual(all.map((r) => r.icon), ['phone', 'comments', 'wand-magic-sparkles', 'list-check', 'calendar-days', 'map-location-dot']);
+  assert.deepEqual(all.map((r) => r.label), ['Call', 'Chat', 'Assistant', 'Planner', 'Calendar', 'Maps']);
   assert.ok(all.every((r) => r.open === false && r.current === false && r.unread === 0), 'nothing open, current or unread by default');
   assert.deepEqual(Object.keys(all[0]), ['id', 'kind', 'icon', 'label', 'open', 'current', 'unread'], 'the answer\'s shape');
   assert.deepEqual(nav({ builtin: [{ id: 'aa', order: 2 }, { id: 'bb', order: 1 }, { id: 'cc' }, { id: 'dd' }] }).slice(0, 4).map((r) => r.id), ['bb', 'aa', 'cc', 'dd'], 'a built-in with no order follows those with one, in the order given');
@@ -979,15 +1006,15 @@ test('moduleRows() (plan-left-nav-layout.md, step 3): the workspace\'s modules i
   assert.deepEqual(moduleRows(), [], 'nothing read yet: none');
   assert.deepEqual(moduleRows({ builtin: null, modules: null, open: null, unread: null }), [], 'a list that is not a list: none');
   // A module the person may not see: not in the server's list, so never drawn, open or not; a built-in switched off for them likewise.
-  assert.deepEqual(nav({ modules: [modules[0], modules[2]], open: ['calendar', 'planner'] }).map((r) => r.id), ['chat', 'assistant', 'planner', 'maps'], 'a module the server did not list is not shown, though the workspace names it');
+  assert.deepEqual(nav({ modules: [modules[0], modules[2]], open: ['calendar', 'planner'] }).map((r) => r.id), ['conference', 'chat', 'assistant', 'planner', 'maps'], 'a module the server did not list is not shown, though the workspace names it');
   assert.deepEqual(nav({ builtin: [{ ...builtin[2], allowed: false }, builtin[0]] }).map((r) => r.id), ['assistant', 'planner', 'calendar', 'maps'], 'a built-in the person may not use is left out');
   // Themed names: the name and icon the server gives are what is read; a bad one falls back, a long one is cut.
   const themed = nav({ modules: [{ id: 'planner', name: 'Itinerary', icon: 'route' }, { id: 'calendar', name: '  ', icon: 'bad icon!' }, { id: 'maps', name: 'M'.repeat(60) }] });
-  assert.deepEqual(themed.slice(2).map((r) => r.label), ['Itinerary', 'calendar', 'M'.repeat(40)], 'a themed name as given; none, the id; a long one cut at 40');
-  assert.deepEqual(themed.slice(2).map((r) => r.icon), ['route', 'puzzle-piece', 'puzzle-piece'], 'a malformed or missing icon: the default');
+  assert.deepEqual(themed.slice(3).map((r) => r.label), ['Itinerary', 'calendar', 'M'.repeat(40)], 'a themed name as given; none, the id; a long one cut at 40');
+  assert.deepEqual(themed.slice(3).map((r) => r.icon), ['route', 'puzzle-piece', 'puzzle-piece'], 'a malformed or missing icon: the default');
   // Open and current: current is the one shown among the open; one that is not open is never current.
   const shown = nav({ open: ['chat', 'planner', 'maps'], current: 'planner' });
-  assert.deepEqual(shown.map((r) => r.open), [true, false, true, false, true]);
+  assert.deepEqual(shown.map((r) => r.open), [false, true, false, true, false, true]);
   assert.deepEqual(shown.filter((r) => r.current).map((r) => r.id), ['planner'], 'one current');
   assert.deepEqual(nav({ open: new Set(['chat']), current: 'chat' }).filter((r) => r.open).map((r) => r.id), ['chat'], 'open may be a Set');
   assert.ok(!nav({ open: ['chat'], current: 'calendar' }).some((r) => r.current), 'the one shown is not open here: none is current');
@@ -996,13 +1023,12 @@ test('moduleRows() (plan-left-nav-layout.md, step 3): the workspace\'s modules i
   const unknown = nav({ open: ['ghost', 'chat'], current: 'ghost' });
   assert.deepEqual(unknown.map((r) => r.id), all.map((r) => r.id), 'an unknown id adds no row');
   assert.ok(!unknown.some((r) => r.current) && unknown.find((r) => r.id === 'chat').open, 'an unknown current is nothing; the rest still reads');
-  assert.deepEqual(nav({ modules: [{ id: 'Bad Id!', name: 'X' }, { name: 'No id' }, null, 7, modules[0]] }).map((r) => r.id), ['chat', 'assistant', 'planner'], 'a malformed entry is left out');
-  assert.deepEqual(nav({ modules: [modules[0], { ...modules[0], name: 'Again' }, { id: 'chat', name: 'Not the chat' }] }).map((r) => r.label), ['Chat', 'Assistant', 'Planner'], 'an id listed twice, or one a built-in has: once');
-  // A locked shared workspace lists only what is open in it (its tabs do), a built-in as ever.
-  assert.deepEqual(nav({ locked: true, open: ['calendar'] }).map((r) => r.id), ['chat', 'assistant', 'calendar'], 'locked: the open modules only');
-  assert.deepEqual(nav({ locked: true }).map((r) => r.id), ['chat', 'assistant'], 'locked with none open: the built-ins');
+  assert.deepEqual(nav({ modules: [{ id: 'Bad Id!', name: 'X' }, { name: 'No id' }, null, 7, modules[0]] }).map((r) => r.id), ['conference', 'chat', 'assistant', 'planner'], 'a malformed entry is left out');
+  assert.deepEqual(nav({ modules: [modules[0], { ...modules[0], name: 'Again' }, { id: 'chat', name: 'Not the chat' }] }).map((r) => r.label), ['Call', 'Chat', 'Assistant', 'Planner'], 'an id listed twice, or one a built-in has: once');
+  // Whatever workspace is shown, the list is the space's: what is open in it changes no row.
+  assert.deepEqual(nav({ open: ['calendar'] }).map((r) => r.id), all.map((r) => r.id), 'every tool of the space, open or not');
   // Unread counts as the canvas counts them: a whole number above zero.
-  assert.deepEqual(nav({ unread: { chat: 3, planner: 12, maps: 0, calendar: -2, assistant: 'x' } }).map((r) => r.unread), [3, 0, 12, 0, 0]);
+  assert.deepEqual(nav({ unread: { chat: 3, planner: 12, maps: 0, calendar: -2, assistant: 'x' } }).map((r) => r.unread), [0, 3, 0, 12, 0, 0]);
   // No gate: a guest's and an aside's tab bar read it too, so who may have a list is not decided here.
   assert.deepEqual(nav({ guest: true, aside: true, space: '' }).map((r) => r.id), all.map((r) => r.id), 'no gate in the rule');
   // Not a second source of truth: it reads only what is passed, so the same inputs give the same list (and none is changed).
@@ -1101,10 +1127,6 @@ test('the space bar in two zones: Layout (the module chooser), then Online, on t
   assert.match(space, /function nameModuleChooser\(\) \{\n  moduleChooser\.querySelector\('#modules-menu'\)\.setAttribute\('aria-label', word\('module', \{ many: true, cap: true \}\)\);/);
   const canvasJs = fs.readFileSync(path.join(ROOT, 'public/canvas.js'), 'utf8');
   assert.match(canvasJs, /const items = \[\{ heading: 'Open for you' \}\];/);
-  assert.match(space, /nav\.register\(\{ bar: 'secondary', zone: 'left', group: 'people', groupOrder: 2, id: 'who-here', order: 1, fold: false,[^\n]*fit: whoHere\.fit,/, 'Online after Modules, never folding, with fit');
-  // In drawing order, Modules then Online, two groups (a divider between).
-  const left = arrange([{ id: 'who-here', group: 'people', groupOrder: 2, order: 1, seq: 1 }, { id: 'module-chooser', group: 'modules', order: 1, seq: 2 }]);
-  assert.deepEqual(ids(left), [['module-chooser'], ['who-here']]);
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const dest = fs.readFileSync(path.join(ROOT, 'public/destination.css'), 'utf8');
   assert.match(css, /body\.in-space \.subnav \{\s*display: grid;\s*grid-column: 1 \/ -1;[^}]*grid-template-columns: minmax\(0, 1fr\) auto;/, 'the left zone takes what the right does not');
@@ -1121,25 +1143,25 @@ test('the space bar in two zones: Layout (the module chooser), then Online, on t
     }
   }
   assert.match(css, /\n\.subnav \{[^}]*background: var\(--nav-secondary-bg\);/, 'the whole bar is --nav-secondary-bg');
-  // The phone's tab bar: Online is a tab of the bar (its wrapper holds no box of its own), no divider there.
-  assert.match(css, /body\.in-space \.sdk-tabbar \.who-here \{\s*display: contents;/);
-  assert.match(css, /body\.in-space \.subnav \.nav-divider,[^{]*\{\s*display: none;/);
+  // The phone's tab bar: no divider there.
+  assert.match(css, /body\.in-space \.subnav \.nav-divider \{\s*display: none;/);
 });
 
-test('Who is here in the top bar (Thomas, 2026-10-14; plan-left-nav-layout.md, step 4): the space\'s, in the right zone, giving way before anything there folds; the tab bar\'s count on a phone; out of the column', () => {
+test('Who is here in the top bar (Thomas, 2026-10-14; plan-left-nav-layout.md, step 4): the space\'s, in the right zone, giving way before anything there folds; in the bar\'s More on a phone; out of the column', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
   const people = fs.readFileSync(path.join(ROOT, 'public/space-people.js'), 'utf8');
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   const html = fs.readFileSync(path.join(ROOT, 'public/space.html'), 'utf8');
   // Wider than a phone: an element tool in the top bar's right zone, before the bell (90), with its fit (fitRight).
   assert.match(space, /const whoHereTop = \{ id: 'who-here', bar: 'primary', zone: 'right', group: 'people', groupOrder: 89, order: 1, icon: 'user-group', label: 'Who is here', element: whoHere\.el, fit: whoHere\.fit, visible: whoHereTopWanted \};/);
-  // In a space, call or no call; not while Home shows, not in an aside, not on a phone (the tab bar has it there). The
+  // In a space, call or no call; not while Home shows, not in an aside, not on a phone (More has it there). The
   // tabs' faces in the left nav no longer hide it (plan-left-nav-layout.md, decision 1, over plan-workspaces.md decision 47).
   assert.match(space, /const whoHereTopWanted = \(\) => Boolean\(currentSpace\) && !viewingHome && entered && !phoneWidth\(\);/);
   assert.ok(!/tabFacesShown/.test(space), 'nothing hides it for the faces');
   assert.ok(!/inCall/.test(space.match(/const whoHereTopWanted = [^\n]*/)[0]), 'it does not wait for the call');
-  // The top bar wider than a phone, the tab bar on a phone: the same element, registered where it goes.
-  assert.match(space, /const people = wide \? whoHereTop : whoHereBar;\n  if \(nav\.get\('who-here'\)\?\.bar !== people\.bar\) nav\.register\(people\);/);
+  // The top bar wider than a phone; on a phone in no bar: More opens its list in a sheet.
+  assert.match(space, /if \(wide && !nav\.get\('who-here'\)\) nav\.register\(whoHereTop\);\n  else if \(!wide && nav\.get\('who-here'\)\) \{ whoHere\.close\(\); nav\.unregister\('who-here'\); \}/);
+  assert.match(space, /who: whoHere\.count \? \{ count: whoHere\.count, title: whoHere\.title\(\), list: \(\) => whoHere\.listNow\(\) \} : null,/);
   // The right zone's groups in drawing order: Set up (a phone's), Who is here, then the bell and you.
   const right = arrange([{ id: 'notifications-bell', group: 'notices', groupOrder: 90, order: 90, seq: 3 }, { id: 'who-here', group: 'people', groupOrder: 89, order: 1, seq: 9 }, { id: 'setup', group: 'space', groupOrder: 85, order: 1, seq: 5 }]);
   assert.deepEqual(right.flat().map((t) => t.id), ['setup', 'who-here', 'notifications-bell']);
@@ -1152,26 +1174,18 @@ test('Who is here in the top bar (Thomas, 2026-10-14; plan-left-nav-layout.md, s
   assert.match(people, /listEl\.style\.left = `\$\{Math\.round\(x - box\.left\)\}px`;/, 'placed from where the list starts, absolute or fixed');
 });
 
-test('Join the call (GitHub #165): in the space bar\'s left zone, Layout, then Join the call, then Online', () => {
+test('Join the call (GitHub #165): first in the call\'s title bar, wider than a phone; on a phone the conference\'s own Join the call', () => {
   const space = fs.readFileSync(path.join(ROOT, 'public/space.js'), 'utf8');
-  // The three left-zone registrations as space.js makes them, arranged as the registry draws them.
-  const reg = (id) => {
-    const m = space.match(new RegExp(`nav\\.register\\(\\{ bar: 'secondary', zone: 'left', group: '([\\w-]+)',(?: groupOrder: ([\\d.]+),)? id: '${id}', order: (\\d+),`));
-    assert.ok(m, `space.js registers ${id} in the space bar's left zone`);
-    return { id, group: m[1], groupOrder: m[2] === undefined ? undefined : Number(m[2]), order: Number(m[3]) };
-  };
-  const left = [reg('who-here'), reg('join-call'), reg('module-chooser')].map((t, i) => ({ ...t, seq: i + 1 }));
-  assert.deepEqual(ids(arrange(left)), [['module-chooser'], ['join-call'], ['who-here']], 'Layout, Join the call, Online: three groups, a divider between each');
+  assert.match(space, /else joinCallButton\.remove\(\); \/\/ a phone/, 'in no bar on a phone: the Call shows the conference, which has the button');
   // Its own button: a phone icon, the words "Start call" or "Join call" (its accessible name, by whether a call is
-  // running; on a phone the tab reads "Start" or "Join"), the accent look and the Layout button's size, nothing new in
+  // running), the accent look and the Layout button's size, nothing new in
   // colour. Wider than a phone it sits first in the call's title bar tools (#call-head-tools).
   assert.match(space, /joinCallButton\.id = 'join-call';/);
   assert.match(space, /joinCallButton\.className = 'btn btn-small btn-primary join-call nav-text';/);
   assert.match(space, /joinCallButton\.setAttribute\('aria-label', 'Start call'\);/);
-  assert.match(space, /joinCallButton\.innerHTML = '<i class="fa-solid fa-phone fa-fw" aria-hidden="true"><\/i> <span class="join-call-label sdk-tabbar-label"><span class="join-call-verb">Start<\/span><span class="join-call-more"> call<\/span><\/span>';/);
+  assert.match(space, /joinCallButton\.innerHTML = '<i class="fa-solid fa-phone fa-fw" aria-hidden="true"><\/i> <span class="join-call-label"><span class="join-call-verb">Start<\/span><span class="join-call-more"> call<\/span><\/span>';/);
   assert.match(space, /const verb = running \? 'Join' : 'Start';/, 'Join call while a call runs, Start call while none does');
   assert.match(space, /\$\('call-head-tools'\)\?\.prepend\(joinCallButton\)/, 'wider than a phone it is in the call\'s title bar (plan-workspaces.md, decision 28)');
-  assert.match(space, /id: 'join-call', order: 1, icon: 'phone', label: 'Start call', element: joinCallButton, visible: \(\) => joinCallWanted\(\) && !inAside\(\) \}\);/);
   const css = fs.readFileSync(path.join(ROOT, 'public/style.css'), 'utf8');
   assert.match(css, /\n\.join-call\[hidden\] \{\s*display: none;/, 'hidden means hidden, whatever its display');
   const own = [...css.matchAll(/([^{}]*\.join-call[^{}]*)\{([^{}]*)\}/g)].map((m) => m[2]).join('');
@@ -1528,7 +1542,7 @@ test('the Workspace\'s controls in the top bar (Thomas, 2026-10-13): Workspace t
   // The top bar's own "...": #topbar-more, last of the Workspace run, never folds, never moves.
   assert.match(src, /more\.id = bar === 'secondary' \? 'subnav-more' : 'topbar-more';/);
   assert.match(src, /register\(\{ bar, zone: 'right', group: 'more', groupOrder: 999, id: 'topbar-more', order: 998, fold: false, workspace: 'every', more: bar, icon: 'ellipsis-vertical', label: 'More', element: more, visible: \(\) => fold\.showMore \}\);/);
-  assert.match(src, /register\(\{ bar, zone: 'right', group: 'leave', id: 'subnav-more', order: 998, afterTabs: true, fold: false, icon: 'ellipsis-vertical', label: 'More', element: more, visible: \(\) => fold\.showMore \}\);/, 'the space bar\'s "..." as before');
+  assert.match(src, /register\(\{ bar, zone: 'right', group: 'leave', id: 'subnav-more', order: 998, afterTabs: true, fold: false, icon: 'ellipsis', label: 'More', element: more, visible: \(\) => fold\.showMore \}\);/, 'the space bar\'s "..." as before');
   assert.match(src, /attachFold\(bar, el\);\n\s*draw\(bar\);/, 'both bars get a "..."');
   // The space page: Layout, Full screen and Pop out show on every layout tab, not in an aside; Pull participants back
   // in every view; the tab bar's way back from an aside only where the bar is the tab bar; the view and the
@@ -2461,7 +2475,7 @@ fs.copyFileSync(path.join(ROOT, 'public/space-setup.js'), setupCopy);
   copyImports('space-setup.js');
   assert.ok(['action-bar.js', 'phase-sheet.js', 'ai-sees.js'].every((f) => copied.has(f)), 'the panel\'s imports are copied with it');
 }
-const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, moduleTab, moduleOfTab, OWN_TABS, YOU_TABS, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
+const { setupTabs, pickTab, setupAddress, setupPatch, levelChanges, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, moduleTab, moduleOfTab, OWN_TABS, YOU_TABS, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
 // The tab row's drawn pieces (the pin and the arrows; plan-settings-cleanup.md, decision 11), copied with the panel.
 const tabRow = await import(pathToFileURL(path.join(tmp, 'tab-row.js')).href);
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -2705,6 +2719,26 @@ test('Set up\'s call: its own body, only what changed, null for the template\'s;
   assert.equal(tabOfField('call', setupTabs({ owner: true })), 'module-conference');
   assert.equal(tabOfField('call', setupTabs({ moderator: true })), 'module-conference', 'a moderator has the call settings too');
   assert.deepEqual([...dirtyTabs({ call: { layout: 'grid' } }, { tabs: setupTabs({ owner: true }) })], ['module-conference']);
+});
+test('Set up: roles and what new people join as (plan-space-roles.md, step 3)', () => {
+  const before = { members: ['a', 'b', 'bot'], levels: { a: 'member', b: 'visitor', c: 'member' }, joinAs: 'member' };
+  const draft = (over) => ({ ...before, ...over });
+  assert.deepEqual([setupPatch(before, draft({})), levelChanges(before, draft({}))], [{}, []]);
+  assert.deepEqual(setupPatch(before, draft({ joinAs: 'visitor' })), { joinAs: 'visitor' });
+  assert.deepEqual(setupPatch({}, { joinAs: 'member' }), {}, 'member is the usual');
+  // Someone in already: their own request, never in the space's PATCH.
+  const raised = draft({ levels: { ...before.levels, b: 'moderator' } });
+  assert.deepEqual([setupPatch(before, raised), levelChanges(before, raised)], [{}, [{ key: 'b', level: 'moderator' }]]);
+  // Someone added comes in at the role shown, a plain member named too, so a former visitor is what the page said.
+  const added = draft({ members: ['a', 'b', 'bot', 'c'] });
+  assert.deepEqual([setupPatch(before, added), levelChanges(before, added)], [{ members: ['a', 'b', 'bot', 'c'], levels: { c: 'member' } }, []]);
+  const gone = draft({ members: ['a', 'bot'], levels: { ...before.levels, b: 'moderator' } });
+  assert.deepEqual([setupPatch(before, gone), levelChanges(before, gone)], [{ members: ['a', 'bot'] }, []], 'taken off: no role is sent');
+  assert.deepEqual(setupPatch({ members: ['a'] }, { members: ['a', 'bot'] }), { members: ['a', 'bot'] }, 'someone with no role (an agent, an owner) is not named');
+  for (const f of ['levels', 'joinAs']) assert.equal(tabOfField(f, setupTabs({ owner: true })), 'members', `${f} is in People`);
+  assert.ok(!MODERATOR_FIELDS.includes('levels') && !MODERATOR_FIELDS.includes('joinAs'), 'a moderator sends neither');
+  assert.equal(problemField({ members: [], joinAs: 'x' }, 'joinAs must be member or visitor.'), 'joinAs');
+  assert.equal(setupSaidWords({ saved: ['levels', 'levels'] }), 'Saved the roles. Everyone sees it now; press Configuration to change more.');
 });
 test('Set up: one PATCH of what changed; Opens with is never sent (the template\'s)', () => {
   const before = { name: 'Lisbon', profile: 'participants', opensWith: ['chat', 'todo'] };
@@ -3332,10 +3366,9 @@ test('the phone drawer (plan-left-nav-cards.md, "Phone", step 5; plan-left-nav-l
   const builtin = [{ id: 'chat', name: 'Chat', icon: 'comments', order: 10 }, { id: 'conference', name: 'Conference', icon: 'video', order: 5 }];
   const modules = [{ id: 'travel', name: 'Itinerary', icon: 'suitcase' }, { id: 'dest:calendar', name: 'Calendar', icon: 'calendar-days' }, { id: 'todo', name: 'To-do', icon: 'list-check' }];
   const inputs = { builtin, modules, open: ['chat', 'dest:calendar'], current: 'dest:calendar', unread: { todo: 2 } };
-  assert.deepEqual(moduleRows(inputs).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'a composite (the Calendar, the Map) is a row in its main\'s place');
-  assert.deepEqual(moduleRows({ ...inputs, guest: true, aside: true }).map((r) => r.id), ['chat', 'travel', 'dest:calendar', 'todo'], 'no gate: a guest\'s and an aside\'s tab bar');
-  assert.deepEqual(moduleRows({ ...inputs, locked: true }).map((r) => r.id), ['chat', 'dest:calendar'], 'a locked workspace: the modules open in it, so picking one makes the tabs its modules');
-  assert.deepEqual(moduleRows({ ...inputs, modules: [{ id: 'dest:Bad', name: 'x' }, { id: 'nope:calendar', name: 'y' }] }).map((r) => r.id), ['chat'], 'only dest:<id> besides a module\'s id');
+  assert.deepEqual(moduleRows(inputs).map((r) => r.id), ['conference', 'chat', 'travel', 'dest:calendar', 'todo'], 'a composite (the Calendar, the Map) is a row in its main\'s place');
+  assert.deepEqual(moduleRows({ ...inputs, guest: true, aside: true }).map((r) => r.id), ['conference', 'chat', 'travel', 'dest:calendar', 'todo'], 'no gate: a guest\'s and an aside\'s tab bar');
+  assert.deepEqual(moduleRows({ ...inputs, modules: [{ id: 'dest:Bad', name: 'x' }, { id: 'nope:calendar', name: 'y' }] }).map((r) => r.id), ['conference', 'chat'], 'only dest:<id> besides a module\'s id');
   // The piece: a drawer mode that never folds and never writes the key.
   const piece = fs.readFileSync(path.join(ROOT, 'public/space-nav.js'), 'utf8');
   assert.match(piece, /function setDrawer\(on\) \{/);

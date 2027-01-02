@@ -55,12 +55,16 @@ const STATE = `(() => { const c = window.shotsCall; const on = Boolean(document.
   entry: (() => { const e = document.getElementById('call-away'); return e && e.getClientRects().length ? e.innerText.replace(/\\s+/g, ' ').trim() : ''; })(),
 }; })()`;
 
+// Joining from the page: the call's title bar wider than a phone, the conference's own Join the call on one (its Call is in the bar's More).
+const JOIN = "(document.getElementById('join-call') || document.getElementById('no-call-join'))";
+const JOIN_SEEN = "(document.getElementById('join-call') || document.getElementById('subnav-more'))?.getClientRects().length > 0";
+
 async function pageOn(browser, S, { size, mode = 'light', as = 'admin', space = '{trip}', call = true, barred = '', mic = 'on' }) {
   const tab = new Tab(browser.cdp, S.ctx);
   await tab.open(size, mode, true);
   await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `${barred ? `try { sessionStorage.setItem('barred', ${JSON.stringify(barred)}); } catch {}` : ''}${PRELUDE}` }, tab.sid);
   const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
-  await driveScreen(tab, { id: 'move', as, url: `/#join=${space}`, wait: '[data-layout-tab][aria-label^="Working view,"]', call, steps: call ? [{ click: '#join-call' }] : [] }, S.base, S.cookies, S.ctx);
+  await driveScreen(tab, { id: 'move', as, url: `/#join=${space}`, wait: '[data-layout-tab][aria-label^="Working view,"]', call, steps: !call ? [] : size > 640 ? [{ click: '#join-call' }] : [{ click: '#subnav-more' }, { sleep: 400 }, { click: '.sdk-bottom-sheet-tile', text: 'Call' }, { sleep: 400 }, { click: '#no-call-join' }] }, S.base, S.cookies, S.ctx);
   if (call) await waitForPage(tab, `${STATE}.on && ${STATE}.mic === '${mic}'`, { what: `the call, with the microphone ${mic}` });
   await tab.eval('window.__moved = 1');
   return tab;
@@ -109,9 +113,9 @@ function hands(tab, S, size, label) {
       if ((await h.state()).entry) await h.hangUpAway();
       if ((await h.state()).on) { await tab.eval(`(document.getElementById('hangup').click(), 0)`); await waitForPage(tab, `!${STATE}.on`, { what: 'the call to end' }); }
       await h.enter(S.ctx.trip);
-      await waitForPage(tab, `${inSpace} && sessionStorage.getItem('app.space') === ${JSON.stringify(S.ctx.trip)} && document.querySelector('#join-call')?.getClientRects().length > 0`, { what: `${label}: back in the first space` });
+      await waitForPage(tab, `${inSpace} && sessionStorage.getItem('app.space') === ${JSON.stringify(S.ctx.trip)} && ${JOIN_SEEN}`, { what: `${label}: back in the first space` });
       await sleep(500);
-      await tab.eval(`(document.getElementById('join-call').click(), 0)`);
+      await tab.eval(`(${JOIN}.click(), 0)`);
       await waitForPage(tab, `${STATE}.on && ${STATE}.mic === 'on'`, { what: `${label}: on the first call again` });
       h.home = (await h.state()).call;
     },
@@ -229,7 +233,7 @@ async function run(browser, S, size) {
     });
     await guard('Starting a call while Away on another: Stay Away, a refusal, Hang up and start here', async () => {
       await ask('Start a call there', 'before the hang-up question'); await h.press('Go and be Away'); await h.elsewhere(other, 'before the hang-up question');
-      const start = () => tab.eval(`(document.getElementById('join-call').click(), 0)`);
+      const start = () => tab.eval(`(${JOIN}.click(), 0)`);
       const reads = JSON.stringify([`Hang up the call in ${S.tripName}?`, "You're Away on it, and you can be on only one call. The others there are told you left.", ['Stay Away', 'Hang up and start here'], 'Stay Away']);
       await start(); const q = await h.asking('hang up'); h.check(seen(q) === reads, `it reads ${seen(q)}, wanted ${reads}`); await h.shot(`hangup-${size}-light`);
       await h.press('Stay Away'); await h.gone('Stay Away'); await sleep(500); h.away(await h.state(), 'after Stay Away');
@@ -409,7 +413,7 @@ async function run(browser, S, size) {
         await tab.mouse('mousePressed', 2, 2); await tab.mouse('mouseReleased', 2, 2);
         await S.api('PATCH', `/api/spaces/${other}`, { call: { joinOnEntry: false } });
         await h.enter(other); await waitForPage(tab, `document.body.classList.contains('in-space') && sessionStorage.getItem('app.space') === '${other}'`, { what: 'the other space' }); await sleep(1500);
-        await tab.eval(`(document.getElementById('join-call').click(), 0)`);
+        await tab.eval(`(${JOIN}.click(), 0)`);
         const q = await h.asking('on another device');
         h.check(seen(q) === JSON.stringify([`Hang up the call in ${S.tripName}?`, "You're on it on another device, and you can be on only one call.", ['Cancel', 'Hang up and start here'], 'Cancel']), `it reads ${seen(q)}`);
         await h.press('Hang up and start here'); await waitForPage(tab, `${STATE}.on`, { what: 'the call here' });
@@ -423,7 +427,7 @@ async function run(browser, S, size) {
         await slept.eval(`(window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })), 0)`); // its live stream closes; the call goes on
         tab = await pageOn(browser, S, { size, space: other, call: false });
         const h = hands(tab, S, size, 'slept');
-        if (!(await h.state()).on) await tab.eval(`(document.getElementById('join-call').click(), 0)`);
+        if (!(await h.state()).on) await tab.eval(`(${JOIN}.click(), 0)`);
         await waitForPage(tab, `${STATE}.on || ${STATE}.asking`, { what: 'the call on the second device' });
         if ((await h.state()).asking) await h.press('Hang up and start here');
         await waitForPage(tab, `${STATE}.on`, { what: 'the call on the second device' }); await sleep(500);

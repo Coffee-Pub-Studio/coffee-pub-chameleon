@@ -399,7 +399,7 @@
     </li>
   </template>
 
-  <!-- One {space} in the {Spaces} section: its name, the {moderator} tick, and its own pictures. -->
+  <!-- One {space} in the {Spaces} section: its name, the person's role there, and its own pictures. -->
   <template id="space-section-template">
     <section class="sdk-section space-section" data-slot-group>
       <div class="space-section-head">
@@ -410,9 +410,9 @@
         <button class="btn btn-small btn-danger" data-action="space-remove" type="button" data-fill hidden>Remove from {space}</button>
       </div>
       <div class="sdk-field sdk-field-wide">
-        <span class="sdk-label">Permissions</span>
-        <label class="sdk-choice-row" data-fill><input type="checkbox" data-level="moderator"><span class="sdk-choice-text">{Moderator}</span></label>
-        <span class="sdk-hint" data-permissions-hint></span>
+        <span class="sdk-label" data-level-label>Role</span>
+        <div data-level-slot></div>
+        <span class="sdk-hint" data-level-hint></span>
       </div>
       <div class="sdk-field sdk-field-wide">
         <span class="sdk-label">Pictures</span>

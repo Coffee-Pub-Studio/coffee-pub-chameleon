@@ -205,7 +205,7 @@
     "showMap": true
   },
   "phone": {
-    "bar": ["chat", "schedule", "todo", "documents"],
+    "bar": ["schedule", "todo", "documents", "calendar"],
     "lead": "needs",
     "add": ["todo.addTask", "research.addNote", "research.savePhoto"],
     "hide": ["whiteboard", "stream"]

@@ -51,8 +51,8 @@ async function main() {
       await tab.open(size, 'dark', screen.call === true);
       const settle = tab.settle.bind(tab); tab.settle = () => Promise.race([settle(), sleep(3000)]);
       await driveScreen(tab, screen, S.base, S.cookies, S.ctx);
-      // On a phone a space opens on its template's first module (the Planner), and the Chat is a tab: a person taps it.
-      if (screen.call === true && size <= 640) { await tab.click('.sdk-tabbar-tab', 'Chat'); await sleep(500); }
+      // On a phone a space opens on its template's first module (the Itinerary), and the Chat is in the bar's More: a person taps it there.
+      if (screen.call === true && size <= 640) { await tab.click('#subnav-more'); await sleep(400); await tab.click('.sdk-bottom-sheet-tile', 'Chat'); await sleep(500); }
       return tab;
     };
     const shot = async (t, name) => { if (process.env.AI_CALLERS_SHOTS) fs.writeFileSync(path.join(process.env.AI_CALLERS_SHOTS, `${name}.png`), Buffer.from((await t.cdp.send('Page.captureScreenshot', { format: 'png' }, t.sid)).data, 'base64')); };

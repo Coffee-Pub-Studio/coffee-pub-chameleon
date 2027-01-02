@@ -9,7 +9,7 @@
 //   The space's own (the list's first group, headed with the space's name):
 //   details   "Basics": About (the picture, name, description, template, Opens on), Welcome note (Write | Preview, How often), Template and
 //             Launch link (its address and icon)
-//   members   "People": the members, Agents in this space (who works here, Take off, and Let agents work here), Who can enter (with People can ask to come in), Waiting to come in, Guests can see
+//   members   "People": who is in the space and their role, Agents in this space (who works here, Take off, and Let agents work here), Who can enter (with New people join as and People can ask to come in), Waiting to come in (each with Join as), Guests can see
 //             costs, then Links (the invite link and the guest link: actions, at once)
 //   phases    "Phases": Show phases (the switch that hides them for everybody), whose phases these are, and the space's own set
 //             (public/phase-set.js, the one editor of a set: how they are measured, name, icon, colour, order, add, remove, bring
@@ -65,6 +65,7 @@ import { WORKSPACE_ID, isSavedLayoutId } from './layout-ids.js';
 import { confirmDialog } from './confirm.js';
 import { previewWelcome } from './welcome-note.js';
 import { createSettingsPlace, moreHtml, segmentedHtml, pickSegment, writePreview } from './settings-place.js';
+import { levelChoices, levelsOf, JOIN_LEVELS } from './space-levels.js';
 import { mountSees, fullSees, sameSees } from './ai-sees.js';
 import { loadTemplateChoices, fillSelect, optionList, changeQuestion, NONE } from './template-choice.js';
 import { rowsOf, dayWords, plainDays, sameDates } from './phase-sheet.js';
@@ -122,7 +123,7 @@ export const tabLabelOf = (id) => ({
 // Which section each saved field lives on (the dirty dots, and the section a refusal opens).
 export const FIELD_TAB = Object.freeze({
   name: 'details', description: 'details', welcomeNote: 'details', welcomeShow: 'details', welcomeEvery: 'details', template: 'details', opensOn: 'details', link: 'details', linkIcon: 'details', tone: 'details', image: 'details', imageRemoved: 'details',
-  members: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members', agentsOff: 'members',
+  members: 'members', levels: 'members', joinAs: 'members', allowGuests: 'members', entry: 'members', requestAccess: 'members', closed: 'members', guestsSeeHidden: 'members', agentsOff: 'members',
   phases: 'phases', phaseSet: 'phases', phasesOff: 'phases',
   tabs: 'layout',
   aiOff: 'ai', aiSees: 'ai',
@@ -357,7 +358,7 @@ export function movedWords(draft = {}, id, name, available = null) {
   return at < 0 ? '' : `${name} moved to position ${at + 1}.`;
 }
 // The PATCH body for what changed between `before` (the space as it was) and `after` (the panel's draft), each
-// { name, description, profile, link, linkIcon, publishCalendar, members, allowGuests, phases, tabs,
+// { name, description, profile, link, linkIcon, publishCalendar, members, levels, joinAs, allowGuests, phases, tabs,
 // aiOff, budget }; a field left out of `after` is unchanged. The budget goes as null (none) or { amount, currency? }. The phase dates go whole, when any phase's start or end changed
 // (the order of the keys is no change). A name is trimmed, and an empty one is no change. The
 // members are a set (their order is no change). {} when nothing changed.
@@ -397,6 +398,13 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null, templateS
   else if (isSpaceTone(after.tone) && after.tone !== before.tone) patch.tone = after.tone;
   if (typeof after.publishCalendar === 'boolean' && after.publishCalendar !== (before.publishCalendar !== false)) patch.publishCalendar = after.publishCalendar;
   if (Array.isArray(after.members) && !sameSet(after.members, Array.isArray(before.members) ? before.members : [])) patch.members = [...after.members];
+  // The people this adds come in at the role shown beside them; named even as a member, so what the page shows is what they get.
+  if (patch.members && after.levels) {
+    const had = new Set(before.members || []);
+    const levels = Object.fromEntries(patch.members.filter((k) => !had.has(k) && after.levels[k]).map((k) => [k, after.levels[k]]));
+    if (Object.keys(levels).length) patch.levels = levels;
+  }
+  if (typeof after.joinAs === 'string' && after.joinAs !== (before.joinAs || 'member')) patch.joinAs = after.joinAs;
   if (typeof after.entry === 'string' && after.entry !== (before.entry || 'invited')) patch.entry = after.entry;
   if (typeof after.closed === 'boolean' && after.closed !== (before.closed === true)) patch.closed = after.closed;
   if (typeof after.requestAccess === 'boolean' && after.requestAccess !== (before.requestAccess === true)) patch.requestAccess = after.requestAccess;
@@ -417,6 +425,15 @@ export function setupPatch(before = {}, after = {}, { phaseIds = null, templateS
   return patch;
 }
 
+// The roles to change for people who were in the space and stay: [{ key, level }], each its own request (PATCH
+// /api/users/:key/spaces/:spaceId). Someone this save adds has theirs in the space's PATCH (setupPatch, `levels`).
+export function levelChanges(before = {}, after = {}) {
+  const was = before.levels || {};
+  const now = after.levels || {};
+  const stays = new Set(after.members || []);
+  return (before.members || []).filter((k) => stays.has(k) && now[k] && now[k] !== was[k]).map((k) => ({ key: k, level: now[k] }));
+}
+
 // The sections with unsaved changes: the PATCH's fields, the picture when one was chosen or removed, and the places of the
 // modules (`modules`, their ids) whose settings, own settings of the person or Fixed Workspace switches changed. `homes` is
 // tabOfField's.
@@ -435,7 +452,7 @@ const PROBLEM_FIELDS = [
   [/welcome note/i, 'welcomeNote'],
   [/template/i, 'template'],
   [/or the Dashboard/i, 'opensOn'],
-  [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/agents/i, 'agentsOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
+  [/budget|currenc/i, 'budget'], [/may see/i, 'aiSees'], [/\bAI\b/, 'aiOff'], [/agents/i, 'agentsOff'], [/icon/i, 'linkIcon'], [/colou?r/i, 'tone'], [/publish/i, 'publishCalendar'], [/link/i, 'link'], [/joinAs/, 'joinAs'], [/\blevels?\b/i, 'levels'], [/member/i, 'members'], [/guest/i, 'allowGuests'],
   [/tabs|order|hide|always shown|listed twice|each layout once|at least one workspace|in the list|old workspace/i, 'tabs'], [/profile/i, 'profile'], [/phase|date|\b(starts?|ends?)\b/i, 'phases'], [/phase|date|\b(starts?|ends?)\b/i, 'phaseSet'],
 ];
 export function problemField(patch = {}, problem = '') {
@@ -451,7 +468,7 @@ export function problemField(patch = {}, problem = '') {
 const FIELD_WORDS = {
   name: 'the name', description: 'the description', welcomeNote: 'the welcome note', welcomeShow: 'how often the welcome note shows', welcomeEvery: 'how often the welcome note shows', template: 'the template', opensOn: 'what it opens on', profile: 'the faces in the call', link: 'the launch link', linkIcon: 'the link icon', tone: 'the colour',
   publishCalendar: 'the published calendar', phases: 'the phase dates', phaseSet: 'the phases', phasesOff: 'whether phases show', aiOff: 'Use AI', agentsOff: 'Let agents work here', aiSees: 'What AI may see',
-  tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
+  levels: 'the roles', joinAs: 'what new people join as', tabs: 'the tabs in the bar', call: 'the call settings', image: 'the picture', imageRemoved: 'the picture', budget: 'the budget',
 };
 export function setupSaidWords({ saved = [], failed = null, problem = '' } = {}, { setUp = CONFIGURATION_LABEL, words = {} } = {}) {
   const wordOf = (f) => words[f] || FIELD_WORDS[f] || f;
@@ -460,7 +477,7 @@ export function setupSaidWords({ saved = [], failed = null, problem = '' } = {},
   if (failed) {
     const what = wordOf(failed);
     const why = problem ? ` ${problem[0].toUpperCase()}${problem.slice(1).replace(/\.?$/, '.')}` : '';
-    const many = ['members', 'phases', 'phaseSet', 'call'].includes(failed) || /^(module|person):/.test(String(failed)); // "the players", "the Maps settings"
+    const many = ['members', 'levels', 'phases', 'phaseSet', 'call'].includes(failed) || /^(module|person):/.test(String(failed)); // "the players", "the Maps settings"
     return `${what[0].toUpperCase()}${what.slice(1)} ${many ? 'were' : 'was'} not saved.${why}${names.length ? ` ${list[0].toUpperCase()}${list.slice(1)} ${names.length > 1 ? 'were' : 'was'} saved.` : ''}${/open Configuration again/i.test(problem) ? '' : ' Change it and press Save again, or Cancel.'}`; // a refusal that says what to do ends there: Save again would be refused the same
   }
   if (!names.length) return `Nothing changed. Press ${setUp} to change something.`;
@@ -485,6 +502,7 @@ function beforeOf(space = {}) {
     tone: isSpaceTone(space.tone) ? space.tone : '', // the colour shown: the one chosen, else the server's default for the space
     publishCalendar: space.publishCalendar !== false,
     members: Array.isArray(space.members) ? [...space.members] : [],
+    joinAs: space.joinAs === 'visitor' ? 'visitor' : 'member', // the role people who join by themselves get
     allowGuests: space.allowGuests !== false,
     entry: space.entry === 'accounts' || space.entry === 'guests' ? space.entry : 'invited',
     requestAccess: space.requestAccess === true,
@@ -686,13 +704,13 @@ export function createSpaceSetup(deps) {
         <div id="setup-agents"></div><p class="setup-links-status" id="setup-agents-status" role="status" aria-live="polite"></p>
         ${hintHtml('People add their own agents, from their Profile.')}`, { hidden: true });
 
-  // People: the members, Agents in this space, Who can enter, Waiting to come in (an owner's), what guests see, and the links (actions, at once).
+  // People: who is in the space and their role, Agents in this space, Who can enter, Waiting to come in (an owner's), what guests see, and the links (actions, at once).
   function membersTabHtml() {
     const { space } = state;
     const guests = word('guest', { many: true, cap: true });
     const guestsMany = word('guest', { many: true });
     const parts = [];
-    parts.push(groupHtml('members', esc(membersWord(true)), '<div class="setup-members" id="setup-members" role="group" aria-labelledby="setup-members-heading"></div>', { titleId: 'setup-members-heading' }));
+    parts.push(groupHtml('members', `In this ${esc(spaceWord())}`, '<div class="setup-members" id="setup-members" role="group" aria-labelledby="setup-members-heading"></div>', { titleId: 'setup-members-heading' }));
     parts.push(agentsGroupHtml());
     if (state.owner) {
       parts.push(groupHtml('entry', 'Who can enter', `<div class="setup-switches" id="setup-entry" role="group" aria-labelledby="setup-entry-heading">
@@ -703,7 +721,12 @@ export function createSpaceSetup(deps) {
         </div>
         ${hintHtml(`Closed: only ${esc(word('owner', { many: true }))}, ${esc(word('moderator', { many: true }))} and the ${esc(word('admin'))} can enter.`, 'setup-closed-note', { hidden: true })}
         ${hintHtml(`The host has ${esc(word('guest'))} sign-in off, so this does nothing yet.`, 'setup-door-note', { hidden: true })}
-        ${moreHtml(`<p>${esc(membersWord(true))} of the ${esc(spaceWord())} come in. All ${esc(accountsWord())} see it on Home and can join it.</p><p>Invited ${esc(guestsMany)} come in with a ${esc(word('guest'))} link. ${esc(word('guest', { many: true, cap: true }))} from the sign-in page come in with just a name.</p><p>Closing it for set up keeps what the other switches say.</p>`, { id: 'setup-entry-more' })}
+        <div class="sdk-field sdk-field-wide setup-join-as" id="setup-join-as-field" role="group" aria-labelledby="setup-join-as-label" hidden>
+          <span class="sdk-label" id="setup-join-as-label">New people join as</span>
+          ${segmentedHtml({ id: 'setup-join-as', labelledBy: 'setup-join-as-label', choices: levelChoices(word, JOIN_LEVELS) })}
+          ${hintHtml('For people who join by themselves.')}${hintHtml('Approving a request starts here too.')}
+        </div>
+        ${moreHtml(`<p>People in the ${esc(spaceWord())} come in. All ${esc(accountsWord())} see it on Home and can join it.</p><p>Invited ${esc(guestsMany)} come in with a ${esc(word('guest'))} link. ${esc(word('guest', { many: true, cap: true }))} from the sign-in page come in with just a name.</p><p>Closing it for set up keeps what the other switches say.</p>`, { id: 'setup-entry-more' })}
         ${switchRow('setup-request-access', 'People can ask to come in', 'They see the name, picture and description, and can ask.')}`, { titleId: 'setup-entry-heading' }));
       parts.push(groupHtml('waiting', 'Waiting to come in', '<div id="setup-waiting"></div><p class="setup-links-status" id="setup-waiting-status" role="status" aria-live="polite"></p>'));
     }
@@ -1422,14 +1445,17 @@ export function createSpaceSetup(deps) {
     refresh();
   }
 
-  // The members: a switch for each person, their picture and name; on while they are in the draft. An agent has no row, the set-up
+  // The people: a switch for each, their picture and name; on while they are in the draft, and then their role under the name (not
+  // an owner's or the admin's, who can do everything). An agent has no row, the set-up
   // kind neither (Thomas, 2026-12-31): the ones here show under Agents in this space.
   function paintMembers() {
     const list = q('#setup-members');
     if (!list) return;
     const chosen = new Set(state.draft.members);
     if (!state.users) { list.innerHTML = '<span class="sdk-hint">Loading…</span>'; return; }
-    list.innerHTML = state.users.filter((u) => !isAgent(u)).map((u) => `<label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>`).join('');
+    const roleOf = (u) => (state.draft.levels?.[u.key]
+      ? `<div class="setup-member-role" data-role-of="${esc(u.key)}"${chosen.has(u.key) ? '' : ' hidden'}>${segmentedHtml({ id: `setup-role-${u.key}`, label: `Role of ${u.displayName || u.key}`, choices: levelChoices(word), value: state.draft.levels[u.key] })}</div>` : '');
+    list.innerHTML = state.users.filter((u) => !isAgent(u)).map((u) => `<div><label class="sdk-choice-row setup-member"><img class="setup-member-face" alt="" src="/img/${encodeURIComponent(u.key)}/profile"><span class="sdk-choice-text"><span class="sdk-choice-label">${esc(u.displayName || u.key)}</span></span><input type="checkbox" class="sdk-switch" role="switch" data-member="${esc(u.key)}"${chosen.has(u.key) ? ' checked' : ''}></label>${roleOf(u)}</div>`).join('');
     wireSwitchList(list);
   }
 
@@ -1511,14 +1537,20 @@ export function createSpaceSetup(deps) {
     set('#setup-entry-guests', sw.visiting, closed || state.door === false);
     const open = q('#setup-open-label');
     if (open) {
-      // "Members of <this space's saved name>", as text (never markup), the whole name: a long one wraps.
+      // "People in <this space's saved name>", as text (never markup), the whole name: a long one wraps.
       const full = String((state.before && state.before.name) || state.space.name || '').trim() || spaceWord();
-      open.textContent = `${membersWord(true)} of ${full}`;
+      open.textContent = `People in ${full}`;
     }
     const name = q('#setup-environment-name');
     if (name) name.textContent = state.environmentName || word('environment');
     const note = q('#setup-closed-note');
     if (note) note.hidden = !closed;
+    // New people join as: while people can join by themselves, and while it is set to anything but the usual, so it never acts unseen.
+    const join = q('#setup-join-as-field');
+    if (join) {
+      join.hidden = !(sw.accounts || state.draft.joinAs === 'visitor' || state.before.joinAs === 'visitor');
+      pickSegment(q('#setup-join-as'), state.draft.joinAs);
+    }
     const door = q('#setup-door-note');
     if (door) door.hidden = state.door !== false;
   }
@@ -2205,6 +2237,24 @@ export function createSpaceSetup(deps) {
       const rows = [...members.querySelectorAll('input[data-member]')];
       const shown = new Set(rows.map((i) => i.dataset.member));
       state.draft.members = [...rows.filter((i) => i.checked).map((i) => i.dataset.member), ...state.draft.members.filter((k) => !shown.has(k))];
+      const role = [...members.querySelectorAll('[data-role-of]')].find((r) => r.dataset.roleOf === event.target.dataset.member);
+      if (role) role.hidden = !event.target.checked;
+    });
+    // A role picked: part of the draft, sent with Save.
+    if (members) members.addEventListener('click', (event) => {
+      const part = event.target.closest('.mf-switch-btn');
+      if (!part) return;
+      pickSegment(part.parentElement, part.dataset.value);
+      state.draft.levels = { ...state.draft.levels, [part.closest('[data-role-of]').dataset.roleOf]: part.dataset.value };
+      refresh();
+    });
+    const joinAs = q('#setup-join-as');
+    if (joinAs) joinAs.addEventListener('click', (event) => {
+      const part = event.target.closest('.mf-switch-btn');
+      if (!part) return;
+      state.draft.joinAs = part.dataset.value;
+      paintEntry();
+      refresh();
     });
 
     const tones = q('#setup-tone');
@@ -2320,13 +2370,14 @@ export function createSpaceSetup(deps) {
   const personChanges = () => changesOf(state.personAnswers);
   function dirtyNow() {
     const modules = [...moduleChanges(), ...personChanges()].map((c) => c.id).concat(fixedChanges().map((c) => c.row.module));
-    return dirtyTabs({ ...patchNow(), ...callPatchNow() }, { image: imageChanged(), modules, tabs: state.tabs, homes: state.homes });
+    const roles = state.owner && levelChanges(state.before, state.draft).length ? { levels: true } : {};
+    return dirtyTabs({ ...patchNow(), ...callPatchNow(), ...roles }, { image: imageChanged(), modules, tabs: state.tabs, homes: state.homes });
   }
   // Whether something would be lost on Cancel: the PATCH has something in it, a picture was chosen or removed, or a
   // module's settings changed.
   function isDirty() {
     if (!state) return false;
-    return Object.keys(patchNow()).length > 0 || Object.keys(callPatchNow()).length > 0 || imageChanged() || moduleChanges().length > 0 || personChanges().length > 0 || fixedChanges().length > 0;
+    return Object.keys(patchNow()).length > 0 || Object.keys(callPatchNow()).length > 0 || levelChanges(state.before, state.draft).length > 0 || imageChanged() || moduleChanges().length > 0 || personChanges().length > 0 || fixedChanges().length > 0;
   }
 
   // What the panel draws comes from the server: the space's whole record and the accounts (an owner's tabs), the
@@ -2388,6 +2439,39 @@ export function createSpaceSetup(deps) {
     if (m < 1440) return `${Math.round(m / 60)} h ago`;
     return `${Math.round(m / 1440)} d ago`;
   };
+  // The Join as field of one request. What is picked is kept by the request, so the list read again (another one answered) keeps it.
+  function joinAsField(id) {
+    if (!state.waitingLevels.has(id)) state.waitingLevels.set(id, state.before.joinAs);
+    const field = doc.createElement('div');
+    field.className = 'sdk-field setup-waiting-join';
+    field.innerHTML = `<span class="sdk-label" id="setup-waiting-join-${esc(id)}">Join as</span>${segmentedHtml({ id: `setup-waiting-as-${id}`, labelledBy: `setup-waiting-join-${id}`, choices: levelChoices(word, JOIN_LEVELS), value: state.waitingLevels.get(id) })}`;
+    field.addEventListener('click', (event) => {
+      const part = event.target.closest('.mf-switch-btn');
+      if (!part || !state) return;
+      pickSegment(part.parentElement, part.dataset.value);
+      state.waitingLevels.set(id, part.dataset.value);
+    });
+    return field;
+  }
+  // Someone approved is in the space now: they join the list above with their role, in the draft and in what was alike, so a later
+  // Save, which sends the whole list, keeps them.
+  async function takeApproved(space) {
+    const [record, users] = await Promise.all([
+      api('GET', `/api/spaces/${encodeURIComponent(space.id)}`).then((r) => r.space).catch(() => null),
+      api('GET', '/api/users').then((r) => r.users || null).catch(() => null),
+    ]);
+    if (!record || !users || !state || state.space.id !== space.id) return;
+    const came = (record.members || []).filter((k) => !state.before.members.includes(k));
+    const levels = levelsOf(users, space.id);
+    const theirs = Object.fromEntries(came.filter((k) => levels[k]).map((k) => [k, levels[k]]));
+    state.users = users;
+    state.before.members = [...state.before.members, ...came];
+    state.draft.members = [...new Set([...state.draft.members, ...came])];
+    state.before.levels = { ...levels, ...state.before.levels, ...theirs };
+    state.draft.levels = { ...levels, ...state.draft.levels, ...theirs };
+    paintMembers();
+    refresh();
+  }
   async function loadWaiting() {
     const box = q('#setup-waiting');
     const space = state && state.space;
@@ -2426,11 +2510,14 @@ export function createSpaceSetup(deps) {
       who.append(name, when);
       const actions = doc.createElement('span');
       actions.className = 'setup-waiting-actions';
+      // Join as: the role an account comes in at, starting at the space's New people join as. A guest has none.
+      const join = r.kind === 'account' ? joinAsField(r.id) : null;
       const decide = async (decision, buttons) => {
         buttons.forEach((b) => { b.disabled = true; });
         say('');
         try {
-          await api('POST', `/api/spaces/${encodeURIComponent(space.id)}/access-requests/${encodeURIComponent(r.id)}`, { decision });
+          await api('POST', `/api/spaces/${encodeURIComponent(space.id)}/access-requests/${encodeURIComponent(r.id)}`, { decision, ...(join && decision === 'approve' ? { level: state.waitingLevels.get(r.id) } : {}) });
+          if (join && decision === 'approve') takeApproved(space);
         } catch (err) {
           say(err.message || "Couldn't save that. Try again.", true); // a 409 (already answered) and a 429 read as the server says them
         }
@@ -2449,7 +2536,7 @@ export function createSpaceSetup(deps) {
         return b;
       };
       actions.append(button('Approve', 'fa-check', 'btn btn-small btn-primary', 'approve'), button('Deny', 'fa-xmark', 'btn btn-small', 'deny'));
-      li.append(who, actions);
+      li.append(who, ...(join ? [join] : []), actions);
       ul.append(li);
     }
     box.append(ul);
@@ -2478,6 +2565,8 @@ export function createSpaceSetup(deps) {
     if (q('#setup-budget-currency')) state.currencies = await api('GET', '/api/currencies').then((r) => r.currencies || null).catch(() => null);
     if (!state || state.space.id !== space.id) return;
     state.users = users;
+    state.before.levels = levelsOf(users, space.id);
+    state.draft.levels = { ...state.before.levels };
     state.installed = installed;
     state.ownerPartsIn = true; // the stored budget is known now: the Budget section may show (paintBudgetSection)
     fillFields();
@@ -2613,7 +2702,7 @@ export function createSpaceSetup(deps) {
       space, tabs, tab: null, opts, owner: Boolean(opts.owner), before, draft: copyOf(before),
       options: { modules: [], builtin: [] }, layouts: { read: false, system: [], shared: [], canSetDefault: true }, templateOpens: new Map(), remember: null,
       image: { file: null, url: '', remove: false }, links: { guestToken: space.guestToken || null, allowGuests: space.allowGuests !== false },
-      users: null, agentsOn: false, saving: false, today: opts.today || null,
+      users: null, waitingLevels: new Map(), agentsOn: false, saving: false, today: opts.today || null,
       // The phases: the rule (public/phases.js), what the server says of the set (takePhaseSetup), its editor, and the draft's set as the rule reads it.
       rule: opts.rule || null, phaseSetup: null, phaseEditor: null, phaseList: [], measure: 'dates',
       installed: null, fixedRows: [], fixedDraft: {},
@@ -2690,13 +2779,13 @@ export function createSpaceSetup(deps) {
   // before it stays saved and is said.
   const FIELD_INPUT = {
     name: '#setup-name', description: '#setup-description', welcomeNote: '#setup-welcome', welcomeShow: '#setup-welcome-how [aria-checked="true"]', welcomeEvery: '#setup-welcome-every', template: '#setup-template', opensOn: '#setup-opens-on', profile: '#setup-profile', link: '#setup-link', linkIcon: '#setup-link-icon [aria-checked="true"]', tone: '.setup-tone-field .sdk-picker',
-    publishCalendar: '#setup-publish-calendar', members: '#setup-members input', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
+    publishCalendar: '#setup-publish-calendar', members: '#setup-members input', levels: '#setup-members [data-role-of]:not([hidden]) [aria-checked="true"]', joinAs: '#setup-join-as [aria-checked="true"]', allowGuests: '#setup-allow-guests', entry: '#setup-entry-accounts', closed: '#setup-open', requestAccess: '#setup-request-access', budget: '#setup-budget-amount',
     tabs: '#setup-layout-rows [data-layout-show]:not(:disabled)', image: '.setup-picture-pick input', imageRemoved: '.setup-picture-pick input',
     phases: '#setup-phase-list .phase-date:not(:disabled)', phaseSet: '#setup-phase-set [aria-invalid="true"]', phasesOff: '#setup-phases-show', aiOff: '#setup-ai-off', agentsOff: '#setup-agents-on', aiSees: '#setup-ai-sees-follow', call: '#setup-call-join',
   };
   // The fields in this environment's words: the members, the guest link switch, and each module's settings by its name.
   function fieldWords() {
-    const words = { members: `the ${membersWord()}`, allowGuests: `invited ${word('guest', { many: true })}`, entry: 'who can enter', closed: `whether the ${spaceWord()} is closed for set up` };
+    const words = { members: 'the people', allowGuests: `invited ${word('guest', { many: true })}`, entry: 'who can enter', closed: `whether the ${spaceWord()} is closed for set up` };
     for (const [id, name] of (state ? state.modulePlaces : [])) { words[`module:${id}`] = `the ${name} settings`; words[`person:${id}`] = `your ${name} settings`; }
     for (const r of (state ? state.fixedRows : [])) words[`fixed:${r.id}`] = `${r.label} (${r.moduleName})`;
     return words;
@@ -2758,6 +2847,7 @@ export function createSpaceSetup(deps) {
           // What went through is now what was: a later refusal leaves only the rest to save.
           if (answered) {
             ({ before: state.before, draft: state.draft } = takeSaved(state.before, state.draft, Object.keys(patch), answered));
+            if (patch.levels) state.before.levels = { ...state.before.levels, ...patch.levels };
             state.phasesMoved = ['phaseSet', 'phasesOff', 'template'].some((k) => k in patch); // read again if a later part is refused (refused)
             for (const [k, sel] of [['description', '#setup-description'], ['welcomeNote', '#setup-welcome'], ['link', '#setup-link']]) {
               const f = k in patch ? q(sel) : null;
@@ -2768,6 +2858,17 @@ export function createSpaceSetup(deps) {
           }
         } catch (err) {
           return refused(saved, problemField(patch, err.message), err.message);
+        }
+      }
+      // The roles of people who were in already, each its own request. Only an owner has them here.
+      for (const { key, level } of state.owner ? levelChanges(state.before, state.draft) : []) {
+        try {
+          await api('PATCH', `/api/users/${encodeURIComponent(key)}/spaces/${encodeURIComponent(space.id)}`, { level });
+          saved.push('levels');
+          state.before.levels = { ...state.before.levels, [key]: level };
+        } catch (err) {
+          if (saved.length && typeof opts.onSaved === 'function') opts.onSaved(answered, saved);
+          return refused(saved, 'levels', err.message);
         }
       }
       // The call is its own request, on its own: a moderator's body may hold nothing else with it.

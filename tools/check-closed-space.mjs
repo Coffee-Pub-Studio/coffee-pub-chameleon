@@ -104,11 +104,9 @@ await test('closing changes only closed; the other three keep their values; reop
   assert.equal(tabOfField('closed', ['phases', 'call', 'layout', 'modules']), 'layout', 'a moderator closes the space on the Layout tab');
   assert.equal(tabOfField('closed', ['details', 'members', 'phases', 'call', 'layout', 'modules']), 'members', 'an owner in Who can enter, on Members');
 });
-await test('the label: the space name is set as text, truncated, whole in the title', () => {
+await test('the label: the space name is set as text, and whole (a long one wraps)', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public', 'space-setup.js'), 'utf8');
-  assert.match(src, /open\.textContent = `\$\{membersWord\(true\)\} of /);
-  assert.match(src, /open\.dataset\.tip = /); // the shared tooltip (#2062), not a native title
-  assert.match(src, /chars\.length > 30 \? `\$\{chars\.slice\(0, 29\)\.join\(''\)\}…`/);
+  assert.match(src, /const full = String\(\(state\.before && state\.before\.name\) \|\| state\.space\.name \|\| ''\)\.trim\(\) \|\| spaceWord\(\);\n {6}open\.textContent = `People in \$\{full\}`;/);
   assert.doesNotMatch(src.slice(src.indexOf('const open = q'), src.indexOf("const name = q('#setup-environment-name')")), /innerHTML/);
   assert.match(src, /id="setup-environment-name"/);
   assert.match(src, /name\.textContent = state\.environmentName \|\| word\('environment'\)/);

@@ -51,5 +51,8 @@
     "joinOnEntry": true,
     "position": "top",
     "layout": "grid"
+  },
+  "phone": {
+    "bar": ["chat", "conference", "polls", "calendar"]
   }
 }

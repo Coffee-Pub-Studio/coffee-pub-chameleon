@@ -7795,8 +7795,15 @@
     // The people of the space this module is in: [{ key, name, level, flags }] (empty outside a space's canvas). For choosing a person
     // ("whose is it"): store their `key`, never the name. `level`: moderator (owners and the admin too), member or visitor there.
     // `flags`: the keys of the flags they have on, of those host.space().flags lists (a traveler, say); [] for an agent. A flag says who
-    // something is for, never what they may do (host.can).
-    people: () => call('people'),
+    // something is for, never what they may do (host.can). `people({ flag })` answers only those who have that flag on (who a shared
+    // cost is split between, say); in a space whose template does not declare it nobody could have it, so everyone is listed, as in
+    // host.ui.peoplePicker.
+    people: async (o) => {
+      const list = await call('people');
+      const flag = o && typeof o.flag === 'string' ? o.flag : '';
+      const declared = flag && ((info && info.space && info.space.flags) || []).some((f) => f.key === flag);
+      return declared ? list.filter((p) => (p.flags || []).includes(flag)) : list;
+    },
 
     // Who is online right now, everyone, for a page that follows people (a keyed page about one of them):
     // { people: [{ key, name, online, space, aside, asidePrivate, elsewhere, inCall, isOwner }], spaces: [{ id, name }],

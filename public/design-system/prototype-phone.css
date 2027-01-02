@@ -113,8 +113,9 @@ html:has(> body.ph-body), body.ph-body { margin: 0; height: 100%; overflow: hidd
 /* The bottom bar (to system.css, replacing the tab bar's four fixed places): the product's tab bar (.sdk-tabbar) with four places of the person's
    own and the switcher, More. Every place is a 56px target (a tab 56 wide at least, 56 tall); the call is never in it. Sideways it is a rail at the start edge. */
 :root { --tabbar-h: 65px; --tabbar-min: 56px; }
-.ph .sdk-tabbar { height: auto; min-height: calc(var(--tabbar-h) + var(--safe-bottom)); padding-bottom: calc(var(--space-1) + var(--safe-bottom)); }
-.ph .sdk-tabbar .sdk-tabbar-tab { justify-content: center; min-height: 56px; padding: 0; }
+/* This page's bar stays as it was drawn: the full width, under a rule. The product's own floats (GitHub #2362; Components, Tab bar). */
+.ph .sdk-tabbar { height: auto; min-height: calc(var(--tabbar-h) + var(--safe-bottom)); margin: 0; padding-bottom: calc(var(--space-1) + var(--safe-bottom)); border: 0; border-top: 1px solid var(--edge-hairline); border-radius: 0; background: var(--surface-bar-top); box-shadow: none; }
+.ph .sdk-tabbar .sdk-tabbar-tab { justify-content: center; min-height: 56px; padding: 0; border-radius: var(--radius-small); }
 .ph .sdk-tabbar .sdk-tabbar-label { max-width: 100%; }
 /* B: the switcher in the middle, a small round button (YouTube's centre). Its target is the full 56 by 56; the disc is 44px, inset in it. */
 .ph .ph-round { position: relative; display: flex; flex: 0 0 var(--tabbar-min); align-items: center; justify-content: center; min-width: var(--tabbar-min); min-height: 56px; margin: 0; padding: 0; border: 0; background: transparent; color: var(--text-bar); font: inherit; cursor: pointer; }

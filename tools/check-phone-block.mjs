@@ -4,7 +4,8 @@
  *
  * The block is { bar, lead, add, hide }, all optional, a fixed menu checked by server/templates.js against the real manifests
  * (an add is <module id>.<action> and must be in that module's surfaces.phone.add). Each refusal is one plain sentence.
- * Store#lookOf answers it per space, live, and a space on no template reads {}. Travel's and Projects' content is valid.
+ * Store#lookOf answers it per space, live, and a space on no template reads {}. The five templates' bars (GitHub #2362) are valid,
+ * and a space on a template of its own reads that template's bar, whatever the environment's is.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -70,14 +71,18 @@ test('cleanTemplate keeps the block as given, and {} for a template with none', 
   assert.ok(templates.FIELDS.includes('phone'));
 });
 
-test('Travel and Projects carry the approved content, valid against the real manifests', () => {
+test('the templates carry the approved content, valid against the real manifests', () => {
   const travel = templates.get('travel').phone;
-  assert.deepEqual(travel, { bar: ['chat', 'travel', 'calendar', 'maps'], lead: 'next', add: ['budget.addCost', 'research.savePhoto', 'research.addNote'], hide: ['whiteboard'] });
+  assert.deepEqual(travel, { bar: ['travel', 'calendar', 'maps', 'budget'], lead: 'next', add: ['budget.addCost', 'research.savePhoto', 'research.addNote'], hide: ['whiteboard'] });
   const project = templates.get('project').phone;
-  assert.deepEqual(project, { bar: ['chat', 'schedule', 'todo', 'documents'], lead: 'needs', add: ['todo.addTask', 'research.addNote', 'research.savePhoto'], hide: ['whiteboard', 'stream'] });
-  for (const id of ['travel', 'project']) {
+  assert.deepEqual(project, { bar: ['schedule', 'todo', 'documents', 'calendar'], lead: 'needs', add: ['todo.addTask', 'research.addNote', 'research.savePhoto'], hide: ['whiteboard', 'stream'] });
+  assert.deepEqual(templates.get('social').phone, { bar: ['chat', 'conference', 'polls', 'calendar'] }, 'Social leads with Chat and the Call: a built-in is a module id too');
+  assert.deepEqual(templates.get('games').phone, { bar: ['documents', 'maps', 'research', 'calendar'] });
+  assert.deepEqual(templates.get('learning').phone, { bar: ['goals', 'todo', 'documents', 'calendar'] });
+  for (const id of ['travel', 'project', 'social', 'games', 'learning']) {
     const raw = JSON.parse(fs.readFileSync(new URL(`../templates/${id}.json`, import.meta.url), 'utf8'));
     assert.deepEqual(problems(raw), [], id);
+    for (const m of raw.phone.bar) assert.ok(raw.modules[m], `${id}: ${m} is on the bar and in the template`);
   }
 });
 
@@ -93,7 +98,8 @@ test('lookOf answers it per space, live; Home and a space on none read {}', () =
     assert.equal(store.lookOf(trip.id).phone.lead, 'next');
     assert.equal(store.lookOf(work.id).phone.lead, 'needs');
     assert.deepEqual(store.lookOf(work.id).phone.hide, ['whiteboard', 'stream']);
-    assert.deepEqual(store.lookOf(games.id).phone, {}, 'a template with no block');
+    assert.deepEqual(store.lookOf(games.id).phone.bar, ['documents', 'maps', 'research', 'calendar'], 'its own template\'s bar, in an environment on Travel');
+    assert.deepEqual(store.lookOf(store.addSpace({ name: 'Class', template: 'school' }).id).phone, {}, 'a template with no block');
     // a copy: changing the answer never changes the template
     store.lookOf(trip.id).phone.bar.push('x');
     assert.equal(templates.get('travel').phone.bar.length, 4);

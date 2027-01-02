@@ -45,6 +45,7 @@
     loaded: false,
     focusAfterRedraw: null, // { id, until }: a new object just saved; each redraw until then focuses its row's menu
     people: [], // [{ key, name }] of this space
+    travelers: [], // those of them who are traveling (loadPeople)
     links: new Map(), // plan item id -> summaries of what other modules link to it
     tripLinks: [], // summaries of what other modules link to the trip itself
     conflicts: new Map(), // item id -> { patch }: my edit that met someone else's change
@@ -59,6 +60,19 @@
     flightLookup: false, // the server offers the flight lookup here (host.lookup.available)
     hideEmpty: (() => { try { return localStorage.getItem('planner-hide-empty') === '1'; } catch (err) { return false; } })(), // per person, off by default
   };
+  // Who is traveling (plan-space-roles.md, step 6): the people with the template's `traveler` flag, whatever their level; everyone in
+  // a space whose template does not declare it. Costs shared by everyone are split between them, and only they are counted.
+  const TRAVELER = 'traveler';
+  const travelerFlag = () => (((host.space && host.space()) || {}).flags || []).find((f) => f.key === TRAVELER) || null;
+  const travelerWords = () => { const f = travelerFlag(); return f ? [f.one, f.many] : ['traveller', 'travellers']; };
+  // Reads both lists; resolves true when either changed. A failed read keeps what was there.
+  async function loadPeople() {
+    let read;
+    try { read = await Promise.all([host.people(), host.people({ flag: TRAVELER })]); } catch (err) { return false; }
+    const before = JSON.stringify([state.people, state.travelers]);
+    [state.people, state.travelers] = read;
+    return JSON.stringify(read) !== before;
+  }
   const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || 'Someone';
   // The search (plan: issue #1329): on the Days, Bookings and Decisions views, what is typed narrows what is drawn. `found` is the ids of
   // the objects it finds, worked out once for each draw; null when nothing is typed (or on a view the search does not touch).
@@ -1580,7 +1594,7 @@
       eyebrow: info.module.name,
       name: planName(plan.trip, spaceOf()) || 'Trip',
       dates: span,
-      facts: [v.dayCount ? words(v.dayCount, 'day', 'days') : '', v.people.length ? `${words(v.people.length, 'traveller', 'travellers')}: ${listWords(v.people)}` : ''].filter(Boolean).join(' · '),
+      facts: [v.dayCount ? words(v.dayCount, 'day', 'days') : '', v.people.length ? `${words(v.people.length, ...travelerWords())}: ${listWords(v.people)}` : ''].filter(Boolean).join(' · '),
     });
     const money = (n) => host.util.money(n, planCurrency());
     const icons = new Set();
@@ -2193,7 +2207,7 @@
     body.replaceChildren();
     const costs = costItems(plan.list());
     if (!costs.length) return nothing(body, 'Nothing has a cost yet. Give a stop, stay or journey a cost and who paid, and it is shared out here.');
-    const keys = state.people.map((p) => p.key);
+    const keys = state.travelers.map((p) => p.key);
     const b = balances(costs, keys);
     const totals = section(body, `Total ${money(b.planned)}`);
     row(totals, { icon: 'coins', title: 'Paid so far', sub: b.planned > b.total ? `${money(b.total)} of ${money(b.planned)} · ${money(Math.round((b.planned - b.total) * 100) / 100)} not paid yet` : money(b.total) });
@@ -2201,12 +2215,18 @@
       const n = b.net[k];
       row(totals, { icon: 'user', title: nameOf(k), sub: `paid ${money(b.paid[k])} · share ${money(b.share[k])} · ${n > 0 ? `is owed ${money(n)}` : n < 0 ? `owes ${money(-n)}` : 'all square'}` });
     }
+    // Who has no share of a cost that names nobody, said here so a split that changed with the people is never a surprise.
+    const flag = travelerFlag();
+    const out = state.people.filter((p) => !keys.includes(p.key));
+    if (flag && out.length && costs.some((i) => i.paidBy && !i.owners.length)) {
+      row(totals, { icon: 'circle-info', title: keys.length ? `Costs for everyone are split between ${words(keys.length, flag.one, flag.many)}` : `No ${flag.many}, so costs for everyone are not split`, sub: `Not counted: ${listWords(out.map((p) => p.name))}. Costs that name people keep their split.` });
+    }
     const settle = section(body, 'Settle up');
     if (!b.payments.length) row(settle, { icon: 'check', title: 'Everyone is square', sub: '' });
     for (const p of b.payments) row(settle, { icon: 'right-left', title: `${nameOf(p.from)} pays ${nameOf(p.to)}`, sub: money(p.amount) });
     const list = section(body, 'Costs');
     for (const i of costs.sort((x, y) => String(x.date).localeCompare(String(y.date)))) {
-      row(list, { icon: 'receipt', title: i.title, sub: `${dayTime(i)} · paid by ${i.paidBy ? nameOf(i.paidBy) : 'nobody yet'}${i.owners.length ? ' · shared by ' + i.owners.map(nameOf).join(', ') : ' · shared by everyone'}`, button: money(i.cost), id: i.id });
+      row(list, { icon: 'receipt', title: i.title, sub: `${dayTime(i)} · paid by ${i.paidBy ? nameOf(i.paidBy) : 'nobody yet'}${i.owners.length ? ' · shared by ' + i.owners.map(nameOf).join(', ') : flag ? ` · shared by all ${flag.many}` : ' · shared by everyone'}`, button: money(i.cost), id: i.id });
     }
   }
 
@@ -2385,7 +2405,7 @@
           items.push({ text: dayNumber(day, days) ? `Day ${dayNumber(day, days)} of ${numberedDays(days).length} · ${dayShort(day)}` : dayShort(day) });
           items.push({ text: own.length ? words(own.length, 'stop', 'stops') : 'Nothing planned' });
           if (spent) items.push({ text: money(spent) });
-          if (state.people.length) items.push({ text: words(state.people.length, 'traveller', 'travellers') });
+          if (state.travelers.length) items.push({ text: words(state.travelers.length, ...travelerWords()) });
         }
       } else if (state.view === 'decisions') {
         const n = openCount();
@@ -2397,7 +2417,7 @@
         if (list.length) items.push({ text: `${list.filter((i) => i.confirm).length} of ${list.length} booked` });
       } else if (state.view === 'money') {
         const costs = costItems(plan.list());
-        if (costs.length) items.push({ text: `Total ${money(balances(costs, state.people.map((p) => p.key)).planned)}` }, { text: words(costs.length, 'cost', 'costs') });
+        if (costs.length) items.push({ text: `Total ${money(balances(costs, state.travelers.map((p) => p.key)).planned)}` }, { text: words(costs.length, 'cost', 'costs') });
       }
     }
     host.status.set(items).catch(() => {});
@@ -2521,7 +2541,7 @@
     if (!host.facts || !canEdit || !state.loaded || !spaceOf()) return;
     const list = stripFacts({
       items: plan.list(),
-      travellers: state.people.map((p) => p.key),
+      travellers: state.travelers.map((p) => p.key),
       today: ymd(new Date()),
       budgetOn: state.budgetOn,
       target: spaceOf().budget || null,
@@ -3193,25 +3213,26 @@
     rideshare: { time: 'Pick-up time', length: 'Travel time', from: 'Pick up at', to: 'Drop off at' },
   };
   const FIELD_DEFAULTS = { checkout: 'Check out', date: 'When', time: 'Start time', length: 'How long', operator: 'Company', number: 'Number', from: 'From', to: 'To' };
-  // The people of the space as chips (a tick box each) for "Whose is it", and as chips with a radio each for "Paid by".
-  function personChip(type, name, value, checked, text) {
+  // The people of the space as chips with a radio each for "Paid by": anyone may have paid, traveling or not.
+  function personChip(name, value, checked, text) {
     const label = document.createElement('label');
     const input = document.createElement('input');
-    input.type = type;
-    if (name) input.name = name;
+    input.type = 'radio';
+    input.name = name;
     input.value = value;
     input.checked = checked;
     label.append(input, document.createTextNode(text));
     return label;
   }
+  // Only the travelers are offered, and anyone already chosen, so an object keeps the people it was saved with.
+  let ownersPick = null;
   function ownerBoxes(selected) {
-    const box = $('f-owners');
-    box.replaceChildren(...state.people.map((p) => personChip('checkbox', '', p.key, selected.includes(p.key), p.name)));
+    ownersPick = host.ui.peoplePicker($('f-owners'), { people: state.people, value: selected, flag: TRAVELER, name: 'Whose is it' });
   }
   function paidByOptions(selected) {
     const box = $('f-paidBy');
     const want = selected || '';
-    box.replaceChildren(...[{ key: '', name: 'Nobody yet' }, ...state.people].map((p) => personChip('radio', 'paidBy', p.key, p.key === want, p.name)));
+    box.replaceChildren(...[{ key: '', name: 'Nobody yet' }, ...state.people].map((p) => personChip('paidBy', p.key, p.key === want, p.name)));
     if (!box.querySelector('input:checked')) box.querySelector('input').checked = true;
   }
   const paidByValue = () => { const on = $('f-paidBy').querySelector('input:checked'); return on ? on.value : ''; };
@@ -3969,7 +3990,7 @@
         ...placeFields(parsePlace($('f-date').value)),
         notes: $('f-notes').value.trim(),
         ...($('f-phase-row') && !$('f-phase-row').hidden ? { phase: $('f-phase').value || null } : {}),
-        owners: [...$('f-owners').querySelectorAll('input:checked')].map((i) => i.value),
+        owners: ownersPick ? ownersPick.get() : [],
         travelMode: shown('f-leg-open') && ed.leg ? ed.leg.mode : null,
         travelMinutes: shown('f-leg-open') && ed.leg ? ed.leg.minutes : null,
         cost,
@@ -4386,18 +4407,19 @@
   // What the plan points at can change or go where it lives without telling this page, so look again now and then and when the
   // page comes back into view (until the server announces it).
   const look = () => { if (state.loaded) { plan.refreshSummaries().catch(() => {}); } };
+  const lookPeople = () => { if (state.loaded) loadPeople().then((moved) => { if (moved) redraw(); }); }; // someone came, left or is no longer a traveler
   // The host says when the phases change (host.on('phases'), host.space().phases already the new ones): redraw at once.
   host.on('phases', () => { if (state.loaded) plan.refreshPhases(); });
   host.on('phaseStates', () => { if (state.loaded) plan.refreshPhases(); }); // a Done switch or a count moves which phase is now
   // The summaries can change where they live without telling this page, so look now and then; the phases only as a slow fallback.
   const lookTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(lookTimer); else look(); }, 20000);
   const phaseTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(phaseTimer); else if (state.loaded) plan.refreshPhases(); }, 300000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
-  window.addEventListener('focus', look);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { look(); lookPeople(); } });
+  window.addEventListener('focus', () => { look(); lookPeople(); });
   render();
   try {
     await plan.load();
-    state.people = await host.people().catch(() => []);
+    await loadPeople();
     await lookBudget();
     try { useMarkerTypes(await host.settings.get()); } catch (err) { useMarkerTypes(null); }
     await loadAirlines();

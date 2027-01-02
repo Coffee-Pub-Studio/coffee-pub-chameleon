@@ -192,5 +192,8 @@
     "showEveryone": false,
     "showCalendar": true,
     "showMap": true
+  },
+  "phone": {
+    "bar": ["goals", "todo", "documents", "calendar"]
   }
 }

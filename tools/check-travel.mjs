@@ -235,6 +235,15 @@ test('balances share a cost among its owners (or everyone) and settle in the few
   const odd = lib.balances([it('o', { cost: 10, paidBy: 'a' })], people);
   assert.equal(Math.round((odd.share.a + odd.share.b + odd.share.c) * 100), 1000);
   assert.equal(lib.balances([it('x', { cost: 5 })], people).total, 0); // no payer: not counted
+  // four people, two of them travelers (plan-space-roles.md, step 6): a cost for everyone is split over the two
+  const two = lib.balances([dinner], ['a', 'b']);
+  assert.deepEqual([two.share, two.payments], [{ a: 45, b: 45 }, [{ from: 'b', to: 'a', amount: 45 }]]);
+  // someone who is not a traveler: owed what they paid, and a cost that names them keeps its split
+  assert.deepEqual(lib.balances([it('v', { cost: 90, paidBy: 'v' })], ['a', 'b']).net, { a: -45, b: -45, v: 90 });
+  assert.deepEqual(lib.balances([it('n', { cost: 90, paidBy: 'a', owners: ['a', 'v'] })], ['a', 'b']).share, { a: 45, b: 0, v: 45 });
+  // no travelers at all: still spent, and nobody owes
+  const none = lib.balances([dinner], []);
+  assert.deepEqual([none.total, none.payments, none.net], [90, [], {}]);
 });
 
 test('stripFacts (#216): spent from costs with a payer, against the space\'s budget target, and the next booking', () => {

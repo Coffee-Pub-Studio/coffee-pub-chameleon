@@ -3958,13 +3958,14 @@ class Store {
   }
 
   // The keys of the flags a person in a space has on, in the template's order (plan-space-roles.md, "Flags"): what was ticked or
-  // unticked for them, else the template's own start (`on`). A flag the template does not declare is stored and not told. An agent
-  // has none, whatever is stored, and neither has someone not in the space. Nothing that decides a right may read this.
+  // unticked for them, else the template's own start (`on`). A visitor starts with none, so someone who only looks is not counted as a
+  // traveler until ticked. A flag the template does not declare is stored and not told. An agent has none, whatever is stored, and neither has someone not in the space. Nothing that decides a right may read this.
   personFlags(key, spaceId) {
     const user = this.userByKey(key);
     if (!user || user.agent || !this.data.spaces.some((r) => r.id === spaceId && r.members.includes(key))) return [];
     const own = user.spaces?.[spaceId]?.flags || {};
-    return this.flagsOf(spaceId).filter((f) => (Object.hasOwn(own, f.key) ? own[f.key] : f.on === 'joining')).map((f) => f.key);
+    const joins = this.spaceLevel(key, spaceId) !== 'visitor';
+    return this.flagsOf(spaceId).filter((f) => (Object.hasOwn(own, f.key) ? own[f.key] : joins && f.on === 'joining')).map((f) => f.key);
   }
 
   setSpacePrefs(key, spaceId, patch) {
