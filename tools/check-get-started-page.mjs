@@ -2,9 +2,9 @@
 /*
  * check-get-started-page.mjs -- Get started on Today, the page's half (GitHub #2270, public/get-started.js), live in headless Chromium
  * against a throwaway server, at 1280 and 390, for a new owner and a member:
- *   - the card is first in Today with its rows, two groups for the owner and one list for the member; exactly one Start, on the first
- *     open row, and it is Today's one Primary button; a done row opens nothing; nothing scrolls sideways;
- *   - Skip folds the row and keeps the focus in the card; the count in the head and the menu follow;
+ *   - the card is first in Today with its rows, its groups one under another, their rows in two columns at 1280 and one at 390;
+ *     exactly one Start, on the first open row, and it is Today's one Primary button; a done row opens nothing; nothing scrolls sideways;
+ *   - Skip folds the row and keeps the focus in the card, Undo opens it again; the count in the head and the menu follow;
  *   - Set up your profile opens Profile over the page, and what was done there is ticked once it is closed;
  *   - Hide takes the card away and says where it went; the account menu's "Get started (n left)" brings it back, from Home, from inside a
  *     space (which goes Home, the space kept) and from another page;
@@ -186,8 +186,9 @@ async function main() {
       const skipAt = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const main = r.querySelector('.sdk-row-main').getBoundingClientRect(); const meta = r.querySelector('[data-gs-skip]').getBoundingClientRect(); return { under: meta.top >= main.bottom - 1, level: Math.abs(meta.left + 9 - main.left) < 3, right: meta.right <= innerWidth }; })()`);
       expect(skipAt.right && (size === 390 ? skipAt.under && skipAt.level : !skipAt.under), `${size} owner: Skip is ${JSON.stringify(skipAt)}`);
       expect(v?.sideways <= 0, `${size} owner: ${v?.sideways}px sideways`);
-      const side = await tab.eval(`(() => { const [a, b] = [...document.querySelectorAll('.get-started-groups > *')].map((e) => e.getBoundingClientRect()); return { level: Math.abs(a.top - b.top) < 1, under: b.top >= a.bottom }; })()`);
-      expect(size === 1280 ? side.level : side.under, `${size} owner: the two lists are ${JSON.stringify(side)}`);
+      // The groups one under another at the card's width; a group's rows down one column, then the next (one column on a phone).
+      const side = await tab.eval(`(() => { const g = [...document.querySelectorAll('[data-gs-group]')].map((e) => e.getBoundingClientRect()); const rows = [...document.querySelector('[data-gs-group="everyone"] ul').children].map((e) => e.getBoundingClientRect()); const at = rows.map((r) => Math.round(r.left)); return { under: g.every((b, i) => !i || (b.top >= g[i - 1].bottom && Math.abs(b.width - g[0].width) < 1)), cols: new Set(at).size, down: at.every((x, i) => !i || (x === at[i - 1] ? rows[i].top >= rows[i - 1].bottom - 1 : x > at[i - 1] && Math.abs(rows[i].top - rows[0].top) < 1)) }; })()`);
+      expect(side.under && side.down && side.cols === (size === 1280 ? 2 : 1), `${size} owner: the lists are ${JSON.stringify(side)}`);
       expect(!/terms|your email/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
       const mailRow = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const s = r.querySelector('.sdk-row-sub'); return { sub: s.textContent, wraps: s.getClientRects()[0].height > 1.8 * parseFloat(getComputedStyle(s).lineHeight || 20), skip: !!r.querySelector('[data-gs-skip]'), cut: r.querySelector('.sdk-row-title').scrollWidth > r.querySelector('.sdk-row-title').clientWidth + 1 }; })()`);
       expect(mailRow.sub === 'Connect with an app password' && mailRow.skip && !mailRow.cut && !mailRow.wraps, `${size} owner: the email row is ${JSON.stringify(mailRow)}`);
@@ -320,6 +321,12 @@ async function main() {
       await press(tab, '[data-gs-skip="app"]');
       expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'skipped'`, 'the skipped row'), `${size} member: Skip did nothing`);
       expect(await until(tab, `document.getElementById('get-started').contains(document.activeElement)`, 'the focus'), `${size} member: Skip lost the focus`);
+      // Undo makes it open again, with the focus on its Skip; skipped once more for what follows. A done row has neither.
+      await press(tab, '[data-gs-undo="app"]');
+      expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'open' && document.activeElement?.dataset.gsSkip === 'app'`, 'Undo'), `${size} member: Undo did not open the row again with the focus on Skip`);
+      expect(await tab.eval(`!document.querySelector('[data-state="done"] [data-gs-undo]')`), `${size} member: a done row has Undo`);
+      await press(tab, '[data-gs-skip="app"]');
+      expect(await until(tab, `document.querySelector('[data-gs-row="app"]')?.dataset.state === 'skipped'`, 'the row skipped again'), `${size} member: Skip after Undo did nothing`);
       // Hide, then back from the menu.
       await press(tab, '#get-started-hide');
       expect(await until(tab, `!document.getElementById('get-started')`, 'Hide'), `${size} member: Hide left the card`);
