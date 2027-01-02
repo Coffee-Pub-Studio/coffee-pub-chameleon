@@ -163,10 +163,21 @@ Chat's menu (the **⋮** in its header) reads **Save the chat**, **Clear…** an
 When someone clears everyone's messages, the others in the space see one line saying so, for example "Mo cleared the
 AI messages.". It isn't kept.
 
-**Clear…** shows in a space, not an aside, to signed-in people, when there is something to clear. Guests never see
-it. **Delete the chat** removes every message, for everyone, private ones too.
+**Clear…** shows to signed-in people when there is something to clear; in an aside it clears only your own messages.
+Guests never see it. **Delete the chat** removes every message, for everyone, private ones too.
 
 Chat keeps the space's last 500 public messages and each person's last 200 private ones, none older than 30 days.
+
+## Chat in an aside
+
+An aside and a private conversation have a chat of their own. A line over the messages says who can read it: the
+people in it, and nobody else, owners and the admin included. It is headed **Private chat** in a private
+conversation.
+
+- You can send words and pictures, reply, react, edit or delete your own message, and clear your own.
+- There are no commands, no **Assistant** tab, and no link previews.
+- The messages are deleted when the last person in it leaves. A copy you save with the download button stays yours.
+- The server holds them in memory only, so a restart of the server also loses them.
 
 ## Colours
 

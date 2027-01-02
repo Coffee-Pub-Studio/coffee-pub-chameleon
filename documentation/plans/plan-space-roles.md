@@ -5,8 +5,12 @@ store, the rights, the routes), experience-design (Roles, Set up, the member lis
 is traveling).
 
 **Status:** Agreed, 2027-01-01 (issue #2321). Thomas decided the open questions that change what a person sees; the
-project manager took the plan's leans for the rest, listed apart, and they stand unless he says otherwise. Nothing is
-built. "Go ahead on the traveler work" was said the same day. Code references were read on `main` on 2027-01-01.
+project manager took the plan's leans for the rest, listed apart, and they stand unless he says otherwise. "Go ahead on the traveler work" was said the same day. Code references were read on `main` on 2027-01-01, before anything was built.
+
+**Progress, read from the code on 2027-01-02:** built are step 1 (the level, #2330), step 2 (coming in at a level,
+#2332), step 4 (template words and Travel's three, #2350), the server half of step 5 (flags, #2333) and a visitor's
+Vault files (decision 13, #2349). The Roles grid has its Visitor column. Not built: step 3's other pages, step 5's
+ticks and tags, steps 6 to 9. Step 10 (documentation) covers what is built.
 
 The idea came from Thomas, spoken on 2026-12-20 (the wording is as relayed, not checked): in a travel space some
 people travel, some contribute without traveling (a travel agent) and some only look, and today that is not supported.

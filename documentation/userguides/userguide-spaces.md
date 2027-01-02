@@ -489,7 +489,7 @@ Others in the space see a change within a few seconds, without reloading.
 By default a space is for its members only. **Who can enter**, on the **People** tab of Configuration, is four switches. Only owners and the admin set them; they are saved with **Save**.
 
 - **Members of <the space's name>**: on, the space is open as the other switches say. Off, the space is **closed for set up**: only owners, the admin and the space's moderators can enter it, and everyone else, its members included, is refused (the person who would be let in if it were open is told "This <space> is closed for set up."; anyone else is told nothing, as for a space that does not exist). The other three switches keep what they were, dimmed, so turning this back on restores them. A moderator sees only this switch, on the **Layout** tab, and may turn it off to close the space while setting it up.
-- **All <environment> members**: everyone with an account in the environment sees the space on Home with **Join**. Choosing it makes them a member.
+- **All <environment> members**: everyone with an account in the environment sees the space on Home with **Join**. Choosing it puts them in the space, at the level the space gives new people (see [Accounts](userguide-accounts.md), "Levels in a space").
 - **Invited guests**: guests who come in by the space's guest link. On by default; off, the space's guest link is turned off and none can be made.
 - **Visiting guests**: guests who came in by the guest door ([Accounts](userguide-accounts.md), "Guests"). It needs **All <environment> members** (turning it on turns that on; turning that off turns this off) and works only while the host has the guest door on. While it is off at the host, the switch is dimmed with a line saying "The host has not turned guest sign-in on, so this does nothing yet."
 
@@ -501,7 +501,7 @@ To ask (anyone who cannot enter, signed in or a guest from the door):
 2. Wait. A request ends after 7 days. If an owner denies it, the row reads **Declined** and you cannot ask again for 24 hours.
 3. When approved, a notice in the bell says "You can enter <space>", and the space is yours to enter. A guest's approval lasts until their session ends.
 
-To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Configuration on **People**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone approved becomes a member. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
+To answer (owner or admin): a notice in the bell, "Request to enter <space>", opens Configuration on **People**. Under **Waiting to come in**, choose **Approve** or **Deny** beside the name. Someone with an account who is approved is put in the space, at the level the space gives new people. There are limits on how many requests a person, an address and a space can have at once; they are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
 
 ## A space's own template
 

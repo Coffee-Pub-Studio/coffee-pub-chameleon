@@ -241,8 +241,10 @@ do in it; in short:
 - **History.** Text messages travel live over the media server, and the server also keeps a rolling
   window for each space: the last 500 messages, none older than 30 days. Whoever joins, late or from
   another browser, sees what was said above a line that marks where they came in. Pictures are live
-  only and are not kept. An aside or a private conversation has no chat. To remove messages, use **Clear…** in
+  only and are not kept. To remove messages, use **Clear…** in
   Chat's menu (see [Chat](userguide-chat.md), "Clear messages").
+- **In an aside.** An aside or a private conversation has its own chat, for the people in it alone (a private
+  one is headed **Private chat**). See [Chat](userguide-chat.md), "Chat in an aside".
 
 Who may send messages or pictures is set per role on the Roles tab; if a permission is off the
 chat box is hidden.

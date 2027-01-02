@@ -99,13 +99,14 @@ framework: the pages are plain HTML, CSS and JavaScript served as they are.
   `server/store.js`). `owner` and `admin` have every right (`OWNER_RIGHTS`, `hasOwnerRights()`); the
   owner-only routes use `requireOwner` and answer 403 `owners only` (the pages: "Owners only."). An environment may
   have no owner. A guest is not an account. The permissions each
-  editable role (`moderator`, `member`, `guest`) has live in `settings.roles` as overrides of built-in
+  editable role (`moderator`, `member`, `visitor`, `guest`) has live in `settings.roles` as overrides of built-in
   defaults, so a permission added later starts at its default; `GET /api/roles` answers them keyed `owner`,
-  `moderator`, `member` and `guest`, and `PATCH /api/roles/:role` changes one (`/api/roles/owner` answers 400
-  "the owner has every permission, so that role can't be changed"). A member can also be flagged Moderator in
-  one space, which grants the Moderator role's permissions there only.
-- A member's entry for a space holds their pictures for that space, whether those replace their defaults, and that
-  Moderator flag. Picture lookups fall from the space's picture, to the member's default, to the environment's
+  `moderator`, `member`, `visitor` and `guest`, and `PATCH /api/roles/:role` changes one (`/api/roles/owner` answers 400
+  "the owner has every permission, so that role can't be changed"). A person also has a level in each space
+  they are in: moderator (the Moderator role's permissions there too), member or visitor (the Visitor role's alone);
+  see [architecture-access](architecture-access.md), "Levels and flags in a space".
+- A member's entry for a space holds their pictures for that space, whether those replace their defaults, their level
+  there and their flags. Picture lookups fall from the space's picture, to the member's default, to the environment's
   Default Images.
 - **Presence and invitations.** A page tells the server it is open with `POST /api/presence` every half minute while it is visible (`startPresence` in `public/brand.js`); the server remembers when in memory, counts a person as present for 75 seconds, and `GET /api/presence` returns `present` beside `online` (in a call), filtered by what the viewer belongs to (the route's contract is under "Spaces and calls" below). `POST /api/asides/invite` makes a private aside (an `asides` record, `private`, no origin) for the inviter and one present person, and sends an `invite` event down the same server-sent stream as notifications (`/api/notifications/stream`); `brand.js` shows the invitation toast, and the space page joins on accept (`app:invite-accept`, or `/#join=<aside id>` from another page). It needs the private-conversation permission and the environment's setting; an invitation lasts two minutes.
 - **Currencies.** `GET /api/currencies` (anyone signed in; otherwise 401 `sign in first`) answers
@@ -116,9 +117,9 @@ framework: the pages are plain HTML, CSS and JavaScript served as they are.
   `window.hostCurrency`, which `/sdk/host.js` defines. Names come from the viewer's browser
   (`Intl.DisplayNames`), not the server.
 - **Words.** An environment's levels and roles are shown in its own words (plan-environment-templates, step 1).
-  The code names never change; only what people read does. `server/words.js` holds the thirteen keys (`host`,
+  The code names never change; only what people read does. `server/words.js` holds the fourteen keys (`host`,
   `environment`, `space`, `home`, `aside`, `canvas`, `module`, `object`, `admin`, `owner`, `moderator`, `member`,
-  `guest`) and their defaults. Only `space`, `member` and `home` can be changed, by the owner or a template (`words.CHANGEABLE`; plan-templates-redesign decisions 5, 6 and 32); the other ten are locked and read the same everywhere (`host` and `admin` are the host's own). A patch that names a locked word is refused ("The <key> word reads the same everywhere, so it can't be changed."). `home` is what the home page,
+  `visitor`, `guest`) and their defaults. The owner can change `space`, `member` and `home`, and a template those and the level words `moderator` and `visitor` (plan-templates-redesign decisions 5, 6 and 32; plan-space-roles); the rest are locked and read the same everywhere (`host` and `admin` are the host's own). A patch that names a locked word is refused ("The <key> word reads the same everywhere, so it can't be changed."). `home` is what the home page,
   the list of spaces, is called (plan-primary-nav, decision 13). With no word of its own (the owner's, else the
   template's) it follows the resolved `space` word: both its forms are that word's plural with a capital ("Spaces",
   "Trips"; `homeDefault()`), and its `a` takes the usual article ("a Trips"), which nothing shows. `fill()` has no
