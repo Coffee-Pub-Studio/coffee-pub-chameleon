@@ -726,7 +726,7 @@
   }
 
   // Who owes what. An item with a cost was paid by one person and is shared by the people it belongs to (all the
-  // travellers when it belongs to nobody). Returns each person's paid, share and net (positive: owed money), the total,
+  // travellers when it belongs to nobody; with no travellers it counts in the total and nobody has a share). Returns each person's paid, share and net (positive: owed money), the total,
   // and the fewest payments that settle it. `total` counts what someone paid; `planned` every cost, paid or not. Amounts are in the trip's one currency, rounded to cents.
   const cents = (n) => Math.round(n * 100);
   function balances(items, travellers) {
@@ -739,9 +739,9 @@
       if (item.cost) planned += cents(item.cost);
       if (!item.cost || !item.paidBy) continue;
       const among = (item.owners.length ? item.owners : keys).filter(Boolean);
-      if (!among.length) continue;
       const amount = cents(item.cost);
       total += amount;
+      if (!among.length) continue;
       paid[item.paidBy] = (paid[item.paidBy] || 0) + amount;
       const each = Math.floor(amount / among.length);
       let rest = amount - each * among.length;

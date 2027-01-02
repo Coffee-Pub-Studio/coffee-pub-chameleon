@@ -248,6 +248,9 @@ test('settle up: uneven cents, shares that add up, the fewest payments, who is o
   // a person who left (paid, no longer in the space) is still settled
   assert.ok(balances([cost('1', { actual: 10, paidBy: 'gone' })], ['a', 'b']).payments.every((p) => p.to === 'gone'));
   assert.deepEqual(balances([], people).payments, []);
+  // the people handed in are the travelers of a trip: with none, a cost still counts as spent and nobody owes
+  const none = balances([cost('1', { actual: 90, paidBy: 'a' })], []);
+  assert.deepEqual([none.total, none.payments, none.net], [90, [], {}]);
 });
 
 test('settle up shows only when some cost has a payer and the space has more than one person', () => {

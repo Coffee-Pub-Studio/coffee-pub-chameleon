@@ -8,9 +8,11 @@ is traveling).
 project manager took the plan's leans for the rest, listed apart, and they stand unless he says otherwise. "Go ahead on the traveler work" was said the same day. Code references were read on `main` on 2027-01-01, before anything was built.
 
 **Progress, read from the code on 2027-01-02:** built are step 1 (the level, #2330), step 2 (coming in at a level,
-#2332), step 4 (template words and Travel's three, #2350), the server half of step 5 (flags, #2333) and a visitor's
-Vault files (decision 13, #2349). The Roles grid has its Visitor column. Not built: step 3's other pages, step 5's
-ticks and tags, steps 6 to 9. Step 10 (documentation) covers what is built.
+#2332), step 4 (template words and Travel's three, #2350), the server half of step 5 (flags, #2333), a visitor's
+Vault files (decision 13, #2349) and step 6 for Itinerary and Budget (commit `da76c155`, part of #2368). The Roles
+grid has its Visitor column. Not built: step 3's other pages, step 5's ticks and tags (so no page can yet make a
+viewer a traveler), steps 7 to 9. Step 10 (documentation) covers only part of what is built. Decisions 14 and 15
+were added on 2027-01-02.
 
 The idea came from Thomas, spoken on 2026-12-20 (the wording is as relayed, not checked): in a travel space some
 people travel, some contribute without traveling (a travel agent) and some only look, and today that is not supported.
@@ -42,13 +44,21 @@ Thomas, 2027-01-01:
    is a level, not a module. The line needs that exception written beside it when step 4 lands.
 6. **Moderator stays above planner, shown as "trip leader"** in travel: the person who manages that trip.
 7. **A person may carry several flags** (question 14). One person is not both planner and viewer: those are levels.
-8. **Every joiner is a traveler until unticked; agents never are** (question 9).
+8. **Every joiner is a traveler until unticked; agents never are** (question 9). Amended by decision 14: a viewer is
+   the exception.
 9. **Moderators tick flags; owners set levels** (question 11).
 10. **An open space has "New people join as"**, member by default (question 10).
 11. **A visitor reads, posts in Chat, joins the call and comments** (question 6: "Call and comments"). They write
     nowhere else.
 12. **An owner who is not in a space sees it marked, with Join** (question 13).
 13. **A visitor sees a space's Vault files:** open and download only, no adding or changing.
+
+Thomas, 2027-01-02:
+
+14. **A viewer is not a traveler unless ticked.** Everyone else who joins is still a traveler by default (amends
+    decision 8). A viewer is someone who only looks.
+15. **A cost for everyone stays a live split** between whoever is traveling now, so the shares of older costs move
+    when who is traveling changes. The trip says who is left out. Nothing is locked when a cost is saved.
 
 ## Leans taken by the project manager
 
@@ -200,7 +210,8 @@ plan is written for B; the remarks about A are kept only to show what was not ch
   ```
 
   `key` is the code name (`^[a-z][a-z0-9_]{0,23}$`, as permission keys), `one` and `many` are the words, `on` is
-  `joining` (a person has it until unticked) or `none` (nobody until ticked). At most 8 flags a template.
+  `joining` (a person above visitor has it until unticked; a visitor only once ticked, decision 14) or `none` (nobody
+  until ticked). At most 8 flags a template.
 
 ## Module permissions and the Roles grid
 
@@ -231,10 +242,12 @@ Read as code only; sizes in "Left to build".
 - **`spacePermissions(key, spaceId)`** reads the level: owner rights first, then the agent's rule, then the level's
   column (moderator keeps laying its column over member's; visitor reads the visitor column alone). `spaceFlags`
   becomes `spaceLevel`. `endMembership` clears the level and the flags, as it clears the tick now.
-- **Flags** are stored beside the level as `users[].spaces[<space id>].flags`, `{ <flag key>: true | false }`. A key
-  with no entry reads as the template's default (`on: "joining"` is true), so every joiner is a traveler until
-  unticked, and people already in the space are too. A stored key the space's template does not declare is kept and
-  not shown. An agent never has a flag, whatever is stored.
+- **Flags** are stored beside the level as `users[].spaces[<space id>].flags`, `{ <flag key>: true | false }`. A tick or
+  untick stored there wins, whatever the level. A key with no entry reads as the template's start: on for `on:
+  "joining"`, except for a visitor, who has no flag until ticked (`personFlags` in `server/store.js`; decision 14). So
+  a joiner above visitor is a traveler until unticked, people already in the space too, and someone never ticked
+  stops being one when made a visitor. A stored key the space's template does not declare is kept and not shown. An
+  agent never has a flag, whatever is stored, and neither has someone not in the space.
 - **Putting a person in.** `POST /api/spaces/:id/join` uses the space's `joinAs` (`member` or `visitor`, absent reads
   as `member`; owners set it). An approved request (`POST /api/spaces/:id/access-requests/:requestId`) takes
   `{ decision, level }`, and `level` defaults to `joinAs`. An owner adding a person may choose the level; it defaults
@@ -255,6 +268,8 @@ Read as code only; sizes in "Left to build".
   `people()`), so a module can show
   who is a visitor and filter by a flag. The page already has the level from the presence answer once the server
   adds it there.
+- `host.people({ flag })` lists only the people with that flag on; in a space whose template does not declare it, it
+  lists everyone, as the picker does.
 - `host.space()` gains `flags: [{ key, one, many }]`, the template's flags for this space, and `level`, the person's own.
 - Nothing else; no new drawn piece. The people picker (`host.ui.peoplePicker`) takes a `flag` option to list only
   flagged people (the planner's choice, so Travel and Budget do not each filter).
@@ -292,7 +307,7 @@ Read as code only; sizes in "Left to build".
 
 An owner may enter every space, so Home lists it, but Today and the cross-space reads need the members list
 (`readableSpacesOf`). Decided: Home marks such a space and offers Join; Today is unchanged. An owner who joins gets the
-rows, and like any joiner is a traveler until unticked.
+rows, and like any joiner above visitor is a traveler until unticked.
 
 ## Data
 
@@ -303,9 +318,10 @@ Nothing else stored changes shape. The demo loader
 
 ## Risks
 
-- **Travel counts visitors as travelers** by default (every joiner is one), which is right for a viewer who is going
-  and wrong for one who is not until someone unticks them. Travel must read the flag (step 6) no later than people can
-  be made viewers (step 3).
+- **No page can tick a traveler yet.** Until step 5's ticks are built, a viewer who is going on the trip is not counted
+  and nothing on screen changes that (only the route does). Nobody else can be unticked on screen either.
+- **Older shares move** (decision 15): making someone a viewer, ticking or unticking, or someone joining or leaving
+  changes the shares of costs already saved that name nobody. The Money view and Settle up say who is left out.
 - **Each module's read-only state is uneven.** A module that hides nothing when `edit` is off shows dead buttons to a
   visitor; the server still refuses the write. Needs a pass over the bundled modules.
 - **Leaving and rejoining.** In a space open to accounts, someone an owner set to visitor who leaves and joins again
@@ -333,12 +349,17 @@ Each step can be built and checked on its own. Sizes: S (a day or less), M (a fe
    as"; Approve as; the level word in the lists. Lands with or after step 6.
 4. **Template words** (server-development; S). Templates may change `moderator` and `visitor`; the template editors
    offer them; travel's three words; the exception beside CLAUDE.md's "Planner" line.
-5. **Flags** (server-development, then experience-design; M). The template's `flags`, the stored flags, who may tick
+5. **Flags** (server-development, then experience-design; M). Server half built (#2333; the viewer's default changed in
+   `da76c155`, which also added `host.people({ flag })`). Not built: the ticks and the tags. The template's `flags`, the stored flags, who may tick
    them; `host.space().flags`, `host.people()` flags, the picker's `flag` option; the ticks in Set up (including the
    moderator's view) and the tags in the lists.
-6. **Travel reads the traveler flag** (Travel module agent; S; patch bump). Splits, counts and reminders over
-   flagged people. Budget and any other module that splits over `host.people()` (Invoices, Schedule and Timesheets
-   also read it) checks whether it should too.
+6. **Travel reads the traveler flag** (Travel module agent; S; patch bump). Built for Itinerary and Budget (commit
+   `da76c155`, part of #2368), ahead of step 5's ticks. A cost that names nobody is split between the travelers; a
+   cost that names people keeps its split, viewers included; with no travelers it stays in the total and nobody owes.
+   "Whose is it" and "Shared by" use `host.ui.peoplePicker` and list the travelers and anyone already chosen; "Paid
+   by" lists everyone. The Money view (when such a cost exists) and Settle up name who is left out. Itinerary's
+   traveler count counts only travelers. Invoices, Schedule and Timesheets also read `host.people()` and were not
+   changed.
 7. **Agents at visitor** (server-development; S). Writes off for an agent set to visitor; flags never on agents.
 8. **Home's Join mark** (experience-design; S). Independent of the other steps.
 9. **Read-only pass over the bundled modules** (each module's agent; S each). What a visitor sees with `edit` off,
@@ -356,7 +377,7 @@ Order: 1, then 2, 4 and 5; 6 after 5; 3 after 2 and 6; 7 after 2; 8 any time.
   cannot be ticked for visitors.
 - Step 2: `tools/check-request-access.mjs` extended: approve as visitor gives the visitor level; join uses `joinAs`; a
   moderator changing a level is 403.
-- Step 5: a new joiner has `traveler`, an agent does not, a moderator can untick it, a member cannot, and a template
+- Step 5: a new joiner above visitor has `traveler`; a viewer has it only once ticked; an agent does not; a moderator can untick it, a member cannot, and a template
   switch hides and restores it.
 - Steps 3, 5 and 8: the pages in a headless browser as owner, trip leader, planner and viewer on a throwaway server
   (verified live, no call).
@@ -374,8 +395,8 @@ Order: 1, then 2, 4 and 5; 6 after 5; 3 after 2 and 6; 7 after 2; 8 any time.
 - **Words** (`server/words.js`, `word()`, template `words`): core does it; extend once with `visitor` and two more
   changeable keys.
 - **Who a thing is for** (Travel's own "everyone in `host.people()`"): core only partly does it. Extend core once with
-  flags on `host.people()` and the picker's `flag` option, and move Travel's (and Budget's, if it splits) own counting
-  onto it. Building "traveler" inside Travel is ruled out by Thomas's idea itself: travel does not define its own
+  flags on `host.people()`, `host.people({ flag })` and the picker's `flag` option, and move Travel's and Budget's own
+  counting onto it. Building "traveler" inside Travel is ruled out by Thomas's idea itself: travel does not define its own
   roles.
 - **Comments and Chat** (`server/comments.js`, the built-in rights): core does it; visitors use both unchanged.
 - **Joining and requests** (`POST /api/spaces/:id/join`, `server/access-requests.js`): core does it; extend once with
