@@ -101,6 +101,8 @@ Pick the token for the kind of thing, not the size it happens to be. Two shapes 
 
 A switch of up to twelve choices in a module's toolbar (`.mf-switch`; `host.ui.viewSwitch`). Each choice shows its icon and its word, and only its icon when the row is too narrow for the words; the word stays as the tooltip and the name. When the row is still too narrow, the switch folds its last choices into the toolbar's **More** menu, which lists them under the switch's name; the chosen choice always stays in the row, and the whole switch moves into **More** only when even the chosen choice alone does not fit. A switch is named **Tools** to a screen reader and in **More** unless the module names it (**Whose**, **Show**, **View**, **Layout**). A module may put a switch, or an icon button, at the right end of the row (`zone: 'end'`); see [architecture-module-window](../architecture/architecture-module-window.md). Its selected choice follows "Selected states" below.
 
+In a settings place the same switch is one choice of two to four (`segmentedHtml` and `pickSegment`, `public/settings-place.js`). A person's role in a space is drawn with it everywhere: under their name in Configuration's **People** (`.setup-member-role`, indented past the name, only while they are in the space), as **Role** on their page, and with two choices in **New people join as** and **Join as**. The choices and their words come from `public/space-levels.js`, in that space's own words. An owner and the admin have no switch, and on your own page it is off.
+
 ## Selected states
 
 A control that is selected, on, active or current (a layout tab, a view switch, a pressed tool, a chosen day, a checked

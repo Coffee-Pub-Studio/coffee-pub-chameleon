@@ -2461,7 +2461,7 @@ fs.copyFileSync(path.join(ROOT, 'public/space-setup.js'), setupCopy);
   copyImports('space-setup.js');
   assert.ok(['action-bar.js', 'phase-sheet.js', 'ai-sees.js'].every((f) => copied.has(f)), 'the panel\'s imports are copied with it');
 }
-const { setupTabs, pickTab, setupAddress, setupPatch, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, moduleTab, moduleOfTab, OWN_TABS, YOU_TABS, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
+const { setupTabs, pickTab, setupAddress, setupPatch, levelChanges, dirtyTabs, takeSaved, problemField, setupSaidWords, CONFIGURATION_LABEL, MODERATOR_FIELDS, tabOfField, moduleTab, moduleOfTab, OWN_TABS, YOU_TABS, tabsWhole, layoutRows, withLayoutShown, withLayoutMoved, movedWords, budgetEntryProblem, budgetWanted, BUDGET_NOT_A_NUMBER, callPatch, budgetTabOf, closedTabOf, saveCue, tabLabelOf, fixedRows, fixedSwitchReason, OWNER_TABS, MODERATOR_TABS, FIELD_TAB } = await import(pathToFileURL(setupCopy).href);
 // The tab row's drawn pieces (the pin and the arrows; plan-settings-cleanup.md, decision 11), copied with the panel.
 const tabRow = await import(pathToFileURL(path.join(tmp, 'tab-row.js')).href);
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -2705,6 +2705,26 @@ test('Set up\'s call: its own body, only what changed, null for the template\'s;
   assert.equal(tabOfField('call', setupTabs({ owner: true })), 'module-conference');
   assert.equal(tabOfField('call', setupTabs({ moderator: true })), 'module-conference', 'a moderator has the call settings too');
   assert.deepEqual([...dirtyTabs({ call: { layout: 'grid' } }, { tabs: setupTabs({ owner: true }) })], ['module-conference']);
+});
+test('Set up: roles and what new people join as (plan-space-roles.md, step 3)', () => {
+  const before = { members: ['a', 'b', 'bot'], levels: { a: 'member', b: 'visitor', c: 'member' }, joinAs: 'member' };
+  const draft = (over) => ({ ...before, ...over });
+  assert.deepEqual([setupPatch(before, draft({})), levelChanges(before, draft({}))], [{}, []]);
+  assert.deepEqual(setupPatch(before, draft({ joinAs: 'visitor' })), { joinAs: 'visitor' });
+  assert.deepEqual(setupPatch({}, { joinAs: 'member' }), {}, 'member is the usual');
+  // Someone in already: their own request, never in the space's PATCH.
+  const raised = draft({ levels: { ...before.levels, b: 'moderator' } });
+  assert.deepEqual([setupPatch(before, raised), levelChanges(before, raised)], [{}, [{ key: 'b', level: 'moderator' }]]);
+  // Someone added comes in at the role shown, a plain member named too, so a former visitor is what the page said.
+  const added = draft({ members: ['a', 'b', 'bot', 'c'] });
+  assert.deepEqual([setupPatch(before, added), levelChanges(before, added)], [{ members: ['a', 'b', 'bot', 'c'], levels: { c: 'member' } }, []]);
+  const gone = draft({ members: ['a', 'bot'], levels: { ...before.levels, b: 'moderator' } });
+  assert.deepEqual([setupPatch(before, gone), levelChanges(before, gone)], [{ members: ['a', 'bot'] }, []], 'taken off: no role is sent');
+  assert.deepEqual(setupPatch({ members: ['a'] }, { members: ['a', 'bot'] }), { members: ['a', 'bot'] }, 'someone with no role (an agent, an owner) is not named');
+  for (const f of ['levels', 'joinAs']) assert.equal(tabOfField(f, setupTabs({ owner: true })), 'members', `${f} is in People`);
+  assert.ok(!MODERATOR_FIELDS.includes('levels') && !MODERATOR_FIELDS.includes('joinAs'), 'a moderator sends neither');
+  assert.equal(problemField({ members: [], joinAs: 'x' }, 'joinAs must be member or visitor.'), 'joinAs');
+  assert.equal(setupSaidWords({ saved: ['levels', 'levels'] }), 'Saved the roles. Everyone sees it now; press Configuration to change more.');
 });
 test('Set up: one PATCH of what changed; Opens with is never sent (the template\'s)', () => {
   const before = { name: 'Lisbon', profile: 'participants', opensWith: ['chat', 'todo'] };

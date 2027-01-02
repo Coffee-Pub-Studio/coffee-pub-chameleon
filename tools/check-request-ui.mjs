@@ -50,7 +50,7 @@ const members = setup.slice(setup.indexOf('function membersTabHtml'), setup.inde
 ok(/state\.owner[\s\S]*setup-request-access[\s\S]*data-section|state\.owner[\s\S]{0,3000}'waiting'/.test(members) && !/lobby/i.test(members), 'set up: owners only, in every space');
 const waiting = setup.slice(setup.indexOf('async function loadWaiting'), setup.indexOf('async function loadOwnerParts'));
 ok(waiting.length > 500 && !/innerHTML|insertAdjacentHTML/.test(waiting), 'set up: the waiting list is drawn as text');
-ok(/access-requests`\)/.test(waiting) && /access-requests\/\$\{encodeURIComponent\(r\.id\)\}`, \{ decision \}/.test(waiting) && /'approve'/.test(waiting) && /'deny'/.test(waiting), 'set up: the list reads and answers the routes');
+ok(/access-requests`\)/.test(waiting) && /access-requests\/\$\{encodeURIComponent\(r\.id\)\}`, \{ decision, \.\.\.\(join && decision === 'approve' \? \{ level: state\.waitingLevels\.get\(r\.id\) \} : \{\}\) \}/.test(waiting) && /'approve'/.test(waiting) && /'deny'/.test(waiting), 'set up: the list reads and answers the routes');
 ok(/name\.textContent = r\.name;/.test(waiting) && !/\(\$\{word\('guest'\)\}\)/.test(waiting), 'set up: a guest is shown by the name the door kept, which carries the guest mark once');
 ok(/err\.message/.test(waiting) && /loadWaiting\(\)/.test(waiting) && /Nobody is waiting/.test(waiting), 'set up: a refusal is shown plainly, the list reloads, an empty list says so');
 ok(/button\.disabled|b\.disabled = true/.test(waiting), 'set up: a button is off while its answer is sent');
