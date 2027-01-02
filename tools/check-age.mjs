@@ -142,7 +142,10 @@ async function signIn(login, opts = {}) {
 const ok = (r, status = 200) => { assert.equal(r.status, status, r.text); return r.json; };
 const sign = (login, born, extra = {}) => ({ login, displayName: login, password: PASSWORD, ...(born === undefined ? {} : { born }), ...extra });
 const appOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8'));
-const allText = (dir, skip = () => false) => fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).filter((f) => fs.statSync(f).isFile() && !skip(f)).map((f) => fs.readFileSync(f, 'latin1')).join('\n');
+// Every file there, as one text. A module being put in place has a folder that goes again while this reads: what is gone is not on disk.
+const readHere = (f) => { try { return fs.statSync(f).isFile() ? fs.readFileSync(f, 'latin1') : ''; } catch (err) { if (err.code === 'ENOENT') return ''; throw err; } };
+const filesIn = (dir) => { for (let i = 0; ; i += 1) { try { return fs.readdirSync(dir, { recursive: true }); } catch (err) { if (err.code !== 'ENOENT' || i > 20) throw err; } } };
+const allText = (dir, skip = () => false) => filesIn(dir).map((f) => path.join(dir, f)).filter((f) => !skip(f)).map(readHere).join('\n');
 
 const isAsk = (r) => r.status === 403 && r.json?.bornRequired === true && r.json.error === 'Say when you were born first.';
 const isHeld = (r) => r.status === 403 && r.json?.held === true && r.json.error === 'You can come in once your parent or guardian agrees.';
@@ -319,7 +322,7 @@ for (const full of [false, true]) {
   server = await startServer(dir, { BASE_DOMAIN: 'localhost', ADMIN_LOGIN: 'boss', SIGNUP: 'on', ...(full ? { PARENT_CONSENT: 'true' } : {}) });
   await test(`a new environment${full ? ', PARENT_CONSENT=true' : ''}: no date or under 13 makes no environment and no owner${full ? ', nor does 13 to 17' : ', 13 and over as before'}`, async () => {
     const go = (slug, born, opts = {}) => call('POST', '/api/product/signup', { host: '', ...opts, body: { slug, name: 'Camp', template: 'project', owner: { login: `own${slug}`, displayName: `own${slug}` }, born } });
-    const filesOf = () => fs.readdirSync(dir, { recursive: true }).filter((f) => f.includes('environments')).sort();
+    const filesOf = () => filesIn(dir).filter((f) => f.includes('environments')).sort();
     const before = filesOf();
     for (const [born, error] of [[undefined, 'Say when you were born.'], ['2011-02-30', 'That is not a date you could be born on.']]) {
       const r = await go('nodate', born);
