@@ -637,10 +637,10 @@ export function phoneFold(list, { popped = false, four = false } = {}) {
 }
 
 // The page's own More for the space's bar: `open(trigger, { tabs, tools })` shows it (space.js, the bottom sheet), and `four()` says whether
-// the bar is the space's now (false in an aside). Without one, or where it says no, the "..." opens the shared menu.
+// the bar is the space's now (false in an aside). `waiting()` is a count of the page's own for More (the notices, where the bell is not drawn). Without one, or where it says no, the "..." opens the shared menu.
 let phoneMore = null;
-export function setPhoneMore({ four, open }) {
-  phoneMore = { four, open };
+export function setPhoneMore({ four, open, waiting = () => 0 }) {
+  phoneMore = { four, open, waiting };
   scheduleFit('secondary');
 }
 const fourNow = (view) => Boolean(phoneMore && phoneMore.four() && view && view.matchMedia('(max-width: 640px)').matches);
@@ -941,6 +941,7 @@ function paintMoreBadge(bar) {
   let n = 0;
   for (const id of fold.ids) n += Number(tools.get(id)?.badge) || 0;
   for (const tab of fold.tabs) n += unreadOf(tab);
+  if (bar === 'secondary' && phoneMore) n += phoneMore.waiting();
   paintBadge(fold.more, { badge: n, bar, zone: 'right' });
   // Something in it is for me by name: "@1", as the tab itself says it.
   const named = fold.tabs.filter((tab) => tab.dataset.named).reduce((sum, tab) => sum + unreadOf(tab), 0);
@@ -957,7 +958,7 @@ function paintMoreState(fold, { four }) {
   more.classList.toggle('on', Boolean(here));
   more.classList.toggle('in-call', Boolean(call));
   more.dataset.mic = call?.dataset.mic === 'live' ? 'live' : 'off';
-  const unread = tabs.filter((t) => !t.dataset.named).reduce((n, t) => n + unreadOf(t), 0);
+  const unread = tabs.filter((t) => !t.dataset.named).reduce((n, t) => n + unreadOf(t), 0) + (four ? phoneMore.waiting() : 0);
   const said = ['More', unread ? `${unread} new` : '', here ? `${here.querySelector('.sdk-tabbar-label')?.textContent || ''} shown` : '', call ? `on a call, microphone ${more.dataset.mic === 'live' ? 'on' : 'off'}` : '', ...tabs.map((t) => t.dataset.named || '')];
   more.setAttribute('aria-label', said.filter(Boolean).join(', '));
 }

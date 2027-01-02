@@ -219,9 +219,11 @@ export function createModuleFrame(opts = {}) {
     (typeof tbOpts.onAction === 'function' ? tbOpts.onAction : onAction)({ area: 'titlebar', ...data });
   };
   let tbFold = null;
+  let tbAdd = null; // the "+" as tools() gives it
   const standardNow = () => (typeof tbOpts.standard === 'function' ? tbOpts.standard() : tbOpts.standard) || {};
   const iconActions = () => (Array.isArray(tbOpts.actions) ? tbOpts.actions : []).filter((a) => a.kind !== 'select');
-  function titlebarMenu() {
+  // `all`: on a phone's one top row the bar itself is not drawn, so its icons are in the list too (tools, below).
+  function titlebarMenu({ all = false } = {}) {
     const actions = iconActions();
     const std = standardNow();
     const mod = tbOpts.moduleStandard && typeof tbOpts.moduleStandard === 'object' ? tbOpts.moduleStandard : {};
@@ -233,7 +235,7 @@ export function createModuleFrame(opts = {}) {
       onPick: () => pickAction(a, menuEl),
     });
     const own = [];
-    if (tbFold) for (const { a, b } of tbFold.bar) if (b.hidden) own.push(entry(a));
+    if (tbFold) for (const { a, b } of [...(all ? tbFold.start : []), ...tbFold.bar]) if (all || b.hidden) own.push(entry(a));
     for (const a of actions) if (!a.danger && a.placement !== 'bar' && a.placement !== 'start') own.push(entry(a));
     const standard = [];
     const hostDanger = [];
@@ -321,6 +323,7 @@ export function createModuleFrame(opts = {}) {
     }
     if (start.length) head.insertBefore(headStart, headIcon);
     else headStart.remove();
+    tbAdd = null;
     if (tbOpts.add) {
       const add = typeof tbOpts.add === 'object' ? tbOpts.add : {};
       const b = button('mf-icon-btn mf-titlebar-btn mf-add-btn', { label: add.label || 'Add', iconName: 'plus', words: false });
@@ -335,12 +338,13 @@ export function createModuleFrame(opts = {}) {
         b.addEventListener('click', () => openHostMenu(b, items));
       } else b.addEventListener('click', () => tbFire({ id: 'add', ...(add.value !== undefined ? { value: add.value } : {}), el: b }));
       headTools.append(b);
+      tbAdd = { label: add.label || 'Add', disabled: b.disabled, items: items || null, pick: () => tbFire({ id: 'add', ...(add.value !== undefined ? { value: add.value } : {}), el: null }) };
     }
     const menu = button('mf-icon-btn mf-titlebar-btn mf-titlebar-menu', { label: 'More', iconName: 'ellipsis-vertical', words: false });
     menu.dataset.key = 'menu';
     menu.setAttribute('aria-haspopup', 'menu');
     menu.setAttribute('aria-expanded', 'false');
-    menu.addEventListener('click', () => openHostMenu(menu, titlebarMenu));
+    menu.addEventListener('click', () => openHostMenu(menu, () => titlebarMenu()));
     headTools.append(menu);
     tbFold = { bar, menu, start };
     if (tbOpts.close) {
@@ -354,6 +358,7 @@ export function createModuleFrame(opts = {}) {
       const again = head.querySelector(`[data-key="${focusKey}"]`);
       if (again && !again.hidden) again.focus();
     }
+    opts.onTools?.();
   }
   function showMenuButton() {
     if (tbFold) tbFold.menu.hidden = titlebarMenu().length === 0;
@@ -680,11 +685,52 @@ export function createModuleFrame(opts = {}) {
     // In order; a kept element is moved only when it is not already where it goes (moving a focused field would blur it).
     for (const g of tail) for (const e of g.els) e.classList.add('mf-zone-end'); // the right zone: the row's last controls (tools/check-conformance.mjs)
     const parts = [...start.flatMap((g) => g.els), moreBtn, spacer, ...end.flatMap((g) => g.els), ...tail.flatMap((g) => g.els)];
-    const keep = new Set(parts);
+    const keep = new Set([...parts, narrowClose]);
     for (const child of [...toolbar.childNodes]) if (!keep.has(child)) child.remove();
     parts.forEach((p, at) => { if (toolbar.childNodes[at] !== p) toolbar.insertBefore(p, toolbar.childNodes[at] || null); });
     toolbar.hidden = entries.length === 0;
     if (searching) toolbar.classList.add('is-searching');
+    syncFinding();
+    opts.onTools?.();
+  }
+  // ---- a phone's one top row (host.screen.oneRow): no title bar, tools or status line is drawn, the page has what they hold ----
+  // Find and filter: the row with the search, the Filters and a close. It is there while anything narrows the module, so a list is never
+  // short unseen; closing it clears both.
+  const isFind = (it) => it.type === 'search' || it.type === 'filters';
+  const narrowClose = button('mf-icon-btn mf-narrow-close', { label: 'Clear and close', iconName: 'xmark', words: false });
+  let finding = false; // asked for
+  const narrowed = () => entries.some((it) => (it.type === 'search' ? Boolean(it.value) : it.type === 'filters' && filterCount(it) > 0));
+  function syncFinding() {
+    const on = root.dataset.oneRow !== undefined && entries.some(isFind) && (finding || narrowed());
+    root.classList.toggle('is-finding', on);
+    if (on && narrowClose.parentNode !== toolbar) toolbar.append(narrowClose);
+    else if (!on) narrowClose.remove();
+  }
+  narrowClose.addEventListener('click', () => {
+    finding = false;
+    for (const it of entries.filter((x) => x.type === 'search' && x.value)) { it.value = ''; if (it._input) it._input.value = ''; fire({ id: it.id, value: '' }); }
+    for (const it of entries.filter((x) => x.type === 'filters' && filterCount(x) > 0)) filterMenu(it)[0].onPick(); // Clear filters
+    redraw();
+  });
+  function openFinding() {
+    finding = true;
+    syncFinding();
+    const first = entries.find((it) => it.type === 'search');
+    (first?._input || kept.get('filters')?.b)?.focus();
+  }
+  // What the page draws in their place: the view switch, the "+", the entries of the title bar and its menu with the row's other tools
+  // (host-menu.js entries), the row's title, and whether there is anything to find with.
+  function tools() {
+    const view = entries.find((it) => it.type === 'switch');
+    const rest = entries.filter((it) => it !== view && !isFind(it) && it.type !== 'title' && it.type !== 'text').flatMap((it) => moreEntries(it));
+    const menu = titlebarMenu({ all: true });
+    return {
+      view: view ? { value: view.value, options: view.options, pick: (id) => { view.value = id; fire({ id: view.id, value: id }); redraw(); } } : null,
+      add: tbAdd,
+      items: [...rest, ...(rest.length && menu.length ? [{ divider: true }] : []), ...menu],
+      note: entries.find((it) => it.type === 'title')?.text || '',
+      find: entries.some(isFind),
+    };
   }
   // A switch too wide for the row folds only its last choices into "More": as many as fit stay, the chosen one always stays, the
   // folded ones are chosen from More (which lists only them). When even the chosen one alone does not fit, nothing is kept folded:
@@ -996,6 +1042,7 @@ export function createModuleFrame(opts = {}) {
   // { text, lead, items, title }: the words at the start (`text`, or `lead`, its parts [{ text, icon?, title?, tone? }] with
   // a dot between), cut with an ellipsis when the bar is too narrow, and the items at the end [{ text, icon?, tone?, title? }],
   // never cut. `title` is the bar's tooltip (else the words). Nothing in it is a button. Hidden while it holds nothing.
+  let said = '';
   function setStatus(s) {
     status.textContent = '';
     const st = s || {};
@@ -1003,6 +1050,7 @@ export function createModuleFrame(opts = {}) {
     const lead = Array.isArray(st.lead) ? st.lead : [];
     status.hidden = !st.text && items.length === 0 && lead.length === 0;
     const words = lead.length ? lead.map((p) => p.text).join(' · ') : st.text || '';
+    said = [words, ...items.map((it) => it.text)].filter(Boolean).join(' · ');
     const left = el('span', 'mf-status-text', { 'data-tip': st.title || words, 'data-tip-if-truncated': '' });
     if (lead.length) {
       lead.forEach((p, at) => {
@@ -1040,6 +1088,9 @@ export function createModuleFrame(opts = {}) {
     titlebar: head,
     setTitle,
     titlebarMenu,
+    tools,
+    openFinding,
+    statusWords: () => said, // the status line in words, where it is not drawn (a phone)
     // The title bar's options, changed in part ({ actions }, { add }, ...) and drawn again.
     setTitlebar(patch) { tbOpts = { ...tbOpts, ...(patch || {}) }; drawTitlebar(); fit(); },
     setToolbar(list) { entries = Array.isArray(list) ? list : []; redraw(); },

@@ -181,10 +181,17 @@ function missing(text) {
   note.hidden = false;
 }
 
+// A phone's bar floats over the foot of the Workspace's frame (--phone-foot, style.css), which a page in it does not inherit.
+function keepFoot() {
+  const px = () => document.documentElement.style.setProperty('--phone-foot', window.parent.getComputedStyle(window.frameElement).getPropertyValue('--phone-foot') || '0px');
+  new ResizeObserver(px).observe(document.documentElement);
+  px();
+}
+
 async function start() {
   if (spaceId) document.body.classList.add('dest-in-space');
   if (withoutTopbar) document.body.classList.add('dest-no-topbar');
-  if (inComposite) document.body.classList.add('dest-in-composite');
+  if (inComposite) { document.body.classList.add('dest-in-composite'); keepFoot(); }
   else renderTopbar({ location: '' });
   await loadBranding();
   if (!withoutTopbar) wireOverlayBack();
