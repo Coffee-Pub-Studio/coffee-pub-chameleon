@@ -2581,6 +2581,7 @@ class Store {
     if (patch.linkToken !== undefined) draft.linkToken = patch.linkToken || null;
     if (draft.passwordHash !== user.passwordHash || draft.linkToken !== user.linkToken) draft.signOut = newSignOut();
     Object.assign(user, draft);
+    if (patch.noLongerDemo && user.demo) { delete user.demo; user.askBorn = true; } // a person's account now: asked at their next sign-in
     if (user.passwordHash) delete user.firstPassword; // a password set any other way ends a first-password link
     this.save();
     return user;

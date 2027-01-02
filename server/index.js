@@ -3641,6 +3641,7 @@ hostRouter.post('/api/host/environments', requireHostAdmin, (req, res) => {
     const environment = hostRegistry.addEnvironment({ slug: req.body?.slug, name: req.body?.name, plan: req.body?.plan, template });
     const env = environmentFor(environment.slug); // the fresh directory and its services, built now (a template applied)
     const owner = req.body?.owner;
+    // Not asked for a birth date: the host admin chose this owner (Thomas, 2027-01-02).
     if (owner?.login && owner?.password) env.store.addUser({ login: owner.login, displayName: owner.displayName || owner.login, role: 'owner', passwordHash: auth.hashPassword(owner.password) });
     res.status(201).json({ environment: { ...environment, template: environmentTemplate(environment) } });
   } catch (err) {
@@ -5165,7 +5166,9 @@ const AGE_SAY = Object.freeze({
 // Why this account may not go on for its age, { error, bornRequired | held }, or null; for an ordinary agent, why its person may not.
 function ageStop(given) {
   if (!asksBirthDate || !given) return null;
-  const user = isOrdinaryAgent(given) ? personOf(given) : given;
+  // A set-up agent belongs to nobody, but it works by what someone connected: while they may not go on, neither may it.
+  const connectedBy = given.agent === true && given.kind === 'setup' ? store.userByKey(currentEnvironment().tokens.wayInOf(given.key)?.madeBy || given.madeBy) : null;
+  const user = isOrdinaryAgent(given) ? personOf(given) : connectedBy || given;
   const standing = user ? ageStanding(user) : 'closed';
   if (standing === 'unknown') return { error: user === given ? AGE_SAY.ask : AGE_SAY.agent, bornRequired: true };
   if (user && !store.isHeld(user)) return null;
@@ -5980,12 +5983,14 @@ function guestOldEnough(req, res) {
   else return true;
   return false;
 }
-// Someone is held from now on (their date was given or corrected): they are off every call, and their agents' asks end. Their open
-// streams end with liveAccessChanged, which the caller runs.
-function endForAge(user) {
+// Someone is held from now on (their date was given or corrected): they are off every call, and the tokens and connections
+// of their agents, and of the set-up agents they connected, end as when an account goes (`by`: whose change it was). The agents stay,
+// and are connected again. Their open streams end with liveAccessChanged, which the caller runs.
+function endForAge(user, by) {
   for (const id of callPlacesOf(user)) endCallOf(user.key, id, 'access');
   noticeQueue().drop(user.key);
-  endAgentAsks();
+  endWaysIn(user, by);
+  tidySetupAsks();
 }
 // The owners' bell when an account is closed for being under 13.
 function tellOwnersClosed(user) {
@@ -5995,13 +6000,13 @@ function tellOwnersClosed(user) {
   } catch (err) { console.warn('could not tell the owners of a closed account:', err.message); }
 }
 // Keeps a date for an account that is there and does what follows from it. Answers its standing.
-function keepBorn(user, { born, standing }) {
+function keepBorn(user, { born, standing }, by) {
   const was = store.isHeld(user);
   const wasClosed = ageStanding(user) === 'closed';
   store.setBorn(user.key, standing === 'closed' ? { closed: true } : { born: holdsMinors ? born : null });
   const now = store.userByKey(user.key);
   if (standing === 'closed' && !wasClosed) tellOwnersClosed(now);
-  if (store.isHeld(now) && !was) endForAge(now);
+  if (store.isHeld(now) && !was) endForAge(now, by);
   liveAccessChanged();
   return standing;
 }
@@ -6026,7 +6031,7 @@ app.post('/api/me/birth-date', (req, res, next) => (asksBirthDate ? requireMembe
     const owns = (u) => hasOwnerRights(u) && !u.agent && !u.hostAdmin;
     if (owns(user) && !store.users.some((u) => u.key !== user.key && owns(u) && !store.isHeld(u))) return res.status(400).json({ error: `Check the date. You are the only ${word('owner')} here, so you can't be kept out.`, bornRequired: true });
   }
-  if (keepBorn(user, said) === 'closed') auth.setNoAccountCookie(req, res);
+  if (keepBorn(user, said, user) === 'closed') auth.setNoAccountCookie(req, res);
   res.set('Cache-Control', 'no-store').json(ownAge(store.userByKey(user.key)));
 });
 // PUT /api/users/:key/birth-date { born, confirm? }: an owner or the admin corrects someone's, never their own and never seeing the old one.
@@ -6044,7 +6049,7 @@ app.put('/api/users/:key/birth-date', (req, res, next) => (asksBirthDate ? requi
   if (!said) return;
   const comesIn = store.isHeld(user) && (holdsMinors ? said.standing === 'adult' : said.standing !== 'closed');
   if (comesIn && req.body.confirm !== true) return res.status(409).json({ error: holdsMinors ? 'This makes them 18 or over, so they can come in with no limits. Confirm it to go on.' : 'This opens their account again. Confirm it to go on.', confirm: true });
-  keepBorn(user, said);
+  keepBorn(user, said, by);
   noteActivity('host', `corrected the birth date of ${plainName(user.displayName)}${comesIn ? (holdsMinors ? ', who is now 18 or over' : ', whose account is open again') : ''}`, by.key, null);
   res.set('Cache-Control', 'no-store').json({ user: publicUser(req, store.userByKey(user.key)) });
 });
@@ -8035,8 +8040,12 @@ function endWaysIn(person, by) {
 const REPLACE_KEY_SAY = () => `replaceKey is only for taking ${word('owner', { a: true })} away.`;
 app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const { login, displayName, role, password, player, off, limits, agentsOff, replaceKey } = req.body || {};
-  // The demo mark is set only when a demo load makes the account (POST /api/users), never changed afterwards.
-  if ((req.body || {}).demo !== undefined) return res.status(400).json({ error: "demo can't be changed here" });
+  // The demo mark is set only when a demo load makes the account (POST /api/users). A demo load that gives a demo person a new password
+  // says `demo: true` again, as the admin; where a birth date is asked, any other new login or password is for a person: the mark goes,
+  // and they are asked at their next sign-in.
+  const changed = store.userByKey(req.params.key);
+  const keepsDemo = (req.body || {}).demo === true && changed?.demo === true && currentUser(req).role === 'admin';
+  if ((req.body || {}).demo !== undefined && !keepsDemo) return res.status(400).json({ error: "demo can't be changed here" });
   // An agent belongs to the person who made it, for good (plan-agent-owners.md).
   if ((req.body || {}).onBehalfOf !== undefined) return res.status(400).json({ error: 'An agent belongs to the person who connected it, and that can\'t change.' });
   // A person who is not an owner is here for their own agent (requireManagerOf): its name, and turning it off and on.
@@ -8083,6 +8092,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   if (role !== undefined) patch.role = role;
   if (password !== undefined) patch.passwordHash = password ? auth.hashPassword(password) : null;
   if (player !== undefined) patch.player = player;
+  if (asksBirthDate && changed?.demo === true && !keepsDemo && (password !== undefined || (login !== undefined && login !== changed.login))) patch.noLongerDemo = true;
   const self = currentUser(req);
   if (self.key === req.params.key && role !== undefined && role !== self.role) {
     return res.status(400).json({ error: 'you cannot demote yourself' });
@@ -8145,7 +8155,8 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
 
 // Personal link: create or regenerate (POST), turn off (DELETE). Either signs them out everywhere (auth.userStamp).
 app.post('/api/users/:key/link', requireOwner, (req, res) => {
-  const user = store.updateUser(req.params.key, { linkToken: randomToken() });
+  // A demo person given a way in of their own is a person from now on, where a birth date is asked (as in PATCH /api/users/:key).
+  const user = store.updateUser(req.params.key, { linkToken: randomToken(), ...(asksBirthDate ? { noLongerDemo: true } : {}) });
   endWaysIn(user, currentUser(req)); // for someone with no password the link is their way in, so their agents' end with it
   liveAccessChanged();
   res.json({ user: publicUser(req, user) });

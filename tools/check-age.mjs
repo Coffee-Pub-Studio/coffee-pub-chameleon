@@ -74,7 +74,7 @@ await test('an owner\'s copy has no birth date, and a restored one brings none',
 async function startServer(dataDir, env) {
   if (!env.BASE_DOMAIN && !env.TEMPLATE) plainData(dataDir);
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
-    cwd: ROOT, env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: os.tmpdir(), PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: PASSWORD, ENABLE_GUEST_DOOR: 'true', GUEST_DOOR_PER_ADDRESS: '500', AGENT_TOKENS: 'true', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: ROOT, env: { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: os.tmpdir(), PORT: '0', DATA_DIR: dataDir, ADMIN_PASSWORD: PASSWORD, ENABLE_GUEST_DOOR: 'true', GUEST_DOOR_PER_ADDRESS: '500', AGENT_TOKENS: 'true', AGENT_SETUP: 'true', ...env }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   let out = '';
   child.stdout.on('data', (d) => { out += d; });
@@ -280,6 +280,22 @@ for (const [what, env] of [['hosted, nothing set', { BASE_DOMAIN: 'localhost', A
     ok(await fix(owner.cookie, small.key, { born: AGE.teen, confirm: true }));
     assert.equal((await call('GET', '/api/me', { ...on, cookie: (await signIn('ownsmall', on)).cookie })).status, 200, 'and in again');
     assert.ok(ok(await call('GET', `/api/spaces/${space.id}`, as)).space.members.includes(small.key), 'with their place');
+    // A demo person is never asked, until someone is given the account: a new login, password or link.
+    const host = { ...on, cookie: env.BASE_DOMAIN ? (await signIn('boss', on)).cookie : owner.cookie };
+    for (const [login, change] of [['demoa', (k, c) => call('PATCH', `/api/users/${k}`, { ...c, body: { password: PASSWORD } })], ['demob', (k, c) => call('PATCH', `/api/users/${k}`, { ...c, body: { login: 'demobb' } })], ['democ', (k, c) => call('POST', `/api/users/${k}/link`, { ...c, body: {} })]]) {
+      const { key } = ok(await call('POST', '/api/users', { ...host, body: sign(login, undefined, { demo: true }) }), 201).user;
+      const stored = () => appOf(env.BASE_DOMAIN ? path.join(dir, 'environments', 'aaa') : dir).users.find((u) => u.key === key);
+      ok(await call('PATCH', `/api/users/${key}`, { ...as, body: { displayName: `${login} x`, login } }));
+      ok(await call('PATCH', `/api/users/${key}`, { ...host, body: { password: PASSWORD, demo: true } })); // a demo load's own
+      assert.deepEqual([stored().demo, 'askBorn' in stored()], [true, false], `${login}: still a demo person`);
+      if (env.BASE_DOMAIN) assert.equal((await call('PATCH', `/api/users/${key}`, { ...as, body: { password: PASSWORD, demo: true } })).status, 400, 'an owner can\'t keep the mark');
+      ok(await change(key, as));
+      assert.deepEqual(['demo' in stored(), stored().askBorn], [false, true], login);
+      if (login === 'democ') continue;
+      const now = await signIn(stored().login, on);
+      assert.ok(isAsk(await call('GET', '/api/me', { ...on, cookie: now.cookie })));
+      ok(await say(now, AGE.adult));
+    }
     // A second owner is closed as anyone is; the last one left is asked again instead, and nothing is kept.
     const second = await madeBy('ownsecond', { role: 'owner' });
     if (env.BASE_DOMAIN) {
@@ -337,7 +353,7 @@ const people = {};
 let spaceId = null;
 {
   const admin = await signIn('admin');
-  ok(await call('PATCH', '/api/settings', { cookie: admin.cookie, body: { allowRegistration: true, agents: true, calendarFeeds: true } }));
+  ok(await call('PATCH', '/api/settings', { cookie: admin.cookie, body: { allowRegistration: true, agents: true, setupAgents: true, calendarFeeds: true } }));
   ok(await call('POST', '/api/modules/bundled/calendar/install', { cookie: admin.cookie, body: {} }), 201);
   ok(await call('PATCH', '/api/modules/calendar', { cookie: admin.cookie, body: { enabled: true, allSpaces: true } }));
   for (const login of ['olga', 'olin', 'tess', 'cody', 'mona']) people[login] = { key: ok(await call('POST', '/api/users', { cookie: admin.cookie, body: sign(login, undefined, { role: login.startsWith('ol') ? 'owner' : 'member' }) }), 201).user.key };
@@ -353,6 +369,12 @@ let spaceId = null;
   people.monaFeed = new URL(ok(await call('POST', '/api/me/feed', { cookie: people.mona.cookie, body: {} }), 201).url).pathname;
   people.agent = ok(await call('POST', '/api/users', { cookie: people.tess.cookie, body: { agent: true, displayName: 'Claude' } }), 201).user.key;
   people.agentToken = ok(await call('POST', `/api/users/${people.agent}/token`, { cookie: people.tess.cookie, body: {} }), 201).token;
+  // An owner's: an agent of his own, and a set-up agent he connected, which belongs to nobody.
+  people.olinTokens = [];
+  for (const body of [{ agent: true, displayName: 'Helper' }, { agent: true, kind: 'setup' }]) {
+    const { user } = ok(await call('POST', '/api/users', { cookie: people.olin.cookie, body }), 201);
+    people.olinTokens.push(ok(await call('POST', `/api/users/${user.key}/token`, { cookie: people.olin.cookie, body: {} }), 201).token);
+  }
 }
 await server.stop();
 server = await startServer(dir, { ...ON, PARENT_CONSENT: 'true' });
@@ -400,6 +422,10 @@ await test('a date is given once: what is no date, 18 or over goes on, and it is
     const r = await answer(people.mona, born);
     assert.deepEqual([r.status, r.json], [400, { error, bornRequired: true }]);
   }
+  for (const bearer of people.olinTokens) { // his own agent and the set-up agent he connected wait for his answer
+    const r = await call('GET', '/api/agent/me', { bearer });
+    assert.deepEqual([r.status, r.json], [403, { error: "The person this agent belongs to can't use their account now.", bornRequired: true }]);
+  }
   for (const who of ['admin', 'olga', 'olin', 'mona']) assert.deepEqual(ok(await answer(people[who], AGE.adult)), { state: 'ok', born: AGE.adult });
   const again = await answer(people.mona, AGE.teen);
   assert.equal(again.status, 409);
@@ -418,10 +444,7 @@ await test('13 to 17: held at once, everywhere, and out of every list, with thei
   assert.equal(link.status, 302);
   assert.ok(isHeld(await call('GET', '/api/me', { cookie: sessionOf(link) })));
   // Their agent, with its own token.
-  for (const [method, at, body] of [['GET', '/api/agent/me'], ['POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }]]) {
-    const agent = await call(method, at, { bearer: people.agentToken, body });
-    assert.deepEqual([agent.status, agent.json], [403, { error: "The person this agent belongs to can't use their account now.", held: true }], at);
-  }
+  assert.equal((await call('GET', '/api/agent/me', { bearer: people.agentToken })).status, 401, 'its token ended');
   // In no list a member, an owner's space or the access key reads.
   for (const who of ['mona', 'olga']) {
     for (const route of ['/api/members', '/api/presence', '/api/members/addable', '/api/spaces']) {
@@ -549,6 +572,15 @@ await test('an owner\'s correction: who, what it asks first, what it ends and wh
   // A closed account can be put right too.
   assert.equal((await correct(people.cody, people.olga, { born: AGE.teen })).status, 200);
   assert.ok(isHeld(await call('GET', '/api/me', { cookie: people.cody.cookie })));
+});
+
+await test('an owner\'s agents, the set-up agent he connected too: their tokens end once he is held', async () => {
+  const each = () => Promise.all(people.olinTokens.map((bearer) => call('GET', '/api/agent/me', { bearer })));
+  assert.deepEqual((await each()).map((r) => r.status), [200, 200]);
+  ok(await correct(people.olin, people.olga, { born: AGE.child }));
+  assert.deepEqual((await each()).map((r) => r.status), [401, 401], 'both tokens are gone');
+  ok(await correct(people.olin, people.olga, { born: AGE.adult, confirm: true }));
+  assert.deepEqual((await each()).map((r) => r.status), [401, 401], 'and stay gone: he connects them again');
 });
 
 await test('a birthday opens the account by itself', async () => {

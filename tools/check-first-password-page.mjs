@@ -522,12 +522,15 @@ try {
     for (const login of logins) if ((await call('POST', slug, '/api/login', { login, password })).status === 200) out.push(login);
     return out;
   };
-  const sendForm = async (tab, password) => {
+  // `outcome`: 'in' (an owner who signed up, asked then), 'asked' (an owner another one made: their birth date first, then in) or 'dead'.
+  const sendForm = async (tab, password, outcome) => {
     await tab.type('#fp-password', password);
     await tab.evaluate("document.getElementById('fp-submit').click()");
-    await tab.waitFor(`location.pathname === '/' || document.getElementById('birth-date') || ${tab.visible('fp-dead-text')}`, 'the answer to the form');
-    if (await tab.evaluate("!document.getElementById('birth-date')")) return;
-    await tab.evaluate("document.getElementById('birth-date').value = '1990-05-01'; document.querySelector('#birth button').click()"); // an owner's own account is asked first
+    const now = `(${tab.visible('fp-dead-text')} ? 'dead' : document.getElementById('birth-date') ? 'asked' : location.pathname === '/' && document.readyState === 'complete' ? 'in' : '')`;
+    await tab.waitFor(`${now} !== ''`, 'the answer to the form');
+    assert.equal(await tab.evaluate(now), outcome, 'what the form led to');
+    if (outcome !== 'asked') return;
+    await tab.evaluate("document.getElementById('birth-date').value = '1990-05-01'; document.querySelector('#birth button').click()");
     await tab.waitFor("location.pathname === '/'", 'the way in after the birth date');
   };
 
@@ -560,7 +563,7 @@ try {
       const named = await tab.evaluate("document.getElementById('fp-login').value");
       const lede = await tab.evaluate("document.getElementById('fp-lede').textContent");
       if (!(await fragmentGone(tab, origin))) out.push('the address keeps the fragment');
-      await sendForm(tab, `${slug}-race-1`);
+      await sendForm(tab, `${slug}-race-1`, 'asked');
       const who = await signedInAs(tab, slug);
       const works = await passwordWorksFor(slug, [a, b], `${slug}-race-1`);
       const order = proxy.answers.map((t) => (t === tokenA ? 'older' : 'newer'));
@@ -608,7 +611,7 @@ try {
       if ((await tab.evaluate("document.getElementById('fp-login').value")) !== `own${slug}`) out.push('the form does not name the owner');
       if (!(await fragmentGone(tab, origin))) out.push('the address keeps the fragment');
       if (out.length === 0) {
-        await sendForm(tab, `${slug}-same-1`);
+        await sendForm(tab, `${slug}-same-1`, 'in');
         if ((await signedInAs(tab, slug)) !== `own${slug}`) out.push('the password did not set');
       }
     } finally { await tab.close(); await proxy.close(); }
@@ -632,14 +635,14 @@ try {
       await one.waitFor(`${one.visible('fp-password')} && document.getElementById('fp-login').value === ${JSON.stringify(a)}`, 'the first tab naming its owner');
       await two.go(linkB);
       await two.waitFor(`${two.visible('fp-password')} && document.getElementById('fp-login').value === ${JSON.stringify(b)}`, 'the second tab naming its owner');
-      await sendForm(one, `${slug}-tab-1`);
+      await sendForm(one, `${slug}-tab-1`, 'dead');
       const who = await signedInAs(one, slug);
       const works = await passwordWorksFor(slug, [a, b], `${slug}-tab-1`);
       assert.equal(who, '', `the first tab, naming ${a}, signed in as ${who}`);
       assert.deepEqual(works, [], `the first tab, naming ${a}, set a password for ${JSON.stringify(works)}`);
       assert.equal(await one.evaluate("document.getElementById('fp-dead-text').textContent"), DEAD, 'the first tab says its link is dead');
       // The second tab's step is untouched by the refusal.
-      await sendForm(two, `${slug}-tab-2`);
+      await sendForm(two, `${slug}-tab-2`, 'asked');
       assert.equal(await signedInAs(two, slug), b, 'the second tab signs in as its owner');
       assert.deepEqual(await passwordWorksFor(slug, [a, b], `${slug}-tab-2`), [b]);
     } finally { await two.close(); await one.close(); }
@@ -668,7 +671,7 @@ try {
         assert.ok(await fragmentGone(tab, origin), `#${junk} is out of the address`);
       }
       assert.ok(!tab.requests.some((r) => r.url.endsWith('/api/login/first-password')), 'no exchange for a fragment that is no link');
-      await sendForm(tab, `${slug}-password-1`);
+      await sendForm(tab, `${slug}-password-1`, 'in');
       assert.equal(await signedInAs(tab, slug), `own${slug}`, 'the step was still open');
       // At load, a fragment that is no link: the dead-link sentence, with no exchange sent.
       tab.requests.length = 0;
