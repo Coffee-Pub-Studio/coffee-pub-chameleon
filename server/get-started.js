@@ -25,8 +25,9 @@
 //   row opening again), and what only the person's own browser knows, which the page says: the app installed, the camera and
 //   microphone check passed, a tool opened in a space.
 //
-//   PATCH /api/me/get-started   one of { "hidden": true|false }, { "skip": "<row>" }, { "app": true }, { "devices": true },
-//                               { "around": true }; answers { getStarted }.
+//   PATCH /api/me/get-started   one of { "hidden": true|false }, { "skip": "<row>" }, { "unskip": "<row>" } (the skipped row open
+//                               again), { "app": true }, { "devices": true }, { "around": true }; answers { getStarted }. Nothing
+//                               takes a done row back.
 //
 // Kept on the account as `getStarted: { hidden?, skipped?, app?, devices?, around?, notices?, mode?, hello?, friend? }`
 // (cleanGetStarted), left off while empty.
@@ -104,10 +105,12 @@ function getStarted(deps) {
       if (!view(user)) return res.status(403).json({ error: 'This account has no list to get started.' });
       const body = req.body;
       const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body) : [];
-      const ok = keys.length === 1 && ((keys[0] === 'hidden' && typeof body.hidden === 'boolean') || (keys[0] === 'skip' && OPTIONAL.includes(body.skip)) || (FROM_PAGE.includes(keys[0]) && body[keys[0]] === true));
-      if (!ok) return res.status(400).json({ error: `Send one of { "hidden": true }, { "skip": "<${OPTIONAL.join(', ')}>" } or one of ${FROM_PAGE.map((m) => `{ "${m}": true }`).join(', ')}.` });
+      const ok = keys.length === 1 && ((keys[0] === 'hidden' && typeof body.hidden === 'boolean') || ((keys[0] === 'skip' || keys[0] === 'unskip') && OPTIONAL.includes(body[keys[0]])) || (FROM_PAGE.includes(keys[0]) && body[keys[0]] === true));
+      if (!ok) return res.status(400).json({ error: `Send one of { "hidden": true }, { "skip": "<${OPTIONAL.join(', ')}>" }, { "unskip": "<the same>" } or one of ${FROM_PAGE.map((m) => `{ "${m}": true }`).join(', ')}.` });
       const kept = cleanGetStarted(user.getStarted) || {};
-      const next = keys[0] === 'skip' ? { ...kept, skipped: [...(kept.skipped || []), body.skip] } : { ...kept, ...body };
+      let next = { ...kept, ...body };
+      if (keys[0] === 'skip') next = { ...kept, skipped: [...(kept.skipped || []), body.skip] };
+      if (keys[0] === 'unskip') next = { ...kept, skipped: (kept.skipped || []).filter((id) => id !== body.unskip) };
       return res.json({ getStarted: view(store().setGetStarted(user.key, next)) });
     });
   }

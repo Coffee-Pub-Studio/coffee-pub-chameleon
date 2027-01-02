@@ -195,6 +195,15 @@ try {
     await srv.call('PUT', '/api/environment/welcome', { token: olive, body: { text: 'Hello' } });
     assert.equal(state(await today(olive)).welcome, 'done');
   });
+  await test('Undo opens a skipped row again, keeps the other skips, and takes no done row back', async () => {
+    assert.equal(state((await patch(olive, { skip: 'mode' })).json.getStarted).mode, 'skipped');
+    const r = await patch(olive, { unskip: 'mode' });
+    assert.equal(r.status, 200);
+    assert.deepEqual([state(r.json.getStarted).mode, state(r.json.getStarted).ai], ['open', 'skipped']);
+    assert.equal(state(await today(olive)).mode, 'open');
+    assert.equal(state((await patch(olive, { unskip: 'welcome' })).json.getStarted).welcome, 'done');
+    for (const body of [{ unskip: 'profile' }, { unskip: 'nope' }, { unskip: true }, { unskip: 'mode', skip: 'mode' }]) assert.equal((await patch(olive, body)).status, 400, JSON.stringify(body));
+  });
   await test('the picture and the app are the person\'s own', async () => {
     assert.equal((await srv.call('PUT', '/api/me/images/profile', { token: lee, raw: PNG })).status, 200);
     const v = (await patch(lee, { app: true })).json.getStarted;

@@ -11,7 +11,8 @@
 //   onGetStarted(event)    a click in Today; true when it was the card's
 //
 // One Start button, on the first open row; the other open rows say where they go with a chevron. Optional rows have Skip. A done or
-// skipped row folds to one line; a skipped one still opens. Hide says where the list went, the account menu.
+// skipped row folds to one line; a skipped one still opens and has Undo, which makes it open again; a done row stays done. Hide says
+// where the list went, the account menu.
 //
 // The picture (GitHub #2298) is the one the environment's template names (`scene`) with the environment's icon on its sign, one piece a
 // step (get-started-scenes.js, loaded when the card is first drawn).
@@ -86,7 +87,8 @@ function rowHtml(r, next) {
     ? `<a class="${cls}" href="${href}" data-gs-open="${r.id}"${label}>${words}</a>`
     : `<button class="${cls}" type="button" data-gs-open="${r.id}"${label}>${words}</button>`);
   const titled = r.state === 'done' || next ? name : opener('sdk-open', name);
-  const meta = !open ? (r.state === 'done' ? 'Done' : 'Skipped')
+  const undo = `<button class="btn btn-small btn-quiet" type="button" data-gs-undo="${r.id}" aria-label="Undo skip: ${name}">Undo</button>`;
+  const meta = !open ? (r.state === 'done' ? 'Done' : `Skipped${undo}`)
     : (r.optional ? `<button class="btn btn-small btn-quiet" type="button" data-gs-skip="${r.id}" aria-label="Skip: ${name}">Skip</button>` : '')
       + (next ? opener('btn btn-small btn-primary', 'Start', ` aria-label="Start: ${name}"`) : '<i class="fa-solid fa-chevron-right fa-fw" aria-hidden="true"></i>');
   return `<li><div class="sdk-row" data-gs-row="${r.id}" data-state="${r.state}">${checkHtml(r.state)}`
@@ -124,7 +126,7 @@ export function getStartedHtml() {
     const full = settled(rows) === rows.length;
     return `<div class="sdk-list-group" data-gs-group="${id}"><h4 class="sdk-group-head">${full ? checkHtml('done') : ''}<span>${words}</span><span class="sdk-group-count">${full ? 'All done' : `${settled(rows)} of ${rows.length}`}</span></h4>${list(rows)}</div>`;
   };
-  const body = groups.length > 1 ? `<div class="get-started-groups">${groups.map(groupHtml).join('')}</div>` : list(view.rows);
+  const body = groups.length > 1 ? groups.map(groupHtml).join('') : list(view.rows);
   return `<section class="sdk-panel get-started" id="get-started" aria-labelledby="get-started-title">${topHtml('Get started', `<b>${settled(view.rows)} of ${view.rows.length}</b> done`)}`
     + `<button class="btn btn-small btn-quiet get-started-close" type="button" id="get-started-hide">Hide</button><div class="get-started-body">${body}</div></section>`;
 }
@@ -345,6 +347,16 @@ export function onGetStarted(event) {
   const skip = event.target.closest('[data-gs-skip]');
   if (skip) {
     save({ skip: skip.dataset.gsSkip }).then((ok) => { if (ok) ($('get-started-title') || $('get-started-close'))?.focus(); });
+    return true;
+  }
+  const undo = event.target.closest('[data-gs-undo]');
+  if (undo) {
+    const id = undo.dataset.gsUndo;
+    save({ unskip: id }).then(async (ok) => {
+      if (!ok) return;
+      if (view.hidden) await save({ hidden: false }); // undone in the finished list, opened from the menu after it was closed
+      document.querySelector(`[data-gs-skip="${id}"]`)?.focus();
+    });
     return true;
   }
   const row = event.target.closest('[data-gs-row]');

@@ -251,7 +251,7 @@ While this server offers Sign in with Google, the `email` row has `"google": tru
 
 ### `PATCH /api/me/get-started`
 
-For the signed-in person's own list. The body is exactly one of `{ "hidden": true }` (or `false`), `{ "skip": "<id>" }` for an optional row, or one of `{ "app": true }` (the page runs as the installed app), `{ "devices": true }` (the person says the camera and microphone check works) and `{ "around": true }` (a module was open in a space). Answers `{ "getStarted": { ... } }`. 400 for any other body; 401 signed out or with the access key; 403 for a guest, an agent or an account with no list. It is kept on the account as `getStarted` (`hidden`, `skipped` and the marks `app`, `devices`, `around`, `notices`, `mode`, `hello`, `friend`; only what is set) and left out of an owner's copy.
+For the signed-in person's own list. The body is exactly one of `{ "hidden": true }` (or `false`), `{ "skip": "<id>" }` for an optional row, `{ "unskip": "<id>" }` for an optional row (a skipped one is `open` again; a row that is not skipped is left as it is, and nothing takes a `done` row back), or one of `{ "app": true }` (the page runs as the installed app), `{ "devices": true }` (the person says the camera and microphone check works) and `{ "around": true }` (a module was open in a space). Answers `{ "getStarted": { ... } }`. 400 for any other body; 401 signed out or with the access key; 403 for a guest, an agent or an account with no list. It is kept on the account as `getStarted` (`hidden`, `skipped` and the marks `app`, `devices`, `around`, `notices`, `mode`, `hello`, `friend`; only what is set) and left out of an owner's copy.
 
 ## `POST /api/today/seen`
 

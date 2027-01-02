@@ -1276,7 +1276,7 @@ body.host-console .topbar .brand-home .product-lockup {
    header. In a space the canvas takes over and this is gone. */
 body:has(> .home-body):not(.in-space) {
   height: 100vh;
-  height: 100dvh;
+  height: var(--screen-h);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1353,7 +1353,7 @@ body.in-space .home-body {
    first (the greeting, the next step with Why now and Then, the week), then straight away the space cards, then who is around, quieter.
    No chat column and no Modules column. */
 .home {
-  --home-h: calc(100dvh - var(--topbar-h) - env(safe-area-inset-top)); /* the page under the top bar (.topbar's min-height) */
+  --home-h: calc(var(--screen-h) - var(--topbar-h) - env(safe-area-inset-top)); /* the page under the top bar (.topbar's min-height) */
   min-height: var(--home-h);
 }
 
@@ -5937,7 +5937,7 @@ body.module-page {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  height: 100dvh;
+  height: var(--screen-h);
 }
 
 .module-canvas {
@@ -6186,7 +6186,7 @@ body.conference-window {
   top: 0;
   left: 0;
   width: 100vw;
-  height: 100dvh;
+  height: var(--screen-h);
   z-index: var(--z-dialog);
   background: var(--scrim);
 }
@@ -6223,7 +6223,7 @@ iframe.module-editor-lifted.module-editor-cover {
   left: var(--cover-left, 0);
   transform: none;
   width: calc(100vw - var(--cover-left, 0px) - var(--cover-right, 0px));
-  height: 100dvh;
+  height: var(--screen-h);
   /* the frame keeps its width (the page's media queries and containers answer as they did); the rest of the screen is dimmed round it */
   box-shadow: 0 0 0 100vmax var(--scrim);
   padding: 0;
@@ -6275,7 +6275,7 @@ iframe.module-editor-cover + .module-editor-close {
     left: 0;
     transform: none;
     width: 100vw;
-    height: 100dvh;
+    height: var(--screen-h);
     box-sizing: border-box;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     border: 0;
@@ -6537,6 +6537,11 @@ body.chat-window {
    The page is pinned to the visible screen with position: fixed rather than a measured
    height, so a browser's own bottom bar (Chrome on an iPhone) can never cover the toolbar. */
 @media (max-width: 640px) {
+  /* The document is as tall as the screen too: iOS sizes the visible viewport, and what is fixed to its bottom, by it (#2363). */
+  html:has(body.in-space) {
+    min-height: var(--screen-h);
+  }
+
   body.in-space {
     --tabbar-h: 60px;
     /* Sized in dynamic viewport units, not pinned with inset: 0 (which is the large viewport in
@@ -6548,8 +6553,7 @@ body.chat-window {
     left: 0;
     right: 0;
     height: 100vh;
-    height: 100dvh;
-    height: var(--app-vh, 100dvh); /* the visible height, kept by syncViewportHeight in space.js */
+    height: var(--app-vh, var(--screen-h)); /* the visible height while a keyboard or a browser's bars are up (syncViewportHeight in space.js), else the screen's (system.css) */
   }
 
   /* The tab bar sits under the toolbar, so the toolbar has no home indicator to clear. */
@@ -7034,8 +7038,9 @@ body.chat-window {
 }
 
 /* Get started (public/get-started.js, GitHub #2270 and #2298): the shared panel with the picture at its head (the title and the steps bar
-   beside it, under it where there is no room) and a joined list of rows, or two lists side by side for an owner. A done or skipped row is
-   one quiet line. The card and each list measure themselves, so the left nav's width does not matter. */
+   beside it, under it where there is no room) and its groups one under another, each a joined list of rows at the card's width, read down
+   one column and then the next: two columns where each has 360px, else one. A done or skipped row is one quiet line. The card and each row
+   measure themselves, so the left nav's width does not matter. */
 .sdk-panel.get-started {
   position: relative;
   display: block;
@@ -7107,18 +7112,6 @@ body.chat-window {
   padding: var(--pad-panel);
 }
 
-.get-started-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  align-items: start;
-  gap: var(--space-3);
-}
-
-/* The groups stand beside each other: no space above the second as in a list of groups. */
-.get-started-groups > .sdk-list-group + .sdk-list-group {
-  margin-top: 0;
-}
-
 .get-started .sdk-group-head {
   min-height: 26px;
   padding-bottom: var(--space-2);
@@ -7128,12 +7121,39 @@ body.chat-window {
   text-transform: none;
 }
 
+/* Each group's list is read down one column and then the next. Two columns where each has 360px (the card less its padding), each as tall
+   as its own rows, so a Start row stretches nothing beside it; a group of one row takes the whole width. */
 .get-started .sdk-list {
-  container: get-started-list / inline-size;
+  position: relative;
+  display: block;
 }
 
+@container get-started (min-width: 756px) {
+  .get-started .sdk-list:has(> li + li) {
+    columns: 2;
+    column-gap: 0;
+  }
+
+  /* The line between them, over the rows: a column rule is painted under them. */
+  .get-started .sdk-list:has(> li + li)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 50%;
+    z-index: 1;
+    width: 1px;
+    background: var(--edge-hairline);
+  }
+}
+
+/* The line above a row is a shadow, not a border: at the head of either column it falls outside the box and is cut, so none doubles. */
 .get-started .sdk-list > li {
+  container: get-started-list / inline-size;
+  break-inside: avoid;
+  position: relative; /* its line paints over the row above */
   overflow: hidden; /* a row that folds is cut at its own edge */
+  border-top: 0;
+  box-shadow: 0 -1px 0 var(--edge-hairline);
 }
 
 .get-started .sdk-row {
@@ -7163,6 +7183,11 @@ body.chat-window {
 
 .get-started .sdk-row-meta .btn-quiet {
   --btn-pad-x: var(--space-2);
+}
+
+/* Undo stands beside "Skipped" and adds no height to the quiet line. */
+.get-started .sdk-row[data-state="skipped"] .btn-quiet {
+  margin-block: calc(-1 * var(--space-1));
 }
 
 .get-started .sdk-row-meta > :is(.btn-primary, i) {
@@ -7233,7 +7258,7 @@ body.chat-window {
   }
 }
 
-/* A narrow list: Skip gets a line of its own, under the words, so a title is never squeezed. */
+/* A narrow row (a narrow card or column): Skip gets a line of its own, under the words, so a title is never squeezed. */
 @container get-started-list (max-width: 430px) {
   .sdk-row[data-state="open"]:has(.btn-quiet) {
     flex-wrap: wrap;
@@ -10768,7 +10793,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     top: 0;
     left: 0;
     width: 100vw;
-    height: 100dvh;
+    height: var(--screen-h);
     max-height: none;
     z-index: 41; /* over the header and its menu */
     border-right: 0;
@@ -12977,7 +13002,7 @@ dialog.sdk-dialog-pick.agent-review-sheet { height: fit-content; }
   .agent-ask-buttons .btn, .agent-change-buttons .btn, .made-mark-box .btn { --btn-h: 44px; }
   .agent-ask-buttons .btn { flex: 1 1 0; }
   .agent-review-why { max-width: none; align-self: flex-start; }
-  dialog.sdk-dialog-pick.agent-review-sheet { height: 100dvh; }
+  dialog.sdk-dialog-pick.agent-review-sheet { height: var(--screen-h); }
 }
 
 /* The approval page for an app asking to connect (connect-app.html, connect-app.js). One panel; the form is the page's fields. */
