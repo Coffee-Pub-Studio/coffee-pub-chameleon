@@ -621,11 +621,11 @@ await test('the module holds no link to a person', () => {
 // --- the manifest's declaration ---------------------------------------------------------------------------------------------
 await test('the declaration: only where a day is; the service and units are not the module\'s', () => {
   const { cleanWeather, ModuleError } = require('../server/modules.js');
-  const good = { stops: { prefix: 'plan:', day: 'date', time: 'time', order: 'order', place: 'placeRef' }, main: { key: 'trip:main', place: 'destination', from: 'start', to: 'end' } };
+  const good = { stops: { prefix: 'plan:', day: 'date', time: 'time', order: 'order', place: 'placeRef' }, main: { key: 'trip:main', place: 'destination', from: 'start', to: 'end', confirmed: '' } };
   const scope = ['environment', 'space'];
   assert.equal(cleanWeather(undefined, scope), null, 'none by default');
   assert.deepEqual(cleanWeather(good, scope), { ...good, space: false, words: [] });
-  assert.deepEqual(cleanWeather({ main: { key: 'trip:main' } }, scope), { stops: null, main: { key: 'trip:main', place: '', from: '', to: '' }, space: false, words: [] });
+  assert.deepEqual(cleanWeather({ main: { key: 'trip:main' } }, scope), { stops: null, main: { key: 'trip:main', place: '', from: '', to: '', confirmed: '' }, space: false, words: [] });
   // `space: true`: "my days use the space's place" (plan-weather-users.md); alone it is enough, and it is only ever true.
   assert.deepEqual(cleanWeather({ space: true }, scope), { stops: null, main: null, space: true, words: [] });
   assert.deepEqual(cleanWeather({ ...good, space: true }, scope), { ...good, space: true, words: [] });
@@ -707,8 +707,8 @@ await test('the space route\'s gate is read from the code, and each part of it m
       /moduleSpaceRefusal\(entry, who, space\)/.test(pick), // the module on here, the asker in the space
       /!moduleCan\(manifest, perms, 'read'\)/.test(pick), // allowed to read the module the place comes from
       /hide: hiddenFor\(who, manifest, space\.id\)/.test(pick) && /ctx\.hide\.includes\(mn\.place\)/.test(fnOf(text, 'function weatherMainText(')), // a field hidden from them is not their place
-      /weatherPlacesOf\(ctx, inWindow\)/.test(fnOf(text, "app.get('/api/modules/:id/weather'")) && /hide: ctx\.hide/.test(fnOf(text, 'function weatherPlacesOf(')) && /weatherMainText\(ctx\)/.test(fnOf(text, 'function weatherPlacesOf(')) && /ctx\.hide\.includes\(st\.place\)/.test(fnOf(text, 'function weatherStopPlaces(')), // the module route's main place and stops' places, by the same rule
-      /hide: hiddenFor\(who, pick\.manifest, spaceId\)/.test(fnOf(text.replace('const weatherPickPlace = ', 'function weatherPickPlace').replace('.main, count);\n};', '.main, count);\n}\n'), 'function weatherPickPlace')),
+      /weatherPlacesOf\(ctx, inWindow\)/.test(fnOf(text, "app.get('/api/modules/:id/weather'")) && /hide: ctx\.hide/.test(fnOf(text, 'function weatherPlacesOf(')) && /weatherMainOf\(ctx\)/.test(fnOf(text, 'function weatherPlacesOf(')) && /weatherMainText\(ctx\)/.test(fnOf(text, 'function weatherMainOf(')) && /ctx\.hide\.includes\(mn\.confirmed\)/.test(fnOf(text, 'function weatherMainOf(')) && /ctx\.hide\.includes\(st\.place\)/.test(fnOf(text, 'function weatherStopPlaces(')), // the module route's main place and stops' places, by the same rule
+      /hide: hiddenFor\(who, pick\.manifest, spaceId\)/.test(fnOf(text, 'async function weatherPickPlace(')),
       /if \(service \? !serviceTerms\.accepted\(service\) : !setup\.own\) return null;/.test(fnOf(text, 'async function weatherMainSearch(')), // nothing typed to a public service before its terms are accepted
       /overLimit\(moduleId, by, 'weather'\)/.test(fnOf(text, 'function weatherCounter(')) && /weatherCounter\(res, pick\.manifest\.id, who\.user\.key\)/.test(route), // counted on the place's module
     ].every(Boolean);
@@ -1222,7 +1222,7 @@ await live('typed places: the trip of issue 2386, the clue, the ask, what is sai
     { kind: 'stop', day: 'date', text: ['address', 'place'], key: 'placeKey' },
     { kind: 'journey', day: 'arrives', orDay: 'date', code: 'toCode', text: ['to'], key: 'placeKey' },
   ];
-  const manifest = { id: 'wxwords', name: 'wxwords', version: '1.0.0', scope: ['space'], surfaces: { canvas: { entry: 'page.html', width: 300, height: 300 } }, guards: { hidden: ['address'] }, weather: { stops: { prefix: 'plan:', day: 'date', time: 'time', order: 'order', place: 'placeRef' }, main: { key: 'trip:main', place: 'dest', from: 'from', to: 'to' }, words: W5 } };
+  const manifest = { id: 'wxwords', name: 'wxwords', version: '1.0.0', scope: ['space'], surfaces: { canvas: { entry: 'page.html', width: 300, height: 300 } }, guards: { hidden: ['address'] }, weather: { stops: { prefix: 'plan:', day: 'date', time: 'time', order: 'order', place: 'placeRef' }, main: { key: 'trip:main', place: 'dest', from: 'from', to: 'to', confirmed: 'placeKey' }, words: W5 } };
   const up = await fetch(`${base}/api/modules`, { method: 'POST', headers: { 'content-type': 'application/zip', authorization: `Bearer ${S.admin}` }, body: zipFiles([['module.json', Buffer.from(JSON.stringify(manifest))], ['page.html', Buffer.from('<!doctype html><body></body>')]]) });
   assert.ok(up.status === 201 || up.status === 200, `wxwords installs: ${up.status} ${up.ok ? '' : await up.text()}`);
   ok(await call('PATCH', '/api/modules/wxwords', { token: S.admin, body: { enabled: true, allSpaces: true } }), 'wxwords turns on');
@@ -1276,6 +1276,19 @@ await live('typed places: the trip of issue 2386, the clue, the ask, what is sai
   assert.equal(searches(), 0, 'no place search was asked for anything typed');
   for (const x of wxSeen) assert.ok(!/highland|leeds|elm|mum|flo|secret|ORD|SFO/i.test(decodeURIComponent(x.url)), 'no typed word in an ask for weather');
   assert.ok(!/Leeds|Highland|Elm Road/.test(serverOut), 'nor in the server\'s output');
+
+  // The obvious one: a main place "Paris" is the one in France, with the others to pick from; a pick is kept with the main's row.
+  ok(await main('Paris'), 'Paris alone');
+  ok(await row('out', { kind: 'journey', date: plus(1), to: 'Paris', toCode: 'CDG' }), 'the flight there');
+  ok(await row('back', { kind: 'journey', date: plus(4), to: 'Chicago', toCode: 'ORD' }), 'and home');
+  d = (await read()).days;
+  assert.deepEqual(d[plus(2)].place, { name: 'Paris, Île-de-France, France', key: 'geonames:2988507', from: 'main', row: 'trip:main' });
+  const texas = d[plus(2)].others.find((o) => /Texas/.test(o.name));
+  ok(await put('wxwords', sp, 'trip:main', { dest: 'Paris', placeKey: texas.key, from: plus(1), to: plus(4) }), 'not this one');
+  assert.equal((await read()).days[plus(2)].place.name, texas.name);
+  const through = ok(await call('GET', `/api/spaces/${sp}/weather?from=${plus(1)}&to=${plus(1)}`, { token: S.admin }), 'the space\'s own').json;
+  assert.ok(!JSON.stringify(through).includes('"row"'), 'the space\'s answer names no row');
+  assert.equal(searches(), 0, 'and no place search was asked');
 
   // The main place, when the list does not know it. A public service only after its terms are accepted.
   ok(await main('Tuscany'), 'a main place the list does not know');

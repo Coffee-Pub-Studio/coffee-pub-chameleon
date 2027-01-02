@@ -172,6 +172,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
     'DELETE /api/spaces/${id}/guest-link',
     'PATCH /api/spaces/${encodeURIComponent(space.id)}',
     'PATCH /api/spaces/${encodeURIComponent(space.id)}',
+    'PATCH /api/users/${encodeURIComponent(key)}/spaces/${encodeURIComponent(space.id)}',
     'POST /api/spaces/${id}/guest-link',
     'POST /api/spaces/${encodeURIComponent(space.id)}/access-requests/${encodeURIComponent(r.id)}',
     'POST /api/spaces/${encodeURIComponent(space.id)}/layouts',
@@ -181,7 +182,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
     'PUT /api/modules/${encodeURIComponent(row.module)}/settings/${row.scope}',
     'PUT /api/spaces/${encodeURIComponent(space.id)}/image',
     'PUT /api/spaces/${encodeURIComponent(state.space.id)}/phases/${encodeURIComponent(box.dataset.phaseDone)}/done',
-  ].sort(), 'the requests: Save\'s two PATCHes (the space, then the call), picture, module settings and a Fixed Workspace switch (a draft, sent by Save through its module\'s own route), a phase\'s Done switch (at once), Delete, the guest link, an answer to a request to come in, Copy one of mine (at once), an agent\'s Take off (at once, after its question)');
+  ].sort(), 'the requests: Save\'s PATCHes (the space, each role changed, then the call), picture, module settings and a Fixed Workspace switch (a draft, sent by Save through its module\'s own route), a phase\'s Done switch (at once), Delete, the guest link, an answer to a request to come in, Copy one of mine (at once), an agent\'s Take off (at once, after its question)');
   // Remember the last tab I used is the person's own and acts at once: one shared piece (tab-row.js) sends it, drawn here and in Manage tabs.
   assert.match(read('public/tab-row.js'), /request\('PUT', `\/api\/spaces\/\$\{encodeURIComponent\(spaceId\)\}\/remember-last`, \{ remember: want \}\)/, 'the shared switch sends the PUT at once');
   assert.match(setup, /wireRemember\(\{/, 'the panel draws the shared switch');
@@ -193,7 +194,8 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.match(save, /\} catch \(err\) \{\n\s*if \(saved\.length && typeof opts\.onSaved === 'function'\) opts\.onSaved\(answered, saved\);\n\s*return refused\(saved, `person:\$\{change\.id\}`, err\.message\);/, 'and a refused setting of the person\'s own (Just for you)');
   assert.ok(save.indexOf('settings/space`') < save.indexOf('settings/person`') && save.indexOf('settings/person`') < save.indexOf('settings/${row.scope}`'), 'the space\'s module settings, then the person\'s own, then the Fixed Workspace switches');
   assert.ok(save.indexOf('settings/space`') < save.indexOf('settings/${row.scope}`'), 'the Fixed Workspace switches go last');
-  assert.equal((setup.match(/api\('PATCH', `/g) || []).length, 2, 'two PATCHes, both from Save: the space, then the call');
+  assert.equal((setup.match(/api\('PATCH', `/g) || []).length, 3, 'three PATCHes, all from Save: the space, each role changed, then the call');
+  assert.ok(save.includes("api('PATCH', `/api/users/${encodeURIComponent(key)}/spaces/"), 'the role\'s is in Save');
   // The one other thing that goes at once: a space's shared tags, renamed, recoloured and deleted by the people the Roles grid lets (the
   // Tags section says so in its own line; plan-tags.md, decisions 4 and 8). Through the server's tag routes only; none is made here.
   assert.deepEqual([...setup.matchAll(/api\('(PATCH|PUT|POST|DELETE)', tagsPath\(/g)].map((m) => m[1]).sort(), ['DELETE', 'PATCH'], 'the tag requests: rename or recolour, and delete');
@@ -202,7 +204,7 @@ test('the Set up panel: Save and Cancel are the panel\'s bar, not the top bar\'s
   assert.ok(!/pointerdown|mousedown|click-?outside/i.test(outside.replace(/\/\/[^\n]*/g, '')), 'no press outside closes the panel');
   const rules = between(css, '/* space-setup:start', '/* space-setup:end */');
   assert.ok(!/\.setup-actions/.test(rules), 'the old button row\'s styles are gone');
-  assert.match(rules, /@media \(max-width: 640px\) \{\s*\n\s*\.space-setup \{[^}]*height: 100dvh;/, 'a full-screen sheet on a phone');
+  assert.match(rules, /@media \(max-width: 640px\) \{\s*\n\s*\.space-setup \{[^}]*height: var\(--screen-h\);/, 'a full-screen sheet on a phone');
 });
 
 test('the layout sheet: Save is the submit button, Enter saves, Save and Rename share the sheet', () => {
@@ -226,7 +228,9 @@ test('the layout sheet: Save is the submit button, Enter saves, Save and Rename 
 // object-pick.js: the same choice, nothing in it is saved, and a click outside it is the answer "nothing chosen".
 // The agents' review (public/agent-review.js): the approval dialog is a question (Decline or Delete, nothing half-edited), and the
 // space's Agents view is a list whose every button acts at once; both close on Close and Escape only, never on a click outside.
-const EXCEPTIONS = new Set(['public/design-system/prototype-vault-dialogs.js', 'public/agent-review.js', 'public/sdk/host.js', 'public/action-bar.js', 'public/confirm.js', 'public/prompt.js', 'public/object-pick.js', 'public/pick-window.js', 'public/template-choice.js', 'public/module-actions.js', 'public/design-system/legacy/system-v1/proposed-dialogs.js']);
+// The phone's bottom sheet (public/bottom-sheet.js) is a list to choose from (More): every row acts at once, nothing in it is edited or saved,
+// and a tap outside it is Close, as the host menu's.
+const EXCEPTIONS = new Set(['public/bottom-sheet.js', 'public/design-system/prototype-vault-dialogs.js', 'public/agent-review.js', 'public/sdk/host.js', 'public/action-bar.js', 'public/confirm.js', 'public/prompt.js', 'public/object-pick.js', 'public/pick-window.js', 'public/template-choice.js', 'public/module-actions.js', 'public/design-system/legacy/system-v1/proposed-dialogs.js']);
 const files = (dir) => fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'vendor' || e.name === 'node_modules' ? [] : files(`${dir}/${e.name}`)) : [`${dir}/${e.name}`]));
 test('the sweep: every script in public/ that opens a modal dialog or closes one on its backdrop uses the action bar', () => {
   const offenders = [];

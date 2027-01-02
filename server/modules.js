@@ -1044,7 +1044,7 @@ function cleanGeocoder(raw, settings) {
 // `words` (plan-weather-places.md): which fields of the same rows hold the words typed for a place, so the server can find the
 // town itself. A list, in the order it is tried: { kind (the row's own `kind`: stay, stop or journey), day, orDay?, until? (the day
 // it ends, not itself counted), code? (an airport code), text: [field, ...] (the first that is known is used), key? (the town a
-// person confirmed, "geonames:<id>") }.
+// person confirmed, "geonames:<id>") }. `main` may name such a field too, as `confirmed` (its `key` is the stored key).
 const WEATHER_FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,29}$/;
 const WEATHER_KEY = /^[a-z][a-zA-Z0-9:_-]{0,59}$/;
 function cleanWeather(raw, scope) {
@@ -1077,7 +1077,7 @@ function cleanWeather(raw, scope) {
   }
   return {
     stops: st ? { prefix: st.prefix, day: field(st.day, 'stops `day`'), time: field(st.time, 'stops `time`', true), order: field(st.order, 'stops `order`', true), place: field(st.place, 'stops `place`') } : null,
-    main: mn ? { key: mn.key, place: field(mn.place, 'main `place`', true), from: field(mn.from, 'main `from`', true), to: field(mn.to, 'main `to`', true) } : null,
+    main: mn ? { key: mn.key, place: field(mn.place, 'main `place`', true), from: field(mn.from, 'main `from`', true), to: field(mn.to, 'main `to`', true), confirmed: field(mn.confirmed, 'main `confirmed`', true) } : null,
     space: sp,
     words,
   };

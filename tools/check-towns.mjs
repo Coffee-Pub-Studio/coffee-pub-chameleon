@@ -4,7 +4,7 @@
  * steps 1 to 3): server/towns.js, server/weather-places.js, server/place-searches.js and the airports' positions. No network.
  *   - the list: its size, its licence notice, a key found again, a label that reads back as the same town;
  *   - words to a town: states and countries, full and short; postcodes and street parts; other names; what is not a town;
- *   - a day's place: the order, a stay's nights, a clue near one town, two clues that disagree, a confirmed town;
+ *   - a day's place: the order, a stay's nights, a clue near one town, two clues that disagree, a confirmed town, the obvious one;
  *   - hidden fields are never read; how often the server may ask a public place search by itself.
  */
 import assert from 'node:assert/strict';
@@ -45,7 +45,7 @@ test('words to a town', () => {
   // 13 towns called Highland, two of them in Indiana; a former name of a smaller town is not one of them.
   assert.equal(T.find('Highland').towns.length, 13);
   for (const q of ['Highland, Indiana', 'Highland, IN', 'Highland IN', '123 Main St, Highland, IN 46322, USA']) assert.deepEqual(names(q), ['Highland, Lake County, Indiana', 'Highland, Vanderburgh County, Indiana'], q);
-  assert.ok(T.find('Paris').towns.length > 5 && T.find('Washington').towns.length > 5, 'several: never the biggest by itself');
+  assert.ok(T.find('Paris').towns.length > 5 && T.find('Washington').towns.length > 5, 'the list answers them all');
   // Not a town: part of a name, a country or a region (even where a small town has its name), a street, a plain word, a wrong state.
   for (const q of ['', ',,,', 'Hotel Roma', 'Hotel Singapore', 'Tuscany', 'Yellowstone', 'Italy', 'Indiana', 'Indiana, USA', 'Georgia', 'Kazakhstan', 'Minnesota', '14 Leeds', 'Home', 'Beach', 'Hilton', 'Airport', "Mom's house", 'Kyoto, CA']) assert.deepEqual(names(q), [], q);
   // Any text is safe.
@@ -84,7 +84,7 @@ test('a day\'s place: the order, the nights, the clues', () => {
   // The airport it leaves from is no clue: it may be home.
   assert.equal(at([stay, { kind: 'journey', date: '2027-01-02', fromCode: 'EVV', from: 'Evansville, IN', to: '' }], days)[0].why, 'several');
   // Another certain place is: the main place, a linked place, a town that fits alone.
-  assert.equal(at([stay], days, { main: 'Chicago, IL' })[0].place.key, A);
+  assert.equal(at([stay], days, { main: { text: 'Chicago, IL' } })[0].place.key, A);
   assert.equal(at([stay], days, { near: [{ lat: 41.88, lon: -87.63 }] })[0].place.key, A);
   assert.equal(at([stay, { kind: 'stop', date: '2027-01-03', place: 'Gary, Indiana' }], days)[0].place.key, A);
   // A confirmed town wins over a clue, and is a clue.
@@ -93,12 +93,39 @@ test('a day\'s place: the order, the nights, the clues', () => {
   const linked = new Map([['2027-01-02', { lat: 1, lon: 2, name: 'The museum', key: null }]]);
   assert.equal(at([stay, fly('ORD', '2027-01-02')], days, { linked })[0].place.from, 'linked');
   assert.equal(at([{ ...stay, place: 'The blue cabin' }, { kind: 'stop', date: '2027-01-02', time: '18:00', place: 'Gary, Indiana' }, { kind: 'stop', date: '2027-01-02', time: '09:00', place: 'Evansville, IN' }], days)[0].place.name, 'Evansville, Vanderburgh County, Indiana', 'the earliest stop');
-  const unknown = placeDays({ days, rows: rowsOf([{ ...stay, place: 'The blue cabin' }]), main: 'Lisbon, Portugal' });
+  const unknown = placeDays({ days, rows: rowsOf([{ ...stay, place: 'The blue cabin' }]), main: { text: 'Lisbon, Portugal' } });
   assert.deepEqual([unknown.days.get('2027-01-02'), unknown.main.place.name], [{ needsMain: true, words: true }, 'Lisbon, Portugal']);
-  assert.deepEqual([placeDays({ days, main: 'Tuscany' }).main, placeDays({ days }).main], [{ why: 'notFound' }, null]);
+  assert.deepEqual([placeDays({ days, main: { text: 'Tuscany' } }).main, placeDays({ days }).main], [{ why: 'notFound' }, null]);
   // The night flight counts where and when it lands; the last journey of a day is the one.
   const night = at([fly('LIS', '2027-01-02', { arrives: '2027-01-03T07:00' }), fly('OPO', '2027-01-03', { time: '20:00' })], ['2027-01-02', '2027-01-03']);
   assert.deepEqual([night[0].needsMain, night[1].place.key], [true, 'airport:OPO']);
+});
+
+test('the obvious one: far bigger than the others, after the trip\'s own clues', () => {
+  const day = ['2027-01-02'];
+  const say = (place, more = [], opts = {}) => at([{ kind: 'stay', date: day[0], place }, ...more], day, opts)[0];
+  for (const [q, want] of Object.entries({ Paris: 'Paris, Île-de-France, France', Lisbon: 'Lisbon, Portugal', London: 'London, England, United Kingdom', 'New York': 'New York City, New York', Washington: 'Washington, District of Columbia', Cologne: 'Köln, North Rhine-Westphalia, Germany', Roma: 'Rome, Lazio, Italy',
+    Rome: 'Rome, Lazio, Italy', Porto: 'Porto, Portugal' })) { // rivals in other languages only: Lomé and Bordeaux
+    const got = say(q);
+    assert.equal(got.place && got.place.name, want, q);
+    assert.ok(got.others.length > 0 && got.others.every((o) => o.key !== got.place.key), `${q}: the others are offered`);
+  }
+  // Comparable towns, and a small place however much bigger than a smaller one, still ask.
+  for (const q of ['Highland', 'Highland, Indiana', 'Springfield', 'Richmond', 'Birmingham', 'Valencia', 'Cambridge', 'Central Park']) assert.equal(say(q).why, 'several', q);
+  // The trip's own clues come first: a flight into Dallas is Paris, Texas; two that differ take the
+  // obvious one if one of them points at it (the way there and the way home), else ask; one far from all is no clue.
+  assert.equal(say('Paris', [fly('DFW', day[0])]).place.name, 'Paris, Lamar County, Texas');
+  assert.equal(say('Paris', [fly('CDG', day[0]), fly('ORD', day[0])]).place.name, 'Paris, Île-de-France, France');
+  assert.equal(say('Paris', [fly('DFW', day[0]), fly('ORD', day[0])]).why, 'several');
+  assert.equal(say('Paris', [fly('JFK', day[0])]).place.name, 'Paris, Île-de-France, France');
+  // What was taken for being obvious is no clue for another name.
+  assert.equal(say('Versailles', [], { main: { text: 'Paris' } }).why, 'several');
+  assert.equal(say('Versailles', [], { main: { text: 'Paris, France' } }).place.name, 'Versailles, Île-de-France, France');
+  // A main place too, and a correction kept for it wins.
+  const main = placeDays({ days: day, main: { text: 'Paris', row: 'trip:main' } }).main;
+  assert.deepEqual([main.place.name, main.place.row, main.others.length], ['Paris, Île-de-France, France', 'trip:main', 5]);
+  const texas = main.others.find((o) => /Texas/.test(o.name));
+  assert.equal(placeDays({ days: day, main: { text: 'Paris', key: texas.key, row: 'trip:main' } }).main.place.name, texas.name);
 });
 
 test('a hidden field is never read', () => {

@@ -17533,7 +17533,7 @@ function weatherPlacesOf(ctx, days) {
   const w = ctx.manifest.weather;
   const linked = weatherStopPlaces(ctx, days);
   const rows = w.stops && w.words && w.words.length ? weatherTypedRows(w.words, withoutHiddenCopies(ctx.who, ctx.manifest, ctx.scopeKey, moduleData.list(ctx.manifest.id, ctx.scopeKey, w.stops.prefix)), { hide: ctx.hide, stops: w.stops }) : [];
-  return weatherPlaceDays({ days, linked: linked.days, near: linked.near, rows, main: weatherMainText(ctx) });
+  return weatherPlaceDays({ days, linked: linked.days, near: linked.near, rows, main: weatherMainOf(ctx) });
 }
 // The trip's main place as text, from the module's own stored value: '' when it has none, or when the place field is hidden
 // from this asker (ctx.hide, hiddenFor): the one rule for the module's route and the space's.
@@ -17543,6 +17543,15 @@ function weatherMainText(ctx) {
   const stored = moduleData.get(ctx.manifest.id, ctx.scopeKey, mn.key);
   const text = stored && stored.value && typeof stored.value === 'object' ? stored.value[mn.place] : '';
   return typeof text === 'string' ? text.replace(/\p{Cc}/gu, ' ').trim().slice(0, 80) : '';
+}
+// The main place as weatherPlaceDays takes it: its words and, for a module that keeps one (`main.confirmed`), the town a person
+// confirmed for them and the stored key to keep a correction with.
+function weatherMainOf(ctx) {
+  const mn = ctx.manifest.weather.main;
+  const text = weatherMainText(ctx);
+  if (!text || !mn.confirmed || ctx.hide.includes(mn.confirmed)) return { text };
+  const key = moduleData.get(ctx.manifest.id, ctx.scopeKey, mn.key).value[mn.confirmed];
+  return { text, key: typeof key === 'string' ? key : '', row: mn.key };
 }
 // A main place the town list does not know ("Tuscany", "Yellowstone"), by the place search an enabled module has chosen (Maps'): the
 // places saved there under that very name first, then what the service said a while ago (in memory), then the service. A public
@@ -17625,10 +17634,12 @@ async function weatherMainPlace(ctx, main, count) {
   return { place: { ...place, key: null, from: 'main' }, others: [], credit };
 }
 // The space's place (weatherSpacePick's), found as this asker: as weatherMainPlace. Its own stops and stays help settle a name.
-const weatherPickPlace = (who, pick, spaceId, count) => {
+// Without its `row`: another module's, never the asking module's to correct.
+async function weatherPickPlace(who, pick, spaceId, count) {
   const ctx = { who, manifest: pick.manifest, spaceId, scopeKey: `space:${spaceId}`, hide: hiddenFor(who, pick.manifest, spaceId) };
-  return weatherMainPlace(ctx, weatherPlacesOf(ctx, []).main, count);
-};
+  const found = await weatherMainPlace(ctx, weatherPlacesOf(ctx, []).main, count);
+  return found && { ...found, row: undefined, ...(found.place ? { place: { ...found.place, row: undefined } } : {}) };
+}
 // The credit line: the weather service's, the town list's when a town of it is named, and the place search's when it found the place.
 const weatherCredit = (setup, places) => [setup.credit, places.some((p) => p.key && p.key.startsWith('geonames:')) ? TOWNS_CREDIT : '', ...new Set(places.map((p) => p.credit).filter(Boolean))].filter(Boolean).join(' · ');
 // One ask counts once against the limit of the module the place or the days belong to; over it, a 429 is sent and false answered.

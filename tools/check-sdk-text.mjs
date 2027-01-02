@@ -28,7 +28,7 @@ const text = made.host.util.text;
 
 // host.screen on a stand-in window with no navigator and no matchMedia (as the module checks use): the neutral facts, never a throw
 // (#1858: screenFacts read win.navigator.standalone and crashed check-travel).
-assert.deepEqual({ ...made.host.screen, on: undefined }, { width: 'wide', touch: false, hover: true, installed: false, orientation: 'portrait', on: undefined }, 'host.screen on a window with no navigator or matchMedia reads wide, no touch, not installed');
+assert.deepEqual({ ...made.host.screen, on: undefined, oneRow: undefined }, { width: 'wide', touch: false, hover: true, installed: false, orientation: 'portrait', on: undefined, oneRow: undefined }, 'host.screen on a window with no navigator or matchMedia reads wide, no touch, not installed');
 
 // A module's own word-splitting matcher: in a few lines, a split on whitespace, a lower-case, and a search, filter or query word.
 const OWN_MATCHER = /split\(\s*\/\\s\+\/\s*\)/;

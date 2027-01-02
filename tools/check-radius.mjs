@@ -102,6 +102,7 @@ const ROUND_OK = [
   // The phone's floating bar: the one exception to "no pills", from the phone pictures Thomas took as the direction (GitHub #2362).
   { file: 'public/sdk/system.css', sel: '.sdk-tabbar', why: 'not a circle: the phone\'s bottom bar floats, rounded at both ends (GitHub #2362)' },
   { file: 'public/sdk/system.css', sel: '.sdk-tabbar .sdk-tabbar-tab', why: 'not a circle: the current tab is a soft pill inside that bar (GitHub #2362)' },
+  { file: 'public/sdk/system.css', sel: '.sdk-phone-dock > button', why: 'the Add circle (52px square) and the View pill over the phone\'s bar, from the same pictures (GitHub #2362)' },
   { file: 'public/shared-document.css', sel: '.sd-dot', why: 'a shared page row\'s icon: a solid disc on the timeline (a square box, a true circle)' },
   { file: 'public/sdk/system.css', sel: '.sdk-card-icon', why: 'the card\'s icon: a solid 36px disc (a square box, a true circle)' },
   { file: 'public/style.css', sel: '.layout-picker-step-n', why: 'the layout picker\'s step number: a 24px disc (a square box, a true circle)' },

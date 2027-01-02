@@ -5036,6 +5036,8 @@
     info = result;
     if (result && result.destinationState && typeof result.destinationState === 'object') destinationState = result.destinationState;
     if (env.applyTheme) env.applyTheme(result.theme);
+    if (env.applyFoot) env.applyFoot(result.foot);
+    watchFoot();
     // How the content fills the host's slot (the manifest's `content`): "flush" (edge to edge, a map) or "padded".
     if (result && env.rootElement && (result.content === 'flush' || result.content === 'padded')) env.rootElement.setAttribute('data-content', result.content);
     return result;
@@ -5134,7 +5136,67 @@
     const el = env.rootElement;
     if (el === document.documentElement) return { left: 0, top: 0, w: el.clientWidth || window.innerWidth, h: el.clientHeight || window.innerHeight };
     const r = el.getBoundingClientRect();
-    return { left: r.left, top: r.top, w: el.clientWidth || 400, h: el.clientHeight || 400 };
+    return { left: r.left, top: r.top, w: el.clientWidth || 400, h: (el.clientHeight || 400) - phoneFoot() };
+  }
+
+  // A phone's bar floats over the foot of the module (GitHub #2362): --phone-foot is how much of it the bar, and the buttons over it,
+  // take (style.css; 0 anywhere else, and a frame is told it: 'foot'). The module runs on behind the bar, and here, once for every module,
+  // what reaches its foot is kept clear of it: the area that scrolls there gets that much room under its last line, so it scrolls clear,
+  // and a bar, a field or a control standing on the foot is lifted by it. A module does nothing; one that places a control on its foot by
+  // script, or keeps something else clear, reads var(--phone-foot, 0px).
+  function phoneFoot() { return parseFloat(getComputedStyle(env.rootElement).getPropertyValue('--phone-foot')) || 0; }
+  function watchFoot() {
+    if (typeof ResizeObserver === 'undefined') return;
+    const host = env.rootElement;
+    const GAP = 8; // between the last line, or a lifted bar, and the phone's bar
+    const EDGE = 16; // how near the foot counts as standing on it: the slot's own padding, and a little
+    const kept = new Map(); // element -> { name, own, put }
+    let due = 0;
+    const own = (el, name) => (kept.get(el)?.name === name ? kept.get(el).own : parseFloat(getComputedStyle(el).getPropertyValue(name)) || 0);
+    // What stands on the foot, from the module's own root down: never into what scrolls, a dialog or a menu.
+    function find(el, foot, end, tall, found) {
+      for (const c of el.children) {
+        if (c.matches('dialog, style, script, template, .sdk-menu, .sdk-popover, [hidden]')) continue;
+        const cs = getComputedStyle(c);
+        if (cs.display === 'none') continue;
+        const r = c.getBoundingClientRect();
+        if (!r.height) { find(c, foot, end, tall, found); continue; } // display: contents, or a holder of placed controls
+        if (cs.visibility === 'hidden') continue;
+        const placed = cs.position === 'absolute' || cs.position === 'fixed';
+        const lifted = kept.get(c)?.name === 'margin-bottom' ? kept.get(c).put - kept.get(c).own : 0;
+        if (r.bottom + lifted < end - (placed ? foot : EDGE)) continue;
+        if (r.height + lifted < tall) found.set(c, { name: 'margin-bottom', own: own(c, 'margin-bottom'), add: placed ? foot : foot + GAP });
+        else if (/auto|scroll/.test(cs.overflowY)) found.set(c, { name: 'padding-bottom', own: own(c, 'padding-bottom'), add: foot + GAP });
+        else {
+          const before = found.size;
+          find(c, foot, end, tall, found);
+          const pad = own(c, 'padding-bottom');
+          if (pad && found.size > before) found.set(c, { name: 'padding-bottom', own: pad, add: -pad }); // it runs on behind the bar too
+        }
+      }
+    }
+    function fit() {
+      due = 0;
+      const box = host.getBoundingClientRect();
+      const all = phoneFoot();
+      if (all && !box.height) return; // not shown now: fitted when it is
+      // A module that ends higher up (one of a page's parts, over another) has less of its foot behind the bar, or none.
+      const foot = Math.max(0, all - Math.max(0, document.body.getBoundingClientRect().bottom - box.bottom));
+      const found = new Map();
+      if (foot) find(env.root === document ? document.body : env.root, foot, box.bottom, box.height * 0.4, found);
+      for (const [el, k] of kept) if (found.get(el)?.name !== k.name) { el.style.removeProperty(k.name); kept.delete(el); }
+      for (const [el, f] of found) {
+        const put = f.own + f.add;
+        if (kept.get(el)?.put !== put || !el.style.getPropertyValue(f.name)) el.style.setProperty(f.name, `${put}px`, 'important');
+        kept.set(el, { name: f.name, own: f.own, put });
+      }
+      // What a module draws later is fitted as it comes, before it is painted. Only while there is a bar to clear.
+      if (all && !drawn) { drawn = new MutationObserver(soon); drawn.observe(env.root, { subtree: true, childList: true, attributeFilter: ['class', 'hidden'] }); } else if (!all && drawn) { drawn.disconnect(); drawn = null; }
+    }
+    let drawn = null;
+    const soon = () => { if (!due) due = requestAnimationFrame(fit); };
+    new ResizeObserver(soon).observe(host);
+    host.addEventListener('phone-foot', soon); // a frame was told a new one
   }
 
   // Only one host.menu is ever open at once (per module): { id, cleanup }.
@@ -9396,7 +9458,76 @@
         if (!told && !local) { last = now(); local = watchScreen(tell); }
         return () => { fns.delete(mine); if (!fns.size) stopLocal(); };
       },
+      oneRow,
     };
+  }
+  // host.screen.oneRow() -> off: on a phone, in a space, this module has one row over it (GitHub #2362): the page's, with the space's
+  // name and its phase. The page then draws no title, tools or status line for the module: its view switch is the View button over the
+  // phone's bar, its "+" the round button beside it, its search and filters open from View, and its header actions and its menu are in
+  // More. The bars step aside while the person scrolls down in the module and come back on a small scroll up, at the top, near the end,
+  // while typing and when a sheet opens (public/phone-bars.js decides and moves them). The module changes none of its calls; whatever
+  // scrolls in it is watched here, the page or any area at least half the module's height. Wider, and anywhere but a space's canvas, the call changes nothing.
+  // What is sent of a scroll is a turn, not every frame: { way: 'down' | 'up' | 'top' | 'stay', y, rest }, y from the top, rest left below.
+  let rowOff = null;
+  function oneRow() {
+    if (rowOff) return rowOff;
+    const ask = (on) => { try { Promise.resolve(call('phone.oneRow', { on })).catch(() => {}); } catch (err) { /* no host to ask */ } };
+    const root = env.root;
+    const DOWN = 24; // px one way before it counts, so a shaking finger moves nothing
+    const UP = 12;
+    const TYPES = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="file"])';
+    const OPEN = 'dialog[open], .sdk-menu, .sdk-popover';
+    let on = null; // what scrolled last
+    let last = 0; // where it was
+    let turn = 0; // where the current way began, or was last sent
+    let byHand = false; // a person's own scroll, its glide too; a tap ends it (the module may then scroll by itself)
+    let due = false;
+    const send = (way, y, rest) => { try { Promise.resolve(call('bars.scroll', { way, y, rest })).catch(() => {}); } catch (err) { /* no host to tell */ } };
+    const held = () => [...root.querySelectorAll(OPEN)].some((e) => e.getClientRects().length) || Boolean(root.activeElement && root.activeElement.matches(TYPES));
+    const at = () => {
+      const rest = Math.max(0, on.scrollHeight - on.clientHeight);
+      const y = Math.max(0, Math.min(rest, on.scrollTop)); // iOS pulls past both ends
+      return { y: Math.round(y), rest: Math.round(rest - y) };
+    };
+    const read = () => {
+      due = false;
+      if (!on) return;
+      const { y, rest } = at();
+      const before = last;
+      last = y;
+      if (y === before) return;
+      if (y <= 4) { turn = y; send('top', y, rest); return; }
+      if (!byHand) { turn = y; return; }
+      if ((y > before) !== (before >= turn)) turn = before; // turned round
+      if (y - turn >= DOWN) { turn = y; if (!held()) send('down', y, rest); } else if (turn - y >= UP) { turn = y; send('up', y, rest); } else if (y > before && rest <= 4) send('down', y, rest);
+    };
+    const scrolled = (e) => {
+      const el = e.target === document ? document.scrollingElement : e.target;
+      if (!el || !el.scrollHeight || (el.closest && el.closest('dialog'))) return;
+      if (el !== on) {
+        if (el.clientHeight < rootBox().h / 2 || el.scrollHeight <= el.clientHeight) return; // a short list, or sideways only
+        on = el;
+        last = turn = at().y;
+      }
+      if (!due) { due = true; requestAnimationFrame(read); }
+    };
+    const hand = () => { byHand = true; };
+    // A tap may change what is shown (another view, a filter): with nothing left above it, the bars belong back.
+    const tapped = () => {
+      byHand = false;
+      setTimeout(() => { if (on && (!on.isConnected || at().y <= 4)) send('top', 0, 0); }, 400);
+    };
+    const focused = (e) => { const t = e.target; if (t && t.matches && (t.matches(TYPES) || t.closest('dialog'))) send('stay', 0, 0); };
+    const wired = [['scroll', scrolled], ['touchmove', hand], ['wheel', hand], ['keydown', hand], ['click', tapped], ['focusin', focused]];
+    for (const [type, fn] of wired) root.addEventListener(type, fn, { capture: true, passive: true });
+    ask(true);
+    rowOff = () => {
+      for (const [type, fn] of wired) root.removeEventListener(type, fn, { capture: true });
+      rowOff = null;
+      send('stay', 0, 0);
+      ask(false);
+    };
+    return rowOff;
   }
   host.screen = makeScreen();
 
@@ -10006,6 +10137,10 @@
     // the theme (var(--bg), var(--text) ...).
     // The page leaves out a role the theme doesn't set, so a name set last time and missing now is removed.
     let themed = new Set();
+    const applyFoot = (px) => { // the phone's bar over this frame's foot (--phone-foot), which the page cannot pass on by inheriting
+      document.documentElement.style.setProperty('--phone-foot', `${Number(px) || 0}px`);
+      document.documentElement.dispatchEvent(new Event('phone-foot'));
+    };
     const applyTheme = (theme) => {
       if (!theme) return;
       const style = document.documentElement.style;
@@ -10019,6 +10154,7 @@
       rootElement: document.documentElement,
       elementAt: (pt) => document.elementFromPoint(pt.x, pt.y),
       applyTheme,
+      applyFoot,
       // An editor window's top layer is this frame's own, so the host lifts the whole frame over the canvas while one
       // is open (plan-editor-window.md, "A module in a sandboxed frame").
       lift: (open, size, height) => call('editor.lift', { open: Boolean(open), size, height }),
@@ -10046,6 +10182,7 @@
         }
       } else if (m.event) {
         if (m.event === 'theme') applyTheme(m.data);
+        if (m.event === 'foot') applyFoot(m.data);
         built.emit(m.event, m.data);
       }
     });

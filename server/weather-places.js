@@ -4,9 +4,11 @@
 //
 // A day's place, in order: its first stop linked to a saved place, then the module's typed rows in the order it declares them
 // (`weather.words`: a stay, a stop, the day's last journey), then the main place. Words nobody knows are passed over for the next
-// row; words that fit several towns stop the day there, unless the trip itself says which one: the one nearest to a place that is
-// already certain (a linked place, an airport, a confirmed town, words that fit one town only), within 300 km. When two certain
-// places point at different towns, nothing is settled and the day asks.
+// row. Words that fit several towns are settled by the trip itself first: the one nearest to a place that is already certain (a
+// linked place, an airport, a confirmed town, words that fit one town only), within 300 km. When the trip
+// says nothing, or its places point at different towns of which this is one, the town far bigger than all the others is taken
+// (Paris, France; Thomas, 2027-01-02; obvious() below); towns of comparable size still ask. Either way the others are
+// answered too, so a person can say "not this one".
 //
 // It names a town. It never says that an address is right: only its town was matched.
 'use strict';
@@ -15,6 +17,9 @@ const towns = require('./towns');
 const { airport } = require('./airports');
 
 const NEAR_KM = 300; // a starting value, to tune
+// A town is the obvious one of its name when it has at least this many people and at least this many times as many as any other.
+const OBVIOUS_PEOPLE = 100000;
+const OBVIOUS_TIMES = 10;
 const MAX_OTHERS = 5;
 const MAX_ROWS = 500;
 const KINDS = ['stay', 'stop', 'journey'];
@@ -52,6 +57,18 @@ function typedRows(declared, rows, { hide = [], stops = {} } = {}) {
 const fromTown = (t, all) => ({ lat: t.lat, lon: t.lon, key: t.key, name: towns.labels(all)[all.indexOf(t)] });
 const othersOf = (all, but) => { const names = towns.labels(all); return all.map((t, i) => ({ key: t.key, name: names[i] })).filter((t) => t.key !== (but && but.key)).slice(0, MAX_OTHERS); };
 
+// The town so much bigger than the others of its name that it is the one meant, or null. Paris has 30 times the people of the
+// next; the two Highlands in Indiana differ five times over, and ask. A town that only has the name in another language or as a former name
+// (Lomé is one "Rome") is no rival to a big one really called that, unless it is itself that much bigger.
+function obvious(several, which) {
+  const called = (t) => towns.fold(t.name) === towns.fold(which);
+  const own = several.filter(called);
+  const far = (t, others) => t.people >= OBVIOUS_PEOPLE && others.every((o) => o === t || t.people >= OBVIOUS_TIMES * o.people);
+  const big = own[0]; // the most people first, as the list answers
+  if (big && far(big, own) && several.every((o) => o.people < OBVIOUS_TIMES * big.people)) return big;
+  return far(several[0], several) ? several[0] : null;
+}
+
 // What a row's words say by themselves: { place, others, certain: true }, { several: [towns], which } or null (nothing known).
 function readWords({ code = '', texts = [], key = '' }) {
   const confirmed = key ? towns.byKey(key) : null;
@@ -70,31 +87,36 @@ function readWords({ code = '', texts = [], key = '' }) {
   return null;
 }
 
-// Which of several towns the certain places point at, or null when none is near enough or they disagree.
-function settle(several, certain) {
-  let pick = null;
+// Which of several towns is meant, or null when the day must ask. The certain places are read first: each points at the nearest of
+// the towns within 300 km. When they all point at one, it is that. When they differ, or none is near, it is the obvious one, if there
+// is one and (when they differ) one of them points at it: a flight to Paris and the flight home to Chicago is Paris, France, not Illinois.
+function settle(several, which, certain) {
+  const pointed = new Set();
   for (const c of certain) {
     let near = null;
     let best = NEAR_KM;
     for (const t of several) { const d = towns.km(c, t); if (d <= best) { best = d; near = t; } }
-    if (near && pick && near !== pick) return null;
-    pick = near || pick;
+    if (near) pointed.add(near);
   }
-  return pick;
+  if (pointed.size === 1) return [...pointed][0];
+  const big = obvious(several, which);
+  return big && (!pointed.size || pointed.has(big)) ? big : null;
 }
 
 // Each day's place. `days`: the days wanted; `linked`: Map(day -> { lat, lon, name }) of the days' own linked places; `near`: every
-// linked place of the plan ([{ lat, lon }]); `rows`: typedRows(); `main`: the main place's words.
+// linked place of the plan ([{ lat, lon }]); `rows`: typedRows(); `main`: the main place, { text, key? (the town a person confirmed),
+// row? (the stored key a correction is kept with) }.
 // -> { days: Map(day -> { place, others } | { several, ... } | { needsMain, words }), main } where `main` is null (no words),
 // { place, others }, { why: 'several', ... } or { why: 'notFound' }. The caller puts the main place in where a day `needsMain`.
-function placeDays({ days, linked = new Map(), near = [], rows = [], main = '' }) {
+function placeDays({ days, linked = new Map(), near = [], rows = [], main = {} }) {
   const read = new Map(rows.map((r) => [r, readWords(r)]));
-  const mainRead = main.length > 1 ? readWords({ texts: [main] }) : null;
+  const mainText = main.text || '';
+  const mainRead = mainText.length > 1 ? readWords({ texts: [mainText], key: main.key }) : null;
   const certain = [...near, ...linked.values(), ...[...read.values(), mainRead].filter((x) => x && x.certain).map((x) => x.place)];
   const settled = (got, from, row) => {
     const where = { from, ...(row ? { row } : {}) };
     if (got.certain) return { place: { ...got.place, ...where }, others: got.others };
-    const t = settle(got.several, certain);
+    const t = settle(got.several, got.which, certain);
     if (t) return { place: { ...fromTown(t, got.several), ...where }, others: othersOf(got.several, t) };
     return { why: 'several', which: got.which, ...where, others: othersOf(got.several) };
   };
@@ -111,8 +133,8 @@ function placeDays({ days, linked = new Map(), near = [], rows = [], main = '' }
     const hit = inTurn.find((r) => read.get(r));
     out.set(day, hit ? settled(read.get(hit), hit.from, hit.row) : { needsMain: true, words: inTurn.length > 0 });
   }
-  const mainOut = main.length > 1 ? (mainRead ? settled(mainRead, 'main') : { why: 'notFound' }) : null;
+  const mainOut = mainText.length > 1 ? (mainRead ? settled(mainRead, 'main', main.row) : { why: 'notFound' }) : null;
   return { days: out, main: mainOut };
 }
 
-module.exports = { typedRows, placeDays, KINDS, NEAR_KM, MAX_OTHERS };
+module.exports = { typedRows, placeDays, KINDS, NEAR_KM, MAX_OTHERS, OBVIOUS_PEOPLE, OBVIOUS_TIMES };
