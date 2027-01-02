@@ -285,8 +285,8 @@
   }
 
   // --- who owes whom -------------------------------------------------------------------------------------------------
-  // A cost with an actual amount and a payer was paid by one person and is shared by the people in `sharedBy` (everyone in
-  // the space when it names nobody). Returns each person's paid, share and net (positive: owed money), the total, and the
+  // A cost with an actual amount and a payer was paid by one person and is shared by the people in `sharedBy` (everyone
+  // in `people` when it names nobody: the travelers of a trip, else everyone in the space; with nobody there it counts in the total only). Returns each person's paid, share and net (positive: owed money), the total, and the
   // fewest payments that settle it. Amounts are in the space's one currency, rounded to cents: an amount that does not
   // divide evenly leaves the extra cents with the first people, so shares always add up to what was paid.
   function balances(costs, people) {
@@ -297,9 +297,9 @@
     for (const c of costs) {
       if (!c.actual || !c.paidBy) continue;
       const among = (c.sharedBy && c.sharedBy.length ? c.sharedBy : keys).filter(Boolean);
-      if (!among.length) continue;
       const amount = toCents(c.actual);
       total += amount;
+      if (!among.length) continue;
       paid[c.paidBy] = (paid[c.paidBy] || 0) + amount;
       const each = Math.floor(amount / among.length);
       let rest = amount - each * among.length;

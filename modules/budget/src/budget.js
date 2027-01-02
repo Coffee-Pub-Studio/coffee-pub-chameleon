@@ -68,6 +68,7 @@
   const state = {
     costs: new Map(), // id -> { cost, version }
     people: [], // [{ key, name }]
+    sharers: [], // those a cost that names nobody is shared by: the travelers of a trip, else everyone
     cats: DEFAULT_CATS,
     target: host.space() && host.space().budget ? host.space().budget : null, // { amount?, currency? } or null
     canTarget: false, // may this person change the target (owner, admin, a moderator of this space)
@@ -85,6 +86,9 @@
     withheld: 0, // priced objects the server left out because this person may not read their module
     editing: null, // { id | null, version, opened, conflict }
   };
+  // The flag that says who shares a cost (plan-space-roles.md, step 6), when this space's template declares it.
+  const SHARER = 'traveler';
+  const sharerFlag = () => (((host.space && host.space()) || {}).flags || []).find((f) => f.key === SHARER) || null;
   const nameOf = (key) => (state.people.find((p) => p.key === key) || {}).name || '';
   const nameOrLeft = (key) => nameOf(key) || 'Someone who left';
   const ownCosts = () => [...state.costs.values()].map((x) => x.cost);
@@ -541,14 +545,14 @@
 
   // --- Settle up ----------------------------------------------------------------------------------------------------------
   function renderSettle() {
-    const b = balances(costs(), state.people.map((p) => p.key));
+    const b = balances(costs(), state.sharers.map((p) => p.key));
     const label = (key) => nameOrLeft(key);
     $('payments').replaceChildren(...(b.payments.length ? b.payments.map((p) => {
       const el = clone('tpl-payment');
       fill(el, { text: `${label(p.from)} pays ${label(p.to)}`, amount: money(p.amount) });
       return el;
     }) : [Object.assign(document.createElement('p'), { className: 'hint', textContent: b.total ? 'Everyone is square. Nobody owes anything.' : 'Nothing to settle yet: no cost has an amount paid.' })]));
-    const keys = [...new Set([...state.people.map((p) => p.key), ...Object.keys(b.paid), ...Object.keys(b.share)])];
+    const keys = [...new Set([...state.sharers.map((p) => p.key), ...Object.keys(b.paid), ...Object.keys(b.share)])];
     $('people-rows').replaceChildren(...keys.map((k) => {
       const el = clone('tpl-person');
       const net = b.net[k] || 0;
@@ -556,7 +560,10 @@
       slot(el, 'net').classList.add(net > 0 ? 'owed' : net < 0 ? 'owes' : 'square');
       return el;
     }));
-    fill(root.querySelector('#view-settle'), { 'settle-note': 'Counts the costs that have an amount paid and a person who paid. A cost is shared by everyone unless it says who shares it.' });
+    // Who has no share of a cost that names nobody is said, so a split that changed with the people is never a surprise.
+    const flag = sharerFlag();
+    const out = state.people.filter((p) => !state.sharers.some((s) => s.key === p.key)).map((p) => p.name);
+    fill(root.querySelector('#view-settle'), { 'settle-note': `Counts the costs that have an amount paid and a person who paid. A cost is shared by ${flag ? `all ${flag.many}${out.length ? ` (not ${out.join(', ')})` : ''}` : 'everyone'} unless it says who shares it.` });
   }
 
   // --- the window around it: add, status line, the strip --------------------------------------------------------------------
@@ -580,7 +587,8 @@
 
   // --- the cost, in the editor window ---------------------------------------------------------------------------------------
   const editorError = (text) => { $('f-error').textContent = text; $('f-error').hidden = !text; };
-  const sharedChosen = () => [...$('f-shared').querySelectorAll('input:checked')].map((i) => i.value);
+  let sharedPick = null;
+  const sharedChosen = () => (sharedPick ? sharedPick.get() : []);
   const formSnapshot = () => JSON.stringify([$('f-title').value, $('f-planned').value, $('f-actual').value, $('f-category').value, $('f-date').value, $('f-payer').value, sharedChosen(), $('f-billable').checked, $('f-notes').value]);
   const formDirty = () => Boolean(state.editing && state.editing.opened !== undefined && !state.editing.readOnly && state.editing.opened !== formSnapshot());
   const dates = { current: null };
@@ -611,16 +619,13 @@
     $('f-category').value = known ? shown.category : 'other';
     $('f-date').value = shown.date;
     const people = [...state.people];
-    for (const k of [shown.paidBy, ...shown.sharedBy]) if (k && !people.some((p) => p.key === k)) people.push({ key: k, name: 'Someone who left' });
+    if (shown.paidBy && !people.some((p) => p.key === shown.paidBy)) people.push({ key: shown.paidBy, name: 'Someone who left' });
     $('f-payer').replaceChildren(...[{ key: '', name: 'Nobody yet' }, ...people].map((p) => Object.assign(document.createElement('option'), { value: p.key, textContent: p.name })));
     $('f-payer').value = shown.paidBy;
-    $('f-shared').replaceChildren(...people.map((p) => {
-      const el = clone('tpl-check');
-      el.querySelector('input').value = p.key;
-      el.querySelector('input').checked = shown.sharedBy.includes(p.key);
-      fill(el, { name: p.name });
-      return el;
-    }));
+    if (sharedPick) sharedPick.destroy();
+    sharedPick = host.ui.peoplePicker($('f-shared'), { people: state.people, value: shown.sharedBy, flag: SHARER, name: 'Shared by', gone: 'Someone who left' });
+    const flag = sharerFlag();
+    $('f-shared-note').textContent = flag ? `Leave everyone unticked to share it between all ${flag.many}.` : 'Leave everyone unticked to share it with everyone.';
     $('f-billable').checked = shown.billable === true;
     state.editing.billable = shown.billable === true;
     showBillable();
@@ -799,13 +804,22 @@
   } catch (err) { /* the default */ }
   viewSwitch = host.ui.viewSwitch({ id: 'view', label: 'View', options: VIEW_OPTIONS(), value: state.view === 'settle' ? 'overview' : state.view, onChange: showView });
   let wired = false; // the timers and listeners are set once, however many times it is tried
+  // Reads who is here and who shares; resolves true when either changed. A failed read keeps what was there.
+  async function loadPeople() {
+    let read;
+    try { read = await Promise.all([host.people(), host.people({ flag: SHARER })]); } catch (err) { return false; }
+    const before = JSON.stringify([state.people, state.sharers]);
+    [state.people, state.sharers] = read;
+    return JSON.stringify(read) !== before;
+  }
+  const lookPeople = () => loadPeople().then((moved) => { if (moved && state.loaded) render(); });
   async function load() {
     $('msg').hidden = true;
     $('loading').hidden = true;
     $('app').hidden = false;
     try {
-      const [people, settings, canTarget] = await Promise.all([
-        host.people().catch(() => []),
+      const [, settings, canTarget] = await Promise.all([
+        loadPeople(),
         host.settings.get().catch(() => null),
         host.budget ? host.budget.can().catch(() => false) : false,
         loadCosts(),
@@ -813,7 +827,6 @@
         lookReaders(),
       ]);
       loadLinks().catch(() => {});
-      state.people = people;
       state.cats = cleanCategories(settings && settings.categories);
       state.canTarget = canTarget === true;
       if (host.space() && host.space().budget) state.target = host.space().budget;
@@ -824,8 +837,8 @@
         wired = true;
         host.settings.onChange((v) => { state.cats = cleanCategories(v && v.categories); if (state.loaded) render(); });
         const pullTimer = setInterval(() => { if (!host.rootElement.isConnected) clearInterval(pullTimer); else if (!document.hidden) { refreshPulled(); lookReaders(); } }, 30000);
-        window.addEventListener('focus', () => { refreshPulled(); lookReaders(); });
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshPulled(); lookReaders(); } });
+        window.addEventListener('focus', () => { refreshPulled(); lookReaders(); lookPeople(); });
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshPulled(); lookReaders(); lookPeople(); } });
       }
       if (state.openWanted) { const f = state.openWanted; state.openWanted = null; f(); }
     } catch (err) {

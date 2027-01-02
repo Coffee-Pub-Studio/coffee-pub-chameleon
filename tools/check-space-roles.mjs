@@ -13,7 +13,7 @@
  *   6. a stored moderator tick from before levels still moderates after a start;
  *   8. the levels' words are the space's template's (step 4): in a trip, on a refusal and on a notice; outside one an account is a
  *      "member" even where Travel is the environment's template; an invite link puts a person in at each space's "New people join as";
- *   7. flags (step 5): what a template may declare; everyone who joins has an `on: "joining"` flag until unticked and an agent never;
+ *   7. flags (step 5): what a template may declare; everyone who joins has an `on: "joining"` flag until unticked, a visitor only once ticked and an agent never;
  *      owners and that space's moderators tick them, nobody else; they change no right; a template switch hides and restores them.
  * No network beyond localhost, no LiveKit: whether a visitor is heard on a call is not checked here.
  */
@@ -394,7 +394,14 @@ try {
     ok(await as(T.mia)('PATCH', `/api/users/${agent.key}/spaces/${C}`, { member: true }), 'works in the trip');
     const start = await flagsOf(C);
     const agentName = Object.keys(start).find((name) => !['admin', 'mona', 'mia', 'vera'].includes(name));
-    for (const name of ['mona', 'mia', 'vera']) assert.deepEqual(start[name], T1, `${name} travels until unticked, whatever the level`);
+    for (const name of ['mona', 'mia']) assert.deepEqual(start[name], T1, `${name} travels until unticked`);
+    assert.deepEqual(start.vera, [], 'a visitor only looks, so she does not travel until ticked');
+    ok(await level('vera', C, 'member'), 'vera made a member');
+    assert.deepEqual((await flagsOf(C)).vera, T1, 'travels');
+    ok(await level('vera', C, 'visitor'), 'and a visitor again');
+    assert.deepEqual((await flagsOf(C)).vera, [], 'does not');
+    ok(await tick('vera', { traveler: true }, T.mona), 'a moderator ticks her');
+    assert.deepEqual((await flagsOf(C)).vera, T1, 'a ticked visitor travels');
     assert.ok(agentName, 'the agent is among the people');
     assert.deepEqual(start[agentName], [], 'and never travels');
     assert.deepEqual(Object.values(await flagsOf(D)).flat(), [], 'a template with no flags gives nobody one');
@@ -403,6 +410,13 @@ try {
     const context = async (id) => ok(await as(T.mia)('GET', `/api/modules/todo/context?scope=space&space=${id}`), 'context').space.flags;
     assert.deepEqual([await context(C), await context(D)], [words, []], 'host.space().flags');
     assert.deepEqual(ok(await as(T.mia)('GET', `/api/spaces/${C}/look`), 'look').look.flags, words, 'and the pages read them in the look');
+
+    // host.people({ flag }): only those who have it on, and everyone where the template does not declare it
+    const sdk = fs.readFileSync(path.join(ROOT, 'public', 'sdk', 'host.js'), 'utf8');
+    const ask = new Function('call', 'info', `return ${/\n {4}people: (async \(o\) => \{\n[\s\S]*?\n {4}\}),\n/.exec(sdk)[1]};`);
+    const two = [{ key: 'a', flags: T1 }, { key: 'b', flags: [] }];
+    const asked = async (flags, o) => (await ask(async () => two, { space: { flags } })(o)).map((p) => p.key).join();
+    assert.deepEqual([await asked(words), await asked(words, { flag: 'traveler' }), await asked([], { flag: 'traveler' })], ['a,b', 'a', 'a,b'], 'host.people');
 
     const rights = async () => ok(await as(T.vera)('GET', '/api/me'), 'me').user.spaces[C].effective;
     const before = await rights();
@@ -435,7 +449,9 @@ try {
     ok(await as(admin)('DELETE', `/api/spaces/${C}/members/${key.vera}`), 'vera is taken off');
     const now = ok(await as(admin)('GET', `/api/spaces/${C}`), 'space').space.members;
     ok(await as(admin)('PATCH', `/api/spaces/${C}`, { members: [...now, key.vera] }), 'and added again');
-    assert.deepEqual((await flagsOf(C)).vera, T1, 'she travels like anyone who joins');
+    assert.deepEqual((await flagsOf(C)).vera, [], 'a visitor who comes back is one still, so she does not travel');
+    ok(await level('vera', C, 'member'), 'until an owner makes her a member');
+    assert.deepEqual((await flagsOf(C)).vera, T1, 'and the old untick is gone');
   });
 
   await test('8. an invite link puts a new person in at each space\'s "New people join as", and not as having joined on their own', async () => {
