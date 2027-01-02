@@ -5162,6 +5162,7 @@ const AGE_SAY = Object.freeze({
   held: "You can come in once your parent or guardian agrees.",
   closed: 'This account is closed.',
   agent: "The person this agent belongs to can't use their account now.",
+  setup: "The person who connected this agent can't use their account now.",
 });
 // Why this account may not go on for its age, { error, bornRequired | held }, or null; for an ordinary agent, why its person may not.
 function ageStop(given) {
@@ -5170,9 +5171,9 @@ function ageStop(given) {
   const connectedBy = given.agent === true && given.kind === 'setup' ? store.userByKey(currentEnvironment().tokens.wayInOf(given.key)?.madeBy || given.madeBy) : null;
   const user = isOrdinaryAgent(given) ? personOf(given) : connectedBy || given;
   const standing = user ? ageStanding(user) : 'closed';
-  if (standing === 'unknown') return { error: user === given ? AGE_SAY.ask : AGE_SAY.agent, bornRequired: true };
+  if (standing === 'unknown') return { error: user === given ? AGE_SAY.ask : connectedBy ? AGE_SAY.setup : AGE_SAY.agent, bornRequired: true };
   if (user && !store.isHeld(user)) return null;
-  return { error: user !== given ? AGE_SAY.agent : standing === 'closed' ? AGE_SAY.closed : AGE_SAY.held, held: true };
+  return { error: user !== given ? (connectedBy ? AGE_SAY.setup : AGE_SAY.agent) : standing === 'closed' ? AGE_SAY.closed : AGE_SAY.held, held: true };
 }
 const AGE_SHUT = new Set(['GET /agree', 'POST /api/agreements/accept']);
 const AGE_OPEN = new Set(['GET /birth-date', 'GET /api/me/birth-date', 'POST /api/me/birth-date']);
@@ -8044,7 +8045,7 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   // says `demo: true` again, as the admin; where a birth date is asked, any other new login or password is for a person: the mark goes,
   // and they are asked at their next sign-in.
   const changed = store.userByKey(req.params.key);
-  const keepsDemo = (req.body || {}).demo === true && changed?.demo === true && currentUser(req).role === 'admin';
+  const keepsDemo = (req.body || {}).demo === true && password !== undefined && changed?.demo === true && currentUser(req).role === 'admin';
   if ((req.body || {}).demo !== undefined && !keepsDemo) return res.status(400).json({ error: "demo can't be changed here" });
   // An agent belongs to the person who made it, for good (plan-agent-owners.md).
   if ((req.body || {}).onBehalfOf !== undefined) return res.status(400).json({ error: 'An agent belongs to the person who connected it, and that can\'t change.' });

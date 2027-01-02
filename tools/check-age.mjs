@@ -422,9 +422,9 @@ await test('a date is given once: what is no date, 18 or over goes on, and it is
     const r = await answer(people.mona, born);
     assert.deepEqual([r.status, r.json], [400, { error, bornRequired: true }]);
   }
-  for (const bearer of people.olinTokens) { // his own agent and the set-up agent he connected wait for his answer
+  for (const [i, bearer] of people.olinTokens.entries()) { // his own agent and the set-up agent he connected wait for his answer
     const r = await call('GET', '/api/agent/me', { bearer });
-    assert.deepEqual([r.status, r.json], [403, { error: "The person this agent belongs to can't use their account now.", bornRequired: true }]);
+    assert.deepEqual([r.status, r.json], [403, { error: `The person ${i ? 'who connected this agent' : 'this agent belongs to'} can't use their account now.`, bornRequired: true }]);
   }
   for (const who of ['admin', 'olga', 'olin', 'mona']) assert.deepEqual(ok(await answer(people[who], AGE.adult)), { state: 'ok', born: AGE.adult });
   const again = await answer(people.mona, AGE.teen);
