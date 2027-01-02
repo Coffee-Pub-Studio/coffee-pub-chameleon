@@ -278,7 +278,7 @@ function onSection(id) {
   showAgent();
   if (was === 'ai' && id !== 'ai') leaveAiTab();
   if (id === 'ai') showAi();
-  if (id === 'email') mailForm.load();
+  if (id === 'email' && was !== id) mailForm.load(); // opening its address again keeps what is typed
   if (id === 'connections') connections.load();
   if (id === 'template') showTplPart(want.tpl ? want.tpl.part : tplPart, want.tpl ? want.tpl.id : tplId);
   if (id === 'about') showCredits();

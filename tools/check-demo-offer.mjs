@@ -186,7 +186,7 @@ try {
   assert.equal((await call('PATCH', 'eps', `/api/users/${mia.json.user.key}/spaces/${realId}`, { level: 'moderator' }, epsOwner)).status, 200);
   const refusedMod = await ask('eps', { demo: 'travel', modules: ['todo', 'polls'] });
   assert.equal(refusedMod.status, 409, refusedMod.text);
-  assert.equal(refusedMod.json.error, 'The demo person "mia" is a moderator of "Real Trip", a real trip, so the demo is not loaded. Take away their moderator tick there, or remove the account first.');
+  assert.equal(refusedMod.json.error, 'The demo person "mia" is a trip leader of "Real Trip", a real trip, so the demo is not loaded. Take away their trip leader tick there, or remove the account first.');
   await unchanged('eps', epsBefore, 'a moderator of a real space');
   assert.equal((await call('POST', 'eps', '/api/login', { login: 'mia', password: OWNER_PASSWORD })).status, 200, 'her old password still works');
   // Not a moderator of the real space any more, and a moderator of a demo space (the marker): the load goes through.

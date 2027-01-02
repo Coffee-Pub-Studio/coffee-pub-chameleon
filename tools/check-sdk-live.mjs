@@ -459,7 +459,7 @@ const personTint = new Function(`${tintSrc[0]}; return personTint;`)();
   ok(!/addEventListener\('load', \(\) => live\.reset\(\)\)/.test(mh), 'and not on the frame\'s load event, which comes after the page\'s scripts subscribed');
   ok(/live\.destroy\(\);/.test(mh) && /window\.removeEventListener\('pagehide', onPageHide\)/.test(mh), 'unmounting leaves');
   ok(/\.\.\.live\.handlers,/.test(mh) && /live: live\.state\(\),/.test(mh), 'the calls are the bridge\'s, and the hello says the state');
-  ok(/createStreamHub\(\{ passFor \}\)/.test(mh) && /onPass: setGuestPass/.test(mh), 'the guest\'s pass rides the hub and the relay');
+  ok(/createStreamHub\(\{ passFor(?:, onRefused: [^\n]*)? \}\)/.test(mh) && /onPass: setGuestPass/.test(mh), 'the guest\'s pass rides the hub and the relay');
   ok(/setGuestPass\(guestToken, guestPass\)/.test(read('public/space.js')), 'the space page hands the guest\'s pass to the module host');
   ok(JSON.parse(read('package.json')).scripts.check.includes('node tools/check-sdk-live.mjs'), 'npm run check runs this check');
   // The product host (BASE_DOMAIN) lets the design system pages load only the app files on its list; module-host.js imports
