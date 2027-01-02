@@ -6555,6 +6555,49 @@ body.chat-window {
     display: flex; /* the space bar's grid (two zones) is a row of tabs here */
   }
 
+  /* One top row (GitHub #2362; space.js syncPhoneRows), while the module shown asks for it (host.screen.oneRow): the menu button with the
+     space's name and the phase in small words under it, and Search. The logo, light or dark, the bell and the phases' line leave the bar
+     (More has them), and the module's title, tools and status line are not drawn: its views and its "+" are the buttons over the tab bar
+     (.sdk-phone-dock), the rest is in More. Its tools' row comes back with Find and filter (.is-finding). */
+  body.in-space.phone-one-row > .topbar > :is(.nav-left, .sdk-strip),
+  body.in-space.phone-one-row > .topbar :is(.nav-bell, .nav-theme-mode),
+  body.in-space.phone-one-row .mf[data-one-row] > .mf-titlebar,
+  body.in-space.phone-one-row .mf[data-one-row]:not(.is-finding) > :is(.mf-toolbar, .mf-status) {
+    display: none;
+  }
+
+  body.in-space.phone-one-row > .topbar {
+    flex-wrap: nowrap;
+    border-bottom-color: transparent;
+    background: var(--bg);
+  }
+
+  body.in-space.phone-one-row > .topbar > .nav-toggle-named {
+    height: 52px;
+    gap: var(--space-3);
+  }
+
+  /* The room the buttons over the bar take from the foot of the module: a module in the page leaves it under the last thing it scrolls. */
+  body.in-space.phone-one-row .mf[data-one-row] {
+    --phone-foot: 68px;
+  }
+
+  /* The bars away while that module is read (phone-bars.js measures, sets these and slides them): the top row up to a thin line,
+     the tab bar and the buttons over it off the foot. */
+  body.in-space.bars-away > .topbar {
+    position: relative; /* not sticky, which would hold it on the screen */
+    margin-top: calc(-1 * var(--bars-up));
+    border-bottom-color: var(--edge-hairline);
+  }
+
+  body.in-space.bars-away > .subnav.sdk-tabbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: translateY(var(--bars-slide));
+  }
+
   /* Every tab is a child of the bar: the zones, the chooser and its list hold none of their own, so the tabs share the
      bar's width alike (nav-bar.js counts them in slots of TAB_MIN) and take the order below. */
   body.in-space .sdk-tabbar > :is(.nav-left, .nav-right),
@@ -11565,6 +11608,33 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--header-text);
+  }
+
+  /* The name over the small words under it (setMenuNav's `note`). */
+  .topbar > .nav-toggle-named > .nav-toggle-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .nav-toggle-words > .nav-toggle-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--header-text);
+    font-size: var(--text-18);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-title);
+  }
+
+  .nav-toggle-words > .nav-toggle-note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-size: var(--text-12);
+    line-height: var(--leading-title);
   }
 }
 /* space-nav:end */

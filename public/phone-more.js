@@ -6,8 +6,11 @@
 //           in it now
 //   who     { count, title, list() }: how many are here, the list's heading and the list of them as an element; null for none
 //   spaces  the other spaces as the left column has them (primary-nav.js, columnSpaces), or null for none
-//   actions the bar's folded tools, [{ icon, label, pick() }]
+//   module  { title, note, items } for a module with one top row (host.screen.oneRow): its actions, as the shared menu's entries
+//           (host-menu.js), first in the sheet; null for none
+//   actions the bar's folded tools and what left the top bar, [{ icon, label, hint?, pick() }]
 import { openBottomSheet } from '/bottom-sheet.js';
+import { openHostMenu } from '/host-menu.js';
 import { drawSpaceMark, needCount, needsWords } from '/space-card.js';
 
 const LEAD = ['builtin:chat', 'builtin:conference', 'who'];
@@ -19,7 +22,7 @@ export function moreOrder(keys) {
 // What a space's row says of it: a call live or how many are late, else how many need the person, else when they were there last. Pure.
 export const spaceLine = (p) => p.status || (needCount(p) ? needsWords(needCount(p)) : '') || p.seen || '';
 
-export function openPhoneMore({ opener, title, tabs = [], who = null, spaces = null, actions = [], words, onSpace, onAllSpaces }) {
+export function openPhoneMore({ opener, title, module = null, tabs = [], who = null, spaces = null, actions = [], words, onSpace, onAllSpaces }) {
   const doc = opener.ownerDocument;
   const el = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const icon = (name) => { const i = el('i', `${name.includes(' ') ? name : `fa-solid fa-${name}`} fa-fw`); i.setAttribute('aria-hidden', 'true'); return i; };
@@ -52,6 +55,20 @@ export function openPhoneMore({ opener, title, tabs = [], who = null, spaces = n
   };
   const heading = (text) => el('h3', 'sdk-menu-heading', text);
   const body = [];
+  if (module?.items.length) {
+    body.push(heading(module.title));
+    if (module.note) body.push(el('p', 'sdk-bottom-sheet-note', module.note));
+    for (const it of module.items) {
+      if (it.heading) body.push(heading(it.heading));
+      if (it.heading || it.divider) continue;
+      // An entry with entries of its own opens them in the shared menu.
+      const b = row(icon(it.icon || 'circle'), it.label, it.hint || '', it.items ? () => openHostMenu(opener, it.items) : it.onPick);
+      if (it.danger) b.classList.add('danger');
+      b.disabled = Boolean(it.disabled);
+      if (typeof it.checked === 'boolean') b.setAttribute('aria-pressed', String(it.checked));
+      body.push(b);
+    }
+  }
   if (all.length) body.push(heading('Other tools here'), grid);
   if (spaces) {
     body.push(heading(words.otherSpaces));
@@ -61,7 +78,7 @@ export function openPhoneMore({ opener, title, tabs = [], who = null, spaces = n
   if (actions.length) {
     const line = el('div', 'sdk-menu-sep');
     line.setAttribute('role', 'separator');
-    body.push(line, ...actions.map((a) => row(icon(a.icon), a.label, '', a.pick)));
+    body.push(line, ...actions.map((a) => row(icon(a.icon), a.label, a.hint || '', a.pick)));
   }
   sheet = openBottomSheet({ opener, title, body });
   return sheet;

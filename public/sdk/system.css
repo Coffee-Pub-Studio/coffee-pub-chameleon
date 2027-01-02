@@ -8433,7 +8433,8 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
    in the bar a tab too (More; an aside's Back and Leave: their icon is the box, their short word the label).
    Bar     --tabbar-h (60px, style.css), fully rounded, a panel with a hairline and a soft shadow, the page's colour around it: 12px at
            the sides (or the phone's own side inset), and under it the home indicator's or Android's own inset, at least 8px. It takes
-           its place in the page's column (nothing scrolls under it). 4px of padding, the tabs 4px apart.
+           its place in the page's column (nothing scrolls under it); while a module that asks is scrolled down it is off the foot
+           (phone-bars.js, style.css .bars-away). 4px of padding, the tabs 4px apart.
    Tab     flex 1, at least 56px (--tabbar-min; TAB_MIN in nav-bar.js), a 20px icon in a 24 by 24 box over an 11px label, 4px apart, a
            50px target. Rest: the muted text; hover 10%, pressed 16%; current: a soft pill (the neutral wash) with the label and icon in the
            text colour (weight stays 500, so no tab changes width). Focus: 2px inside the tab.
@@ -8584,6 +8585,17 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 @media (prefers-reduced-motion: reduce) {
   .sdk-tabbar .sdk-tabbar-tab { transition: none; }
 }
+/* ---- the buttons over the bar (public/phone-dock.js): the module's "+" and its views, at the right, 8px over the bar ---- */
+.sdk-phone-dock { position: absolute; right: 0; bottom: calc(100% + var(--space-2)); display: flex; align-items: center; gap: var(--space-2); max-width: 100%; }
+.sdk-phone-dock[hidden], .sdk-phone-dock > [hidden] { display: none; }
+.sdk-phone-dock > button { box-sizing: border-box; flex: none; display: inline-flex; align-items: center; justify-content: center; height: 52px; margin: 0; border: 1px solid transparent; border-radius: var(--radius-round); font: inherit; box-shadow: var(--shadow-2); cursor: pointer; }
+.sdk-phone-dock > button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.sdk-phone-add { width: 52px; padding: 0; background: var(--accent-fill); color: var(--text-on-accent); font-size: var(--icon-20); }
+.sdk-phone-view { gap: var(--space-3); min-width: 0; padding: 0 var(--space-5); background: var(--text-primary); color: var(--surface-panel); }
+.sdk-phone-view-words { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.sdk-phone-view-word { font-size: var(--text-11); line-height: var(--leading-title); }
+.sdk-phone-view-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-14); font-weight: var(--weight-strong); line-height: var(--leading-title); }
+.sdk-phone-view > i { font-size: var(--icon-12); }
 /* tabbar:end */
 
 /* ================= The phone pieces (plan-phone-experience.md, step 5; plan-phone-app.md, decisions 15 to 21) =================
@@ -8737,6 +8749,7 @@ dialog.sdk-bottom-sheet:not([open]) { display: none; }
 .sdk-bottom-sheet-tile[data-call="on"] > .sdk-bottom-sheet-glyph { color: var(--status-ok-text); }
 .sdk-bottom-sheet-tile[data-call="live"] > .sdk-bottom-sheet-glyph { color: var(--status-danger-text); }
 .sdk-bottom-sheet-tile-label { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.sdk-bottom-sheet-note { flex: none; margin: 0; padding: 0 var(--space-3) var(--space-1); color: var(--text-muted); font-size: var(--text-12); }
 .sdk-bottom-sheet-text { flex: none; margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--text-muted); }
 .sdk-bottom-sheet-foot {
   display: flex;
@@ -8994,6 +9007,10 @@ dialog.sdk-bottom-sheet:not([open]) { display: none; }
 .mf-toolbar.is-searching > .mf-search.mf-search { display: flex; flex: 1 1 auto; }
 .mf-toolbar.is-searching .mf-search-close { display: inline-flex; }
 .mf-toolbar.is-searching .mf-search-glyph { display: none; }
+/* Find and filter on a phone's one top row (findOpen, module-frame.js): the search, the Filters and a close, nothing else of the row. */
+.mf.is-finding > .mf-toolbar > :not(.mf-search, .mf-filters, .mf-narrow-close) { display: none; }
+.mf.is-finding > .mf-toolbar > .mf-search.mf-search { display: flex; flex: 1 1 auto; }
+.mf.is-finding > .mf-toolbar .mf-search-close { display: none; }
 
 /* ---- 2b. the find bar (host.ui.findBar; module-frame.js): a band of its own under the toolbar, only while it is open ---- */
 /* Three parts, in this reading and keyboard order: Find (the field with the count at its end, Previous, Next), Replace (the

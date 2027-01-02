@@ -303,6 +303,7 @@ let inSpace = false; // the space page showing a space (plan-one-bar.md, step 7)
 // in the menu, the menu's own places (home, the destinations, New <space>) leave it: the drawer's places, cards and New hold them.
 let menuDrawer = false;
 let menuNavName = '';
+let menuNavNote = ''; // small words under the name (a phone's one top row: the phase)
 let bar = { adminHref: '/admin', withThemeSwitch: true, guest: false, hostConsole: false };
 
 // A page opened over a call (?from=space, Profile or Manage in the space page's frame): the same origin underneath.
@@ -349,12 +350,20 @@ export function setMenuNav({ drawer = false, name = '' } = {}) {
   paintMenuToggle();
   nav.draw('primary');
 }
+export function setMenuNote(note = '') {
+  if (note === menuNavNote) return;
+  menuNavNote = note;
+  paintMenuToggle();
+}
+// The bell's list from another button (More, where the bell is not drawn), and how many wait in it.
+export const noticesWaiting = () => bellNow().count;
+export function openNoticesFrom(opener) { return openNotices(opener); }
 function paintMenuToggle() {
   const toggle = headerEl?.querySelector(':scope > #nav-toggle');
   if (!toggle) return;
   const named = Boolean(menuNavName);
   toggle.classList.toggle('nav-toggle-named', named);
-  let label = toggle.querySelector(':scope > .nav-toggle-name');
+  let label = toggle.querySelector('.nav-toggle-name');
   if (named) {
     if (!label) {
       label = toggle.ownerDocument.createElement('span');
@@ -362,8 +371,21 @@ function paintMenuToggle() {
       toggle.append(label);
     }
     label.textContent = menuNavName;
-    toggle.setAttribute('aria-label', `${menuNavName}. Menu`);
+    // With a note the two stand one over the other; without, the name is the button's own word as before.
+    let words = toggle.querySelector(':scope > .nav-toggle-words');
+    if (menuNavNote) {
+      if (!words) {
+        words = toggle.ownerDocument.createElement('span');
+        words.className = 'nav-toggle-words';
+        words.innerHTML = '<span class="nav-toggle-note"></span>';
+        toggle.append(words);
+      }
+      words.prepend(label);
+      words.lastElementChild.textContent = menuNavNote;
+    } else if (words) { toggle.append(label); words.remove(); }
+    toggle.setAttribute('aria-label', menuNavNote ? `${menuNavName}, ${menuNavNote}. Menu` : `${menuNavName}. Menu`);
   } else {
+    toggle.querySelector(':scope > .nav-toggle-words')?.remove();
     label?.remove();
     toggle.setAttribute('aria-label', 'Menu');
   }
@@ -1304,8 +1326,10 @@ async function toggleNotices(bell) {
     const width = Math.min(360, view.innerWidth - 16);
     list.style.width = `${width}px`;
     list.style.left = `${Math.max(8, Math.min(b.right - width, view.innerWidth - width - 8))}px`;
-    list.style.top = `${b.bottom + 6}px`;
-    list.style.maxHeight = `${Math.max(160, view.innerHeight - b.bottom - 18)}px`;
+    const over = b.top > view.innerHeight / 2; // opened from the phone's bar (More): over it
+    list.style.top = over ? 'auto' : `${b.bottom + 6}px`;
+    list.style.bottom = over ? `${view.innerHeight - b.top + 6}px` : 'auto';
+    list.style.maxHeight = `${Math.max(160, (over ? b.top : view.innerHeight - b.bottom) - 18)}px`;
   };
   place();
   const onKey = (e) => {
@@ -1431,7 +1455,7 @@ function toastStack() {
 // On a phone the stack sits along the bottom edge, over the page's own bottom bars: the tab bar and the chat's composer. It is
 // lifted to stand on whichever of them reaches highest (measured where they are drawn, so the safe area and a taller composer
 // count), and put back when there are none (the stylesheet's own place). Asked again while a toast shows, as a bar comes and goes.
-const TOAST_AVOID = '.sdk-tabbar, #chat-bar';
+const TOAST_AVOID = '.sdk-tabbar, .sdk-phone-dock, #chat-bar';
 let toastLiftTimer = 0;
 function liftToasts() {
   const layer = document.getElementById('toast-layer');

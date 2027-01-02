@@ -1742,7 +1742,7 @@ function cleanShareWords(w) {
 // window); the calls answer true. Wherever a module is drawn the host draws its bands; only a destination's part (no
 // header, toolbar, add or status given) answers false. `module.content` is the manifest's ("flush" or nothing). Returns
 // { destroy, send, deliver }. The module hears the same names the server uses (plan-names step 5c).
-export function mountModule({ module, frame = null, container = null, scope = 'environment', spaceId = null, guestToken = null, entry, onTitle, onResize, chrome = null, onOpenRef = null, onOpenPage = null, onOpenModule = null, onChatAsk = null, onChatAttach = null, keyed = null, destination = null, onAdd = null, onStatus = null, onHeader = null, onToolbarItems = null, lift = true, onLift = null, liftUp = null, onChanges = null }) {
+export function mountModule({ module, frame = null, container = null, scope = 'environment', spaceId = null, guestToken = null, entry, onTitle, onResize, chrome = null, onOpenRef = null, onOpenPage = null, onOpenModule = null, onChatAsk = null, onChatAttach = null, keyed = null, destination = null, onAdd = null, onStatus = null, onHeader = null, onToolbarItems = null, lift = true, onLift = null, liftUp = null, onChanges = null, onBars = null, onOneRow = null }) {
   const base = `/api/modules/${encodeURIComponent(module.id)}`;
   let contextInfo = null;
   // A keyed page (public/keyed.js): the module's page about one person, opened with the access key and no
@@ -3122,6 +3122,18 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     },
     async resize(size) {
       if (onResize) onResize(size || {});
+      return true;
+    },
+    // One top row on a phone (host.screen.oneRow): the page draws the module's bands as its own buttons (space.js, syncPhoneRows).
+    async 'phone.oneRow'({ on }) {
+      if (!onOneRow) return false;
+      onOneRow(on === true);
+      return true;
+    },
+    // That module's scrolling, for the page's bars to step aside (public/phone-bars.js).
+    async 'bars.scroll'({ way, y, rest }) {
+      if (!onBars || !['down', 'up', 'top', 'stay'].includes(way) || !(y >= 0) || !(rest >= 0)) return false;
+      onBars({ way, y: Number(y), rest: Number(rest) });
       return true;
     },
     // An editor window (host.ui.editor) in a sandboxed frame: the <dialog>'s top layer is the frame's own, so the SDK

@@ -502,7 +502,7 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   assert.match(space, /tab\.classList\.toggle\('in-call', inCall\);\n\s*tab\.dataset\.mic = inCall && micLive \? 'live' : 'off';/);
   assert.match(space, /nav\.setPhoneMore\(\{ four: \(\) => Boolean\(currentSpace\) && !inAside\(\), open: openMore \}\);/, 'an aside keeps Call, Chat and Leave');
   assert.match(space, /if \(!own && entry\.visibility !== 'private' && !chatInSight\(\)\) \{\n\s*unread \+= 1;/, 'a message counts while Chat is behind another view on a phone, so More says it');
-  assert.match(space, /onTabs: \(\) => \{ paintCallTab\(\); readChatInSight\(\); \}/, 'and is read once Chat is the view shown');
+  assert.match(space, /onTabs: \(\) => \{ paintCallTab\(\); readChatInSight\(\); syncPhoneRows\(\); \}/, 'and is read once Chat is the view shown');
   assert.match(space, /phoneBar: \(\) => \(Array\.isArray\(spaceLook\?\.look\.phone\?\.bar\)/, 'the four are the space\'s own look\'s');
   assert.match(space, /tabRole\('leave-space', 'leave'\);/);
   const schedule = src.slice(src.indexOf('function scheduleFit(bar)'), src.indexOf('function watchFit('));

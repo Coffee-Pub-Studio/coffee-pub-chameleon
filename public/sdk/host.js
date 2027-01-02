@@ -9356,7 +9356,77 @@
         if (!told && !local) { last = now(); local = watchScreen(tell); }
         return () => { fns.delete(mine); if (!fns.size) stopLocal(); };
       },
+      oneRow,
     };
+  }
+  // host.screen.oneRow() -> off: on a phone, in a space, this module has one row over it (GitHub #2362): the page's, with the space's
+  // name and its phase. The page then draws no title, tools or status line for the module: its view switch is the View button over the
+  // phone's bar, its "+" the round button beside it, its search and filters open from View, and its header actions and its menu are in
+  // More. The bars step aside while the person scrolls down in the module and come back on a small scroll up, at the top, near the end,
+  // while typing and when a sheet opens (public/phone-bars.js decides and moves them). The module changes none of its calls; whatever
+  // scrolls in it is watched here, the page or any area at least half the module's height, and that leaves var(--phone-foot, 0px) under
+  // its last line for the buttons. Wider, and anywhere but a space's canvas, the call changes nothing.
+  // What is sent of a scroll is a turn, not every frame: { way: 'down' | 'up' | 'top' | 'stay', y, rest }, y from the top, rest left below.
+  let rowOff = null;
+  function oneRow() {
+    if (rowOff) return rowOff;
+    const ask = (on) => { try { Promise.resolve(call('phone.oneRow', { on })).catch(() => {}); } catch (err) { /* no host to ask */ } };
+    const root = env.root;
+    const DOWN = 24; // px one way before it counts, so a shaking finger moves nothing
+    const UP = 12;
+    const TYPES = 'textarea, select, [contenteditable]:not([contenteditable="false"]), input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"], [type="file"])';
+    const OPEN = 'dialog[open], .sdk-menu, .sdk-popover';
+    let on = null; // what scrolled last
+    let last = 0; // where it was
+    let turn = 0; // where the current way began, or was last sent
+    let byHand = false; // a person's own scroll, its glide too; a tap ends it (the module may then scroll by itself)
+    let due = false;
+    const send = (way, y, rest) => { try { Promise.resolve(call('bars.scroll', { way, y, rest })).catch(() => {}); } catch (err) { /* no host to tell */ } };
+    const held = () => [...root.querySelectorAll(OPEN)].some((e) => e.getClientRects().length) || Boolean(root.activeElement && root.activeElement.matches(TYPES));
+    const at = () => {
+      const rest = Math.max(0, on.scrollHeight - on.clientHeight);
+      const y = Math.max(0, Math.min(rest, on.scrollTop)); // iOS pulls past both ends
+      return { y: Math.round(y), rest: Math.round(rest - y) };
+    };
+    const read = () => {
+      due = false;
+      if (!on) return;
+      const { y, rest } = at();
+      const before = last;
+      last = y;
+      if (y === before) return;
+      if (y <= 4) { turn = y; send('top', y, rest); return; }
+      if (!byHand) { turn = y; return; }
+      if ((y > before) !== (before >= turn)) turn = before; // turned round
+      if (y - turn >= DOWN) { turn = y; if (!held()) send('down', y, rest); } else if (turn - y >= UP) { turn = y; send('up', y, rest); } else if (y > before && rest <= 4) send('down', y, rest);
+    };
+    const scrolled = (e) => {
+      const el = e.target === document ? document.scrollingElement : e.target;
+      if (!el || !el.scrollHeight || (el.closest && el.closest('dialog'))) return;
+      if (el !== on) {
+        if (el.clientHeight < rootBox().h / 2 || el.scrollHeight <= el.clientHeight) return; // a short list, or sideways only
+        on = el;
+        last = turn = at().y;
+      }
+      if (!due) { due = true; requestAnimationFrame(read); }
+    };
+    const hand = () => { byHand = true; };
+    // A tap may change what is shown (another view, a filter): with nothing left above it, the bars belong back.
+    const tapped = () => {
+      byHand = false;
+      setTimeout(() => { if (on && (!on.isConnected || at().y <= 4)) send('top', 0, 0); }, 400);
+    };
+    const focused = (e) => { const t = e.target; if (t && t.matches && (t.matches(TYPES) || t.closest('dialog'))) send('stay', 0, 0); };
+    const wired = [['scroll', scrolled], ['touchmove', hand], ['wheel', hand], ['keydown', hand], ['click', tapped], ['focusin', focused]];
+    for (const [type, fn] of wired) root.addEventListener(type, fn, { capture: true, passive: true });
+    ask(true);
+    rowOff = () => {
+      for (const [type, fn] of wired) root.removeEventListener(type, fn, { capture: true });
+      rowOff = null;
+      send('stay', 0, 0);
+      ask(false);
+    };
+    return rowOff;
   }
   host.screen = makeScreen();
 
