@@ -47,7 +47,7 @@ We do not sell your data. There are no adverts, no advertising trackers and no a
 - **People in a space** see what is shared there: its chat, its tools and its files. Guests see less, and never the files in the Vault.
 - **Owners** manage the environment. They see its people, its spaces, an activity list and every file in the Vault, including files marked **Only me**. They can download a copy of the environment, which includes people's email addresses. They can't read your private messages in Chat.
 - **Moderators** manage certain things in a space, as the owner allows.
-- **We, as the host,** can sign in to any environment on our servers with full rights, and can make and restore backups of it. A backup holds private messages too. [to fill: when Coffee Pub Studio's people may use this access]
+- **We, as the host,** can sign in to any environment on our servers with full rights, and can make and restore backups of it. A backup holds private messages too. We use this access only to fix a fault, restore data, stop abuse, meet a legal demand, or when an owner asks us to.
 - **Anyone with a link** can open what the link shares, without an account. This covers share links to files and pages, booking pages and private calendar addresses. A share link can have a password and an end date, and its page shows the first name of the person who made it. Some links have no end date until someone turns them off.
 
 Your private messages in Chat, such as your questions to the AI, are shown only to you unless you share them.
@@ -136,9 +136,9 @@ Your browser also keeps some choices on your device, such as light or dark mode,
 - **Bookings:** 30 days after the meeting, or after it is cancelled.
 - **Notices:** the latest 50, and the latest 30 from Chat.
 - **Share links:** until the date chosen, or until someone turns them off.
-- **Records that a guest agreed:** kept with no end date. [to fill: how long you want to keep them]
+- **Records that a guest agreed:** for as long as the environment exists.
 - **Your account and what you add to the tools:** until someone deletes it.
-- **Backups:** [to fill: how often we make them and how long we keep them]
+- **Backups:** up to 30 days.
 
 ## When something is deleted
 
@@ -146,7 +146,7 @@ Your browser also keeps some choices on your device, such as light or dark mode,
 
 **Your account.** An owner can remove it. Your login, email address, pictures, layouts, friends, booking pages, agents and connected calendars go with it. What you wrote or added stays, with your name on your chat messages until those expire. Your private messages also stay until they expire, and private settings some tools kept for you stay on the server. Ask us if you want those removed too.
 
-**An environment.** When we delete one, nobody can open it any more, but its data is set aside on our server and not erased at once. [to fill: how long we keep it before erasing it]
+**An environment.** When we delete one, nobody can open it any more, but its data is set aside on our server and not erased at once. We erase it within 30 days.
 
 **A suspended environment.** If we suspend an environment, nobody can open it and its calls and email stop. Nothing in it is deleted.
 
@@ -157,13 +157,13 @@ Copies in backups stay until those backups are gone.
 - Change your name, pictures, email address, notices and calendars in **Profile**, where your owner allows it.
 - Delete what you wrote or added, in the tool you added it in, where your role allows it.
 - Ask an owner to correct or remove your account.
-- Ask us for a copy of your data, to correct it or to delete it, at the address below. We answer within [to fill: number of days].
+- Ask us for a copy of your data, to correct it or to delete it, at the address below. We answer within 30 days. We first check it is you, from the email address on your account or through your environment's owner.
 
 There is no button yet to download your own data yourself. If you aren't happy with our answer, you can complain to the data protection authority where you live.
 
 ## Age
 
-You must be at least [to fill: minimum age] to use Chameleon.
+You must be at least 13 to use Chameleon. If you are under 18, a parent or guardian must give permission before you use it. Whoever runs your environment is responsible for getting that permission.
 
 ## How we protect it
 
