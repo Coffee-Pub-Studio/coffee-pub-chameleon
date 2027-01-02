@@ -48,7 +48,7 @@ export async function loadMembers(spaceId) {
   const { users = [], spaces = [] } = await api('GET', '/api/presence');
   const here = spaces.find((r) => r.id === spaceId);
   const keys = new Set(here ? here.members : []);
-  return users.filter((u) => keys.has(u.key)).map((u) => ({ key: u.key, name: u.displayName, owner: Boolean(u.isOwner) }));
+  return users.filter((u) => keys.has(u.key)).map((u) => ({ key: u.key, name: u.displayName, owner: Boolean(u.isOwner), level: here.levels?.[u.key] }));
 }
 
 function avatar(name, px = 20) {

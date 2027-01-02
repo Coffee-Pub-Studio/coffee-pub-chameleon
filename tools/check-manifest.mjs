@@ -28,7 +28,7 @@ const problems = [];
 const must = (ok, msg) => { if (!ok) problems.push(msg); };
 
 // --- the pages ------------------------------------------------------------------------------------------------------
-const INSTALL = ['admin', 'connect-app', 'destination', 'login-first-password', 'login-step', 'login', 'module-config', 'module', 'profile', 'register', 'space'];
+const INSTALL = ['admin', 'connect-app', 'destination', 'login-first-password', 'login-step', 'login', 'members', 'module-config', 'module', 'profile', 'register', 'space'];
 const NOT = ['guest', 'host', 'bad-link', 'shared', 'embed', 'keyed', 'popout', 'start', 'diag']; // guests, the host console, public and framed pages, the product's own host, a measuring page
 const pagesDir = path.join(ROOT, 'public');
 const pages = fs.readdirSync(pagesDir).filter((f) => f.endsWith('.html')).map((f) => f.replace(/\.html$/, ''));

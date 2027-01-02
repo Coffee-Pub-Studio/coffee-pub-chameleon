@@ -241,7 +241,9 @@ function createManager(doc) {
   // ---- what the person may do, and the words ----------------------------------------------------------------------------------------
   const can = (w, key) => Boolean(w.cx && w.cx.permissions && w.cx.permissions[key]);
   const me = (w) => (w.cx && w.cx.user && w.cx.user.key) || '';
-  const mayChange = (w, f) => can(w, 'remove_any') || f.by === me(w);
+  // A visitor here changes nothing, not even a file they added as a member (the server's rule, and the Vault list's).
+  const visitor = (w) => Boolean(w.members && w.members.some((m) => m.key === me(w) && m.level === 'visitor'));
+  const mayChange = (w, f) => !visitor(w) && (can(w, 'remove_any') || f.by === me(w));
   const whoIs = (w) => (f) => (f.by === me(w) ? 'You' : people.get(f.by) || 'someone who left');
   const moduleWord = (w) => (w.cx && w.cx.module && w.cx.module.name) || 'Vault';
 
