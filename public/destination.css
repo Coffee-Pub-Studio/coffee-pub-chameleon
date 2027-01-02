@@ -6,7 +6,7 @@ body.destination-page {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  height: 100dvh;
+  height: var(--screen-h);
 }
 
 /* The Workspace lifted this composite's frame over the whole screen for a part's editor window (destination.js, coverPage): the

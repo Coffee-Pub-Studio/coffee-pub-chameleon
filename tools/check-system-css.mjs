@@ -84,13 +84,22 @@ const APPROVED = {
   '--motion-fast': '120ms', '--motion-base': '200ms', '--ease-out': 'cubic-bezier(0.2, 0, 0, 1)',
   '--icon-12': 'var(--text-12)', '--icon-14': 'var(--text-14)', '--icon-16': 'var(--text-16)', '--icon-20': '20px', '--icon-24': '24px',
   '--bp-narrow': '640px', '--bp-medium': '900px', '--bp-wide': '1200px',
-  '--topbar-h': '40px', '--page-pad': '16px', '--measure-reading': '720px', '--page-max': '1200px', '--module-head-h': '34px', '--status-h': '24px', '--bottom-bar-h': '54px',
+  '--topbar-h': '40px', '--screen-h': 'min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px)))', '--page-pad': '16px', '--measure-reading': '720px', '--page-max': '1200px', '--module-head-h': '34px', '--status-h': '24px', '--bottom-bar-h': '54px',
   '--bottom-bar-total': 'calc(var(--bottom-bar-h) + env(safe-area-inset-bottom, 0px))',
   '--font-system': '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
   '--font-ui': '"Figtree", "Figtree Fallback", var(--font-system)',
   '--font-display': '"Fraunces", "Fraunces Fallback", "Figtree", "Figtree Fallback", var(--font-system)',
 };
 for (const [n, v] of Object.entries(APPROVED)) if (first(n) !== v) fail(`${n}: expected "${v}", found "${first(n) ?? 'nothing'}"`);
+// A full page is --screen-h tall, not 100dvh: in the iPhone's home-screen app that is short by the status bar (#2363).
+{
+  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+  const style = read('public/style.css');
+  if (!/body\.in-space \{[^}]*height: var\(--app-vh, var\(--screen-h\)\);/.test(style)) fail('style.css: the phone shell (body.in-space) is not var(--app-vh, var(--screen-h)) tall: a band shows under the tab bar on an iPhone');
+  if (!/html:has\(body\.in-space\) \{\s*min-height: var\(--screen-h\);/.test(style)) fail('style.css: the document under the phone shell is not --screen-h tall');
+  if (!/\n  height: var\(--screen-h\);/.test(read('public/destination.css'))) fail('destination.css: the page is not --screen-h tall');
+  if (!read('public/diag.css').includes(`#p-screen { height: ${first('--screen-h')}; }`)) fail('diag.css: #p-screen is not the same sum as --screen-h');
+}
 // No inset tokens (plan-phone-experience.md, decision 14): a rule that needs a safe area writes env(safe-area-inset-*, 0px) itself.
 for (const n of defs.keys()) if (/^--safe-/.test(n)) fail(`${n}: the safe areas have no tokens (decision 14); write env(safe-area-inset-*, 0px) where an inset is needed`);
 if (/var\(--safe-/.test(css)) fail('system.css reads a --safe-* token; the safe areas have none (decision 14): write env(safe-area-inset-*, 0px)');
