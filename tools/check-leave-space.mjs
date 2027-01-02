@@ -521,6 +521,7 @@ try {
     assert.equal(s.status, 200, s.text);
     assert.equal((await call(server, 'PATCH', `/api/spaces/${s.json.space.id}`, { host: at(slug), cookie: owner, body: { entry: 'accounts' } })).status, 200);
     const signed = await sign(slug, 'pat', 'memberpass1234');
+    assert.equal((await call(server, 'POST', '/api/me/birth-date', { host: at(slug), cookie: signed.cookie, body: { born: '1990-05-01' } })).status, 200);
     E[slug] = { owner, space: s.json.space.id, key: pat.json.user.key, cookie: signed.cookie, token: signed.json.token };
     assert.equal((await call(server, 'POST', `/api/spaces/${E[slug].space}/join`, { host: at(slug), cookie: E[slug].cookie })).status, 200);
   }

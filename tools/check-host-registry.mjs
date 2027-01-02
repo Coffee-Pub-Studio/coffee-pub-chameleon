@@ -815,7 +815,9 @@ try {
     assert.deepEqual([back.json.ai.source, back.json.ai.provider, back.json.ai.keySet], ['custom', 'anthropic', true], 'the own key is still there');
     aiAnswers.push(back);
     for (const r of aiAnswers) assert.ok(!r.text.includes(MANAGED_KEY) && !r.text.includes(OWN_KEY) && !r.text.includes('aesgcm$'), 'no AI key in any answer');
-    const member = await call(server, 'beta', 'GET', '/api/ai', { cookie: (await signIn('beta', 'robin', 'robin-password-1')).cookie });
+    const robinIn = (await signIn('beta', 'robin', 'robin-password-1')).cookie;
+    assert.equal((await call(server, 'beta', 'POST', '/api/me/birth-date', { cookie: robinIn, body: { born: '1990-05-01' } })).status, 200);
+    const member = await call(server, 'beta', 'GET', '/api/ai', { cookie: robinIn });
     assert.equal(member.status, 403, 'a member does not read the AI setting');
     assert.ok(!member.text.includes(OWN_KEY) && !member.text.includes(MANAGED_KEY));
     assert.equal((await call(server, 'beta', 'GET', '/api/ai')).status, 401, 'nor does anyone signed out');
@@ -1368,7 +1370,7 @@ try {
       assert.equal(personToken.status, 400, `a person's POST /api/token is gone: ${personToken.text}`);
       const guestUrl = (await call(server, 'acme', 'POST', `/api/spaces/${hall}/guest-link`, { cookie: owner })).json.guestUrl;
       const guestLink = guestUrl.split('/guest/')[1];
-      const guestJoin = (body) => call(server, 'acme', 'POST', '/api/guest-join', { body: { token: guestLink, name: 'Wanderer', ...body } });
+      const guestJoin = (body) => call(server, 'acme', 'POST', '/api/guest-join', { body: { token: guestLink, name: 'Wanderer', born: '1990-05-01', ...body } });
       const guest = await guestJoin();
       assert.equal(guest.status, 200, guest.text);
       assert.deepEqual([Object.keys(guest.json).sort(), guest.json.guest.name, typeof guest.json.guest.pass], [['guest', 'permissions', 'spaceId', 'spaceName'], 'Wanderer (Guest)', 'string'], 'a guest entering gets their pass and no token');
@@ -1382,7 +1384,7 @@ try {
       }
 
       // The calls cap counts people on a call (at the call service), never people merely in a space, nor an OBS viewer.
-      const passOf = async (link) => (await call(server, 'acme', 'POST', '/api/guest-join', { body: { token: link, name: 'Wanderer' } })).json?.guest?.pass || '';
+      const passOf = async (link) => (await call(server, 'acme', 'POST', '/api/guest-join', { body: { token: link, name: 'Wanderer', born: '1990-05-01' } })).json?.guest?.pass || '';
       const guestCallJoin = async (link, body = {}) => call(server, 'acme', 'POST', '/api/call/join', { body: { guest: link, pass: await passOf(link), ...body } });
       const keepLink = (await call(server, 'acme', 'POST', `/api/spaces/${keep}/guest-link`, { cookie: owner })).json.guestUrl.split('/guest/')[1];
       const OVER = (where) => ({ error: `This environment's plan allows 1 call at once; one is running in ${where}.` });
@@ -1443,6 +1445,7 @@ try {
       await call(server, 'acme', 'PATCH', `/api/spaces/${keep}`, { cookie: owner, body: { members: [ownerKey, pat] } });
       const patIn = await call(server, 'acme', 'POST', '/api/login', { body: { login: 'pat', password: 'pat-password-1' } });
       const patCookie = [].concat(patIn.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
+      assert.equal((await call(server, 'acme', 'POST', '/api/me/birth-date', { cookie: patCookie, body: { born: '1990-05-01' } })).status, 200);
       const onCallIn = (cookie, space) => new Promise((resolve, reject) => {
         const req = http.request({ host: '127.0.0.1', port: server.port, path: `/api/live?space=${space}`, headers: { host: `acme.localhost:${server.port}`, cookie } }, (res) => {
           assert.equal(res.statusCode, 200, 'acme\'s live stream opens');
@@ -1514,6 +1517,7 @@ try {
       for (const login of ['quinn', 'rita', 'saul']) {
         const key = (await call(server, 'acme', 'POST', '/api/users', { cookie: owner, body: { login, displayName: login, role: 'member', password: 'pat-password-1' } })).json.user.key;
         const cookie = [].concat((await call(server, 'acme', 'POST', '/api/login', { body: { login, password: 'pat-password-1' } })).headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
+        assert.equal((await call(server, 'acme', 'POST', '/api/me/birth-date', { cookie, body: { born: '1990-05-01' } })).status, 200);
         await call(server, 'acme', 'POST', '/api/presence', { cookie });
         await befriend(key, cookie);
         others.push({ key, cookie });

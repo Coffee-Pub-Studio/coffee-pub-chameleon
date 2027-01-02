@@ -35,6 +35,7 @@ const phaseSets = require('./phase-set'); // a set of phases and its measure, a 
 const aiPolicy = require('./ai-policy');
 const { applyCallPatch, resolveCall } = require('./call-settings');
 const { cleanAgreed, hasAgreed } = require('./agreements');
+const { cleanDay, neverAsked } = require('./age');
 const { Friends, cleanFriends } = require('./friends'); // friends, requests and blocks (plan-members.md)
 const welcomeNoteLib = require('./welcome-note');
 const { cleanGetStarted } = require('./get-started');
@@ -43,6 +44,9 @@ const { endsWithGuestMark, endsWithAgentMark, hasPersonsAgentMark, endsWithSetup
 const { AGENT_ONLY_PERMISSIONS, AGENT_BUILT_IN, AGENT_DEFAULTS, SETUP_BUILT_IN, SETUP_DEFAULTS } = require('./agent-routes');
 const { cleanAgentLimits } = require('./agent-log');
 const { cleanAddress: cleanEmailAddress } = require('./mail');
+
+// Whether a stored account was closed for being under 13 (server/age.js).
+const closedForAge = (u) => typeof u.ageClosed === 'string' && !Number.isNaN(Date.parse(u.ageClosed));
 
 // Image slots. Participant: what the video box shows when the camera is
 // off, plus optional overlays drawn on top while they talk, are muted, are
@@ -858,6 +862,7 @@ class Store {
     if (!fs.existsSync(this.file) && fs.existsSync(legacyFile)) fs.renameSync(legacyFile, this.file);
     this.imagesDir = path.join(dir, 'images');
     makePrivateDir(this.imagesDir);
+    this.heldBack = null; // (user) => whether they are held back for their age (isHeld); set by index.js, never by this file
     this.data = this.load();
     this.friends = new Friends({ read: () => this.data.friends, save: () => this.save() });
     this.goneAgents = new Map(); // agent key -> whose it was, for the agents deleted since the start (whoseAgent); never written
@@ -1264,6 +1269,12 @@ class Store {
       // What they have agreed to (plan-access-bundle.md, step 1; server/agreements.js): [{ doc, version, at }], one per
       // text and version; left off while they have agreed to nothing.
       ...(cleanAgreed(u.agreed).length ? { agreed: cleanAgreed(u.agreed) } : {}),
+      // Their birth date, a day, and when an account was closed for being under 13, which keeps no date (plan-minors.md, step 1;
+      // server/age.js). Only where a birth date is asked; only the person's own answers carry `born`, and no log or owner's copy.
+      // Never on an agent or a host admin's stand-in.
+      ...(!agent && !u.hostAdmin && !closedForAge(u) && cleanDay(u.born) ? { born: u.born } : {}),
+      ...(!agent && !u.hostAdmin && !closedForAge(u) && u.askBorn === true ? { askBorn: true } : {}), // asked at their next sign-in
+      ...(!agent && !u.hostAdmin && closedForAge(u) ? { ageClosed: new Date(u.ageClosed).toISOString() } : {}),
       // When they marked the welcome note read (GitHub #870): an ISO time; left off until they have.
       ...(typeof u.welcomeSeen === 'string' && !Number.isNaN(Date.parse(u.welcomeSeen)) ? { welcomeSeen: new Date(u.welcomeSeen).toISOString() } : {}),
       // What they did with Get started on Today (server/get-started.js): { hidden, skipped, app }, only what is set. Never on an agent.
@@ -2340,7 +2351,7 @@ class Store {
     if (typeof displayName === 'string' && endsWithAgentMark(cleanDisplayName(displayName))) throw new StoreError("A name can't end in (agent).");
   }
 
-  addUser({ login, displayName, role, passwordHash, hostAdmin, firstPassword, demo }) {
+  addUser({ login, displayName, role, passwordHash, hostAdmin, firstPassword, demo, born, askBorn }) {
     const cleaned = cleanLogin(login);
     if (!cleaned) throw new StoreError('username is required');
     if (role !== undefined && !hostAdmin && !ASSIGNABLE_ROLES.includes(role)) throw new StoreError('role must be owner or member');
@@ -2357,6 +2368,8 @@ class Store {
       hostAdmin,
       firstPassword,
       demo: demo === true,
+      born,
+      askBorn,
       images: {},
       createdAt: new Date().toISOString(),
     });
@@ -2568,6 +2581,7 @@ class Store {
     if (patch.linkToken !== undefined) draft.linkToken = patch.linkToken || null;
     if (draft.passwordHash !== user.passwordHash || draft.linkToken !== user.linkToken) draft.signOut = newSignOut();
     Object.assign(user, draft);
+    if (patch.noLongerDemo && user.demo) { delete user.demo; user.askBorn = true; } // a person's account now: asked at their next sign-in
     if (user.passwordHash) delete user.firstPassword; // a password set any other way ends a first-password link
     this.save();
     return user;
@@ -2588,6 +2602,34 @@ class Store {
     user.agreed = agreed;
     this.save();
     return user;
+  }
+
+  // --- age (plan-minors.md, step 1; server/age.js) --------------------------------------------------------------------
+  // Keeps this account's birth date, or (`null`) closes it for being under 13, which keeps no date. The caller has read the age.
+  setBorn(key, { born = null, closed = false }) {
+    const user = this.userByKey(key);
+    if (!user) throw new StoreError('no such user', 404);
+    if (neverAsked(user)) throw new StoreError('This account has no birth date.');
+    if (born !== null && !cleanDay(born)) throw new StoreError('That is not a date.');
+    delete user.born;
+    delete user.ageClosed;
+    delete user.askBorn;
+    if (closed) user.ageClosed = new Date().toISOString();
+    else if (born !== null) user.born = born;
+    this.save();
+    return user;
+  }
+
+  // Whether an account is held back: in no space's people and on no list, though its memberships stay stored. `heldBack` answers it for a
+  // person (index.js sets it where a birth date is asked); null, as on every other server, and nobody is. An ordinary agent goes with its person.
+  isHeld(user) {
+    if (!this.heldBack || !user) return false;
+    return this.heldBack((user.agent && user.onBehalfOf && this.userByKey(user.onBehalfOf)) || user);
+  }
+
+  // The keys a list of people may hold.
+  keysHere() {
+    return new Set((this.heldBack ? this.data.users.filter((u) => !this.isHeld(u)) : this.data.users).map((u) => u.key));
   }
 
   // --- the welcome note (GitHub #870) -------------------------------------------------------------------------------
@@ -2973,10 +3015,10 @@ class Store {
   // Each holds the members its owner picks.
 
   get spaces() {
-    const everyone = this.data.users.map((u) => u.key);
+    const everyone = this.keysHere();
     return this.data.spaces.map((r) => ({
       ...r,
-      members: r.members.filter((k) => everyone.includes(k)),
+      members: r.members.filter((k) => everyone.has(k)),
       hasImage: !!this.spaceImagePath(r.id),
       // The phases' dates, always an object here ({} while none is set) so every reader of a space can count on it.
       phases: r.phases ? { ...r.phases } : {},
@@ -3135,8 +3177,8 @@ class Store {
   // Their own record (sanitizeAside), never a space.
 
   get asides() {
-    const everyone = this.data.users.map((u) => u.key);
-    return this.data.asides.map((a) => ({ ...a, members: a.members.filter((k) => everyone.includes(k)) }));
+    const everyone = this.keysHere();
+    return this.data.asides.map((a) => ({ ...a, members: a.members.filter((k) => everyone.has(k)) }));
   }
 
   asideById(id) {
@@ -3221,7 +3263,9 @@ class Store {
     }
     if (patch.members !== undefined) {
       if (!Array.isArray(patch.members)) throw new StoreError('members must be a list of user keys');
-      draft.members = this.withAgentsPeople([...new Set(patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)))], { had: space.members });
+      // Someone held back is on no list a page shows, so a list sent back never takes them off.
+      const held = space.members.filter((k) => this.isHeld(this.userByKey(k)));
+      draft.members = this.withAgentsPeople([...new Set([...patch.members.filter((k) => typeof k === 'string' && this.userByKey(k)), ...held])], { had: space.members });
     }
     if (patch.entry !== undefined) {
       if (!['invited', 'accounts', 'guests'].includes(patch.entry)) throw new StoreError('that is not a choice for who can enter');

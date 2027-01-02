@@ -446,6 +446,7 @@ try {
   const person = async (login, displayName) => {
     const user = ok(await owner('POST', '/api/users', { login, displayName, role: 'member', password: `${login}-password-1` }), login, 201).user;
     const jar = await signIn('acme', login, `${login}-password-1`);
+    ok(await call('acme', 'POST', '/api/me/birth-date', { cookie: jar, body: { born: '1990-05-01' } }), `${login}'s birth date`); // a hosted server asks it first
     return { key: user.key, as: (method, url, body) => call('acme', method, url, { cookie: jar, body }) };
   };
   const mia = await person('mia', 'Mia'); // a member

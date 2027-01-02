@@ -388,7 +388,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
       if (found.demo !== true || found.hostAdmin || found.role !== (c.role || 'member')) { skipped.push({ module: 'people', why: `The account "${c.login}" was not made by a demo, so it was left alone.` }); continue; }
       const pass = password();
       await clearTwoStep(ok, found);
-      await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass, displayName: c.displayName });
+      await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass, displayName: c.displayName, demo: true });
       await signIn(c.login, c.login, pass);
       for (const [slot, spec] of Object.entries(c.images || {})) {
         const r = await send(c.login, 'PUT', `/api/me/images/${encodeURIComponent(slot)}`, makeAsset(spec));
@@ -466,7 +466,7 @@ async function runDemo({ base, publicBase = '', templateId, today, session = {},
   for (const p of file.people) {
     pass[p.login] = password();
     const found = existing.find((u) => u.login === p.login);
-    if (found) { await clearTwoStep(ok, found); await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass[p.login] }); keys[p.login] = found.key; }
+    if (found) { await clearTwoStep(ok, found); await ok('caller', 'PATCH', `/api/users/${found.key}`, { password: pass[p.login], demo: true }); keys[p.login] = found.key; }
     else keys[p.login] = (await ok('caller', 'POST', '/api/users', { login: p.login, displayName: p.displayName, role: p.role || 'member', password: pass[p.login], demo: true })).user.key;
     people.push({ login: p.login, displayName: p.displayName, key: keys[p.login], password: pass[p.login] });
   }

@@ -1577,6 +1577,7 @@ try {
       ok(await call(hosted, 'POST', '/api/users', { host: slug, cookie: owner, body: { login: 'mia', displayName: 'Mia', password: 'mia-password-1' } }), 'mia', 201);
       H[slug] = { owner, mia: await signIn(hosted, 'mia', 'mia-password-1', slug), boss: await signIn(hosted, 'boss', 'host-password-1', slug) };
     }
+    for (const slug of ['acme', 'beta']) ok(await call(hosted, 'POST', '/api/me/birth-date', { host: slug, cookie: H[slug].mia, body: { born: '1990-05-01' } }), 'a birth date'); // a hosted server asks it first
     const agent = ok(await call(hosted, 'POST', '/api/users', { host: 'acme', cookie: H.acme.mia, body: { agent: true } }), 'Mia\'s at acme', 201).user;
     const secret = ok(await call(hosted, 'POST', `/api/users/${agent.key}/token`, { host: 'acme', cookie: H.acme.mia, body: {} }), 'its token', 201).token;
     ok(await call(hosted, 'GET', '/api/agent/me', { host: 'acme', token: secret }), 'at acme');

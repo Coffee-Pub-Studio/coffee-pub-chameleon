@@ -38,12 +38,13 @@ function readLimits(env = process.env) {
 
 const sign = (secret, payload) => crypto.createHmac('sha256', crypto.createHmac('sha256', String(secret)).update('guest-session').digest()).update(payload).digest('base64url');
 
-function issue(secret, { slug = '', id, name, versions = {}, epoch = 0, at = Date.now() }) {
-  const payload = Buffer.from(JSON.stringify({ i: id, n: name, s: slug || '', v: versions, e: epoch, t: at })).toString('base64url');
+// `adult`: they said they are 18 or over (asked only with PARENT_CONSENT; plan-minors.md): that answer and never a date.
+function issue(secret, { slug = '', id, name, versions = {}, epoch = 0, adult = false, at = Date.now() }) {
+  const payload = Buffer.from(JSON.stringify({ i: id, n: name, s: slug || '', v: versions, e: epoch, t: at, ...(adult ? { a: 1 } : {}) })).toString('base64url');
   return `${payload}.${sign(secret, payload)}`;
 }
 
-// { id, name, versions, at } from a token for this environment, in date and of this epoch, or null.
+// { id, name, versions, adult, at } from a token for this environment, in date and of this epoch, or null.
 function read(secret, token, { slug = '', epoch = 0, hours = 24, now = Date.now() } = {}) {
   if (typeof token !== 'string' || token.length > 1500) return null;
   const dot = token.indexOf('.');
@@ -54,7 +55,7 @@ function read(secret, token, { slug = '', epoch = 0, hours = 24, now = Date.now(
   try { d = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch { return null; }
   if (!d || typeof d.i !== 'string' || !GUEST_ID_RE.test(d.i) || typeof d.n !== 'string' || !d.n) return null;
   if (d.s !== (slug || '') || d.e !== epoch || typeof d.t !== 'number' || d.t > now + 60000 || now - d.t >= hours * 3600000) return null;
-  return { id: d.i, name: d.n, versions: d.v && typeof d.v === 'object' && !Array.isArray(d.v) ? d.v : {}, at: d.t };
+  return { id: d.i, name: d.n, versions: d.v && typeof d.v === 'object' && !Array.isArray(d.v) ? d.v : {}, adult: d.a === 1, at: d.t };
 }
 
 // Who is here: id -> { name, seen }. (How many are in one space is the live register's: server/live.js marks guests.)

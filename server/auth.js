@@ -235,8 +235,8 @@ function takeGmailCookie(req, res) {
 // own reader, so it can never be read as an account's session, and the bearer header never carries it. HttpOnly, SameSite
 // and, over https, Secure; no Domain, so it belongs to the one environment's address; as long as the guest's session.
 const GUEST_COOKIE = 'guest_session';
-function setGuestCookie(req, res, token, hours) {
-  res.cookie(GUEST_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure: isSecure(req), maxAge: hours * 3600000, path: '/' });
+function setGuestCookie(req, res, token, hours, name = GUEST_COOKIE) {
+  res.cookie(name, token, { httpOnly: true, sameSite: 'lax', secure: isSecure(req), maxAge: hours * 3600000, path: '/' });
 }
 function clearGuestCookie(req, res) {
   res.clearCookie(GUEST_COOKIE, { httpOnly: true, sameSite: 'lax', secure: isSecure(req), path: '/' });
@@ -244,6 +244,15 @@ function clearGuestCookie(req, res) {
 function guestToken(req) {
   return parseCookies(req.get('cookie'))[GUEST_COOKIE] || null;
 }
+// A guest link's pass, kept the same way where a birth date is asked (setGuestCookie with this name): the link alone says nothing
+// of who holds it (plan-minors.md, step 1).
+const GUEST_PASS_COOKIE = 'guest_pass';
+// Someone under 13 was refused an account from this browser: it makes none for a day. It holds nothing about them.
+const NO_ACCOUNT_COOKIE = 'no_account';
+function setNoAccountCookie(req, res) {
+  res.cookie(NO_ACCOUNT_COOKIE, '1', { httpOnly: true, sameSite: 'lax', secure: isSecure(req), maxAge: 86400000, path: '/' });
+}
+const noAccount = (req) => parseCookies(req.get('cookie'))[NO_ACCOUNT_COOKIE] === '1';
 
 // Session token from the cookie or, for the Studio app, a bearer header. `cookieName` picks an environment's own
 // (the default) or the host admin's (auth.HOST_COOKIE) -- never both read from the same request's bearer header,
@@ -477,6 +486,9 @@ module.exports = {
   setGuestCookie,
   clearGuestCookie,
   guestToken,
+  GUEST_PASS_COOKIE,
+  setNoAccountCookie,
+  noAccount,
   totpSecret,
   totpCode,
   totpVerify,

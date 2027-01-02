@@ -464,7 +464,7 @@ const refusedRoutes = (key) => [
 // The pages a browser asks for: each is sent to the agreement page, with where it was going.
 const PAGES = ['/', '/profile', '/admin', '/login', '/login?next=%2Fprofile', '/register', '/login/verify', '/login/enrol', '/calendar', '/map', '/modules/stream', '/guest/abc', '/invite/abc', '/j/abc', '/me', '/space.html', '/admin.html', '/profile.html', '/no-such-page'];
 // What stays open to them: the texts, branding, the agreement page and the files it is drawn with.
-const OPEN = ['/api/agreements', '/API/Agreements/', '/api/branding', '/api/branding/', '/agree', '/Agree/', '/style.css', '/brand.js', '/login-step.js', '/agreement-steps.js', '/sdk/host.js', '/next-address.js', '/theme-head.js', '/mfa-enrol.js', '/theme.css', '/fa/css/all.min.css', '/sdk/system.css', '/img/site/icon', '/favicon.ico', '/manifest.webmanifest', '/assets/images/brand/favicon.svg', '/healthz', '/HEALTHZ/'];
+const OPEN = ['/api/agreements', '/API/Agreements/', '/api/branding', '/api/branding/', '/agree', '/Agree/', '/style.css', '/brand.js', '/login-step.js', '/agreement-steps.js', '/birth-date.js', '/sdk/host.js', '/next-address.js', '/theme-head.js', '/mfa-enrol.js', '/theme.css', '/fa/css/all.min.css', '/sdk/system.css', '/img/site/icon', '/favicon.ico', '/manifest.webmanifest', '/assets/images/brand/favicon.svg', '/healthz', '/HEALTHZ/'];
 
 async function refusedEverywhere(host, who, label) {
   for (const [method, route, body] of refusedRoutes(who.key)) {
@@ -1022,7 +1022,9 @@ try {
     assert.equal(made.status, 201, made.text);
     await call('bbb', 'PATCH', `/api/users/${made.json.user.key}`, { bearer: standIn.token, body: { hostAdmin: true, displayName: 'Pretender' } });
     assert.equal(onDisk(envDir('bbb'), 'pretender').hostAdmin, false);
-    assert.ok(isAsked(await call('bbb', 'GET', '/api/me', { cookie: (await signIn('bbb', 'pretender', OWNER_PASSWORD)).cookie })));
+    const pretender = (await signIn('bbb', 'pretender', OWNER_PASSWORD)).cookie;
+    assert.equal((await call('bbb', 'POST', '/api/me/birth-date', { cookie: pretender, body: { born: '1990-05-01' } })).status, 200); // comes first
+    assert.ok(isAsked(await call('bbb', 'GET', '/api/me', { cookie: pretender })));
     // An owner is not exempt, whatever their rights.
     assert.ok(isAsked(await call('bbb', 'GET', '/api/me', { cookie: owners.bbb.cookie })));
   });
@@ -1124,7 +1126,7 @@ try {
   });
 
   await test('every way in ends at the gate: the first password; its page is never redirected', async () => {
-    const signup = await call('', 'POST', '/api/product/signup', { body: { slug: 'ccc', name: 'Env ccc', template: 'project', owner: { login: 'carol', displayName: 'Carol' } }, from: nextIp() });
+    const signup = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'ccc', name: 'Env ccc', template: 'project', owner: { login: 'carol', displayName: 'Carol' } }, from: nextIp() });
     assert.equal(signup.status, 201, signup.text);
     const token = signup.json.url.split('#')[1];
     const exchange = await call('ccc', 'POST', '/api/login/first-password', { body: { token }, from: nextIp() });

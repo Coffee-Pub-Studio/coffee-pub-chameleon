@@ -126,6 +126,7 @@ try {
     const { key: id, link } = (await on('POST', '/api/users', { login, displayName, role: 'member', passwordless: true })).json.user;
     const cookie = (await ask('acme', 'GET', new URL(link).pathname, { accept: 'text/html' })).cookie;
     assert.ok(cookie, `${login} is in`);
+    await ok('acme', 'POST', '/api/me/birth-date', { cookie, body: { born: '1990-05-01' } });
     return { key: id, cookie };
   };
   const [ann, bob] = [await member('ann', 'Ann Cole'), await member('bob', 'Bob Dean')];

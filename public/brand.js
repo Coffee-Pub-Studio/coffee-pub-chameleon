@@ -2104,10 +2104,15 @@ export async function api(method, url, body, contentType, signal) {
     if (res.status === 403 && data.agreementRequired === true && location.pathname !== '/agree') {
       location.href = `/agree?next=${encodeURIComponent(sameSiteNext(`${location.pathname}${location.search}${location.hash}`))}`;
     }
+    // An account that has to say when it was born: that step, then back here.
+    if (res.status === 403 && data.bornRequired === true && location.pathname !== '/birth-date') {
+      location.href = `/birth-date?next=${encodeURIComponent(sameSiteNext(`${location.pathname}${location.search}${location.hash}`))}`;
+    }
     const ref = validRef(data.ref);
     const err = new Error(withRef(data.error || `HTTP ${res.status}`, ref));
     if (ref) err.ref = ref; // the server's reference for this failure; the message already ends with it
     err.status = res.status;
+    if (data.noAccount === true) err.noAccount = true; // refused for their age (birth-date.js)
     if (data.offline === true) err.offline = true; // the person called can't be reached (POST /api/asides/invite)
     err.serverSaid = typeof data.error === 'string' && data.error !== ''; // the server's own sentence, not "HTTP 500"
     if (res.status === 429) err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // seconds the server asks to wait

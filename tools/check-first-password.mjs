@@ -178,7 +178,7 @@ function call(host, method, urlPath, { body, type = 'application/json', cookie, 
 }
 const tokens = []; // every token handed out, for the leak checks at the end
 async function signup(slug, login = `own${slug}`, extra = {}) {
-  const res = await call('', 'POST', '/api/product/signup', { body: { slug, name: `Env ${slug}`, template: 'project', owner: { login, displayName: `Owner ${slug}` }, ...extra }, from: nextIp() });
+  const res = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug, name: `Env ${slug}`, template: 'project', owner: { login, displayName: `Owner ${slug}` }, ...extra }, from: nextIp() });
   const token = typeof res.json?.url === 'string' ? res.json.url.split('#')[1] || null : null;
   if (token) tokens.push(token);
   return { res, token };
@@ -242,7 +242,7 @@ try {
 
   await test('sign-up refuses a posted password with 400 and makes nothing', async () => {
     for (const [what, extra] of [['owner.password', { owner: { login: 'pw', password: 'longenough123' } }], ['an empty owner.password', { owner: { login: 'pw', password: '' } }], ['a password beside the owner', { owner: { login: 'pw' }, password: 'longenough123' }]]) {
-      const res = await call('', 'POST', '/api/product/signup', { body: { slug: 'withpw', name: 'With pw', ...extra }, from: nextIp() });
+      const res = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'withpw', name: 'With pw', ...extra }, from: nextIp() });
       assert.deepEqual([res.status, res.json], [400, { error: NO_PASSWORD }], what);
     }
     assert.deepEqual((await call('', 'GET', '/api/product/address?slug=withpw')).json, { slug: 'withpw', free: true, reason: null });
@@ -251,7 +251,7 @@ try {
 
   await test('sign-up with a login of only spaces, or none, is 400 and leaves no environment behind', async () => {
     for (const owner of [{ login: '    ' }, { login: '\t \n' }, {}, undefined, 'owner']) {
-      const res = await call('', 'POST', '/api/product/signup', { body: { slug: 'spaces', name: 'Spaces', owner }, from: nextIp() });
+      const res = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'spaces', name: 'Spaces', owner }, from: nextIp() });
       assert.deepEqual([res.status, res.json], [400, { error: NO_LOGIN }], JSON.stringify(owner));
     }
     assert.deepEqual((await call('', 'GET', '/api/product/address?slug=spaces')).json, { slug: 'spaces', free: true, reason: null });
@@ -262,7 +262,7 @@ try {
 
   await test('sign-up with an owner login or name that is not text is 400 and makes nothing', async () => {
     for (const owner of [{ login: { a: 1 } }, { login: ['x'] }, { login: 12345 }, { login: true }, { login: 'fine', displayName: { a: 1 } }, { login: 'fine', displayName: ['x'] }, { login: 'fine', displayName: 7 }]) {
-      const res = await call('', 'POST', '/api/product/signup', { body: { slug: 'nottext', name: 'Not text', owner }, from: nextIp() });
+      const res = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'nottext', name: 'Not text', owner }, from: nextIp() });
       const error = typeof owner.login === 'string' ? NO_NAME : NO_LOGIN;
       assert.deepEqual([res.status, res.json], [400, { error }], JSON.stringify(owner));
     }
@@ -272,7 +272,7 @@ try {
 
   await test("sign-up with an environment name that is not text is 400 and makes nothing", async () => {
     for (const name of [{ toString: 1 }, { toString: null }, { a: 1 }, ['x'], ['a', 'b'], 12345, true]) {
-      const res = await call('', 'POST', '/api/product/signup', { body: { slug: 'namenottext', name, owner: { login: 'fine' } }, from: nextIp() });
+      const res = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'namenottext', name, owner: { login: 'fine' } }, from: nextIp() });
       assert.deepEqual([res.status, res.json], [400, { error: NO_ENV_NAME }], JSON.stringify(name));
     }
     assert.deepEqual((await call('', 'GET', '/api/product/address?slug=namenottext')).json, { slug: 'namenottext', free: true, reason: null });
@@ -295,13 +295,13 @@ try {
     const snapshot = (dir) => filesUnder(dir).map((f) => [path.relative(dir, f), fs.readFileSync(f, 'utf8')]).sort();
     const listing = (dir) => fs.readdirSync(dir).sort();
     const before = snapshot(left);
-    const taken = await call('', 'POST', '/api/product/signup', { body: { slug: 'alpha', name: 'Again', template: 'project', owner: { login: 'someone' } }, from: nextIp() });
+    const taken = await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug: 'alpha', name: 'Again', template: 'project', owner: { login: 'someone' } }, from: nextIp() });
     assert.deepEqual([taken.status, taken.json], [409, { error: '"alpha" is already in use' }], 'the taken answer');
     // The same login as the old data's owner (addUser would refuse it), a new login (it would take the old data over),
     // and an empty leftover folder.
     const answers = [];
     for (const [slug, login] of [['leftover', 'ownalpha'], ['leftover', 'newperson'], ['emptyleft', 'newperson']]) {
-      answers.push([slug, login, await call('', 'POST', '/api/product/signup', { body: { slug, name: 'Take over', template: 'project', owner: { login } }, from: nextIp() })]);
+      answers.push([slug, login, await call('', 'POST', '/api/product/signup', { body: { born: '1990-05-01', slug, name: 'Take over', template: 'project', owner: { login } }, from: nextIp() })]);
     }
     await new Promise((resolve) => setTimeout(resolve, 1500)); // anything begun in the background has had its time
     assert.ok(fs.existsSync(left), 'the old folder is still there');
