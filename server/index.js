@@ -17261,7 +17261,7 @@ function libraryFile(req, res, need = 'view') {
 app.patch('/api/modules/:id/library/:fid', (req, res, next) => {
   const found = libraryFile(req, res);
   if (!found) return dropUploadBody(req);
-  if (!found.mayChange && !found.manageable) { res.status(403).json({ error: found.ctx.visitor ? visitorRefusal() : `Only the person who added it, or someone who may remove other people's files, can change it.` }); return dropUploadBody(req); }
+  if (!found.mayChange && !found.manageable) { res.status(403).json({ error: found.ctx.visitor ? visitorRefusal(wordIn(found.ctx.spaceId)) : `Only the person who added it, or someone who may remove other people's files, can change it.` }); return dropUploadBody(req); }
   req.libraryFile = found;
   next();
 }, express.json({ limit: '16kb' }), (req, res) => {
@@ -17286,7 +17286,7 @@ app.delete('/api/modules/:id/library/:fid', (req, res) => {
   const found = libraryFile(req, res);
   if (!found) return;
   const { ctx, r, mayChange } = found;
-  if (!mayChange) return res.status(403).json({ error: ctx.visitor ? visitorRefusal() : 'Only the person who added it, or someone who may remove other people\'s files, can remove it.' });
+  if (!mayChange) return res.status(403).json({ error: ctx.visitor ? visitorRefusal(wordIn(ctx.spaceId)) : 'Only the person who added it, or someone who may remove other people\'s files, can remove it.' });
   takeOutLibraryFile(ctx.manifest.id, ctx.spaceId, r);
   if (visibilityOf(r) === 'everyone') noteActivity(ctx.manifest.id, `removed a file from ${ctx.name}`, ctx.by, `space:${ctx.spaceId}`);
   res.json({ ok: true });

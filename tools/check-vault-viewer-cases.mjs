@@ -259,6 +259,24 @@ export async function viewerCases({ S, api, say, fail, browser, until, open, dat
     if (await tab.eval(`!!document.querySelector('.fv-win.is-front .fv-info input.fv-info-name')`)) fail("a member sees a Name field in Properties for someone else's file");
     say(`a member's window menu: ${items}`);
   } finally { await tab.close(); }
+  // A visitor is offered neither, not even for a file they added while a member (#2365).
+  const samKey = (await api('GET', '/api/me', undefined, 'sam')).json.user.key;
+  const level = async (value) => { const r = await api('PATCH', `/api/users/${samKey}/spaces/${trip}`, { level: value }, 'admin'); if (r.status !== 200) throw new Error(`could not make sam a ${value}: ${r.status} ${JSON.stringify(r.json)}`); };
+  const sams = await put('sam', 'sams.md', Buffer.from('# Sam\n'), 'text/markdown');
+  if (sams.status !== 201) throw new Error(`could not add sams.md: ${sams.status}`);
+  await level('visitor');
+  tab = await open(1280, 'sam');
+  try {
+    await openNamed(tab, 'sams.md');
+    await settleWin(tab, 'sams.md');
+    await menuOf(tab);
+    const items = await tab.eval(`[...document.querySelectorAll('[role=menuitem]')].filter((e) => e.getClientRects().length).map((e) => e.innerText.trim()).join(' | ')`);
+    if (/Rename|Remove/.test(items)) fail(`a visitor's window menu for a file they added is "${items}"`);
+    await pickMenu(tab, 'Properties');
+    await until(tab, `!!document.querySelector('.fv-win.is-front .fv-info')`, Boolean);
+    if (await tab.eval(`!!document.querySelector('.fv-win.is-front .fv-info input.fv-info-name')`)) fail('a visitor sees a Name field in Properties');
+    say(`a visitor's window menu for their own file: ${items}`);
+  } finally { await tab.close(); await level('member'); await api('DELETE', `/api/modules/vault/library/${sams.json.file.id}?space=${trip}`, undefined, 'sam'); }
   const off = await api('PATCH', '/api/roles/member', { 'module.vault.download': false }, 'admin');
   tab = await open(1280, 'sam');
   try {
