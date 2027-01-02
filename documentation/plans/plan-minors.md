@@ -5,8 +5,9 @@ sign-up step, the parent's pages, the progress page), and the To-do, Calendar an
 object is for). quality-assurance reads steps 1 to 6 as a security change whatever the build kind. A lawyer reads
 "For the lawyer" before any of it is turned on.
 
-**Status:** Draft, 2027-01-01, for issues #2346 and #2347. Thomas has decided the shape and answered five of the
-questions the same day (decisions 8 to 12); the open questions at the end are his. Nothing is built. Facts about the
+**Status:** Draft, 2027-01-01, for issues #2346 and #2347. Thomas decided the shape and answered five questions that
+day (decisions 8 to 12), and answered most of the rest on 2027-01-02 (decisions 13 to 23). Two points are still open
+(see "Open questions"). Nothing is built. Facts about the
 product were read as code on `main` at `bf32f318` (who may add people to a space, at `75de75a0`); nothing was run.
 
 **This is not legal advice.** The planner is not a lawyer. Nothing here says what a law requires, or that a way of
@@ -47,6 +48,22 @@ His answers to questions 1, 2, 4, 5 and 15 of this plan, the same day:
 12. **A private call between two students has a chat, and it is saved so a parent can read it.** The planner's lean was
     no chat in these calls. Reason: a parent can see their child's messages (decision 4). It changes
     [plan-members](plan-members.md), decision 15, for calls between minors only.
+
+His answers of 2027-01-02:
+
+13. **In a shared space a parent reads their own child's messages and the adults'.** Other minors' messages are hidden.
+14. **A message an adult deletes or edits stays visible to the parent, marked,** until its 30 days are up.
+15. **AI and agents are off in a space with a minor until each minor's parent ticks it.**
+16. **View links and recording are off for the call of a space with a minor until each minor's parent ticks it.**
+17. **Withdrawing consent holds the account at once and deletes it after 30 days.** A lawyer is to confirm this.
+18. **The birth date is asked in every hosted environment.** A single-environment install asks only when it is switched
+    on, so it otherwise behaves as now.
+19. **Where no email is set up, a teen waits:** they are told to ask the owner, and the owner sees why. There is no
+    consent on paper.
+20. **To-do and Calendar get a For field,** saying who a task or a session is for.
+21. **The AI drafts the next steps and the tutor approves them.** Where AI is off they are written by hand.
+22. **There is a small "Tell the owner",** planned on its own. It is needed before any of this is turned on.
+23. **Both students' parents see the whole chat of a private call between the two.**
 
 Earlier decisions this plan meets:
 
@@ -118,7 +135,7 @@ privately (decision 9), so this is the one place where the product itself leaves
   the contract, "One tutor and one student". *Costs:* a small record of calls a minor is
   on, which the progress page needs for past sessions anyway.
 
-### 2. How the parent sees spaces and messages
+### 2. How the parent sees spaces and messages (the code is still open)
 
 - **A. On the parent's own page, by the emailed link, with a code (the lean).** Progress opens from the link alone, as
   decided. Messages also ask for a six-digit code sent to the parent's address, because a forwarded link would
@@ -128,11 +145,11 @@ privately (decision 9), so this is the one place where the product itself leaves
   shows everything in the space live, calls included. *But* it shows them every other family's child too. Good for a
   parent who wants to sit in on a one-to-one space; wrong as the only way.
 
-### 3. Whose messages
+### 3. Whose messages (decided: the child's and the adults')
 
-A class space holds other children. **Lean:** the parent reads their own child's messages and the adults' in full; a
-message by another minor shows only as "Another learner wrote here". *The other way,* the whole chat, is simpler and
-gives every parent every child's words.
+A class space holds other children. **Chosen (decision 13):** the parent reads their own child's messages and the
+adults' in full; other minors' messages are hidden. The planner suggests each shows only as "Another learner wrote
+here". *Not chosen:* the whole chat, which is simpler and gives every parent every child's words.
 
 ### 4. How work is told apart in a shared space
 
@@ -143,25 +160,28 @@ gives every parent every child's words.
 | To-do | no assignee; `by` is a display name only | a **For** field |
 | Calendar | no people, no attendance | a **For** field |
 
-**Lean:** the objects' shared summary (`objectSummary`, `refs.produces`) gains one field, `people`: the keys an object
-is for. Goals points it at `owners`; To-do and Calendar add **For**. In a space with a single learner, an object with
+**Decided (decision 20):** To-do and Calendar get **For**. The planner's way to carry it: the objects' shared summary (`objectSummary`, `refs.produces`) gains one field, `people`: the keys an object
+is for. Goals points it at `owners`; To-do and Calendar fill it from **For**. In a space with a single learner, an object with
 nobody named is theirs. In a shared space it is left off the page, never guessed, because a title may name another
-child. *The other way,* one space per student with no new field, is cheaper and leaves group classes without a page.
+child. *Not chosen:* one space per student with no new field, is cheaper and leaves group classes without a page.
 
-### 5. Who writes the next steps
+### 5. Who writes the next steps (decided: A)
 
-- **A. AI drafts, the tutor approves (the lean).** Nothing an AI wrote reaches a parent unread. Where AI is off or not
+- **A. AI drafts, the tutor approves (chosen, decision 21).** Nothing an AI wrote reaches a parent unread. Where AI is off or not
   consented to, the same box is written by hand.
-- **B. Plain rules only** ("2 tasks are late", "Fractions test: 60%, try again"). No AI, always there, shallow. These
+- **B. Plain rules only.** *Not chosen alone.* ("2 tasks are late", "Fractions test: 60%, try again"). No AI, always there, shallow. These
   lines can also start the tutor's draft, so B is built first and A is added to it.
-- **C. AI straight to the parent.** Not advised: a wrong statement about a child, with no one to answer for it.
+- **C. AI straight to the parent.** *Not chosen.* Not advised: a wrong statement about a child, with no one to answer for it.
 
 ## The contract
 
-Written on the leans. A line marked (Q*n*) changes with that answer. Route and file names are the builder's.
+Written on the decisions, and on the planner's leans where there is none. A line marked (Q*n*) changes with that open
+question. Route and file names are the builder's.
 
 ### Age
 
+- **Where** (decision 18): every hosted environment asks. A single-environment install asks only when the host switches
+  it on with an environment variable, and otherwise behaves as now.
 - **Asked once, of every new account,** and of an account that has no date when it next opens a page. One form, one
   sentence: "When were you born?" It does not say which ages pass. The server works out the age, never the page.
 - **Under 13:** no account is made and the date is not kept. "You can't make an account here." The browser is refused
@@ -189,7 +209,7 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
 4. **The parent's page** shows one text at a time: the parent's consent text, then the terms and privacy notice. Then
    the parent types their full name, says what they are to the child, sets the choices below, and agrees.
 5. **Choices,** each its own switch, off until ticked, changeable later: AI may be used and may read my child's work
-   (Q7); my child may be shown on a stream or recording (Q8). One-to-one sessions are asked for each adult and space
+   (decision 15); my child may be shown on a stream or recording (decision 16). One-to-one sessions are asked for each adult and space
    when needed.
    **Private calls between students are not a switch:** they are part of what the parent agrees to (decision 9), so the
    page says them on their own line above the button, never only inside the long text. Words for the lawyer to rework:
@@ -202,9 +222,12 @@ Written on the leans. A line marked (Q*n*) changes with that answer. Route and f
 7. **The teen still agrees to the terms themselves,** as everyone does.
 8. **No answer:** a reminder after 3 days; after 14 days the waiting account and the parent's address are deleted.
 9. **Withdraw:** one button on the parent's page. The account is held again at once: sessions and live streams end, and
-   they are taken off any call. What happens to their work is Q9.
-10. **A changed consent text** (Q9): the parent is emailed. The teen is not stopped for 14 days, then held.
-11. **Turning 18:** worked out from the date, in the environment's time zone. That day the limits lift, every parent
+   they are taken off any call. The account is deleted after 30 days (decision 17; a lawyer is to confirm).
+10. **A changed consent text** (Q9): the parent is emailed. The planner's lean: the teen is not stopped for 14 days,
+    then held.
+11. **No email set up** (decision 19): a parent cannot be asked, so the account waits. The teen is told to ask the
+    owner, and the owner sees why. There is no consent on paper.
+12. **Turning 18:** worked out from the date, in the environment's time zone. That day the limits lift, every parent
     link stops and the person is told. They agree to the terms again in their own right. A week before, both are told.
 
 ### One tutor and one student
@@ -266,12 +289,12 @@ for adults. For a call between minors:
   and who can read: "You, Sam, and your parents can read this. It leaves your screen when you both leave. Parents can
   read it for 30 days."
 - **Who can read it:** each student's own parent, on their page under **Spaces and messages**, as "Private call with
-  Sam", beside the call's time and length, and with the same emailed code if question 3 is a yes. Nobody else in the
+  Sam", beside the call's time and length, and with the same emailed code if Q3 is a yes. Nobody else in the
   product: not owners, moderators, the host admin, agents or the AI. It is in no search, no server log and not in the
   owner's copy of the environment. Whoever runs the server can reach its files and backups, as with everything kept,
   and the privacy notice has to say so.
-- **Both sides are shown** (the planner's lean). In a class chat another student's words are hidden from a parent
-  (question 3); here half a conversation would hide the very words a parent needs, those of someone who may not be a
+- **Both sides are shown** (decision 23). In a class chat another student's words are hidden from a parent
+  (decision 13); here half a conversation would hide the very words a parent needs, those of someone who may not be a
   student. So each parent reads another family's child, and both the consent and the students' line say it.
 - **Nothing is hidden by deleting or editing.** The parent reads the message as first sent, marked deleted or changed.
 - **Text and links only** (the planner's lean). Chat pictures are kept for minutes, so a parent would see only that one
@@ -283,9 +306,9 @@ for adults. For a call between minors:
 
 - **One rule in one place:** `server/minors.js`, pure, asked by every door in the table above. It is never a Roles
   permission, because an owner could tick that back on.
-- **Streams** (Q8): a viewer's token covers a whole call and cannot leave one person out. So for a call in a space
-  with a minor whose parent has not ticked streaming, no viewer token is made, and the per-person view answers as
-  empty. Someone recording their own screen cannot be detected.
+- **Streams and recording** (decision 16): a viewer's token covers a whole call and cannot leave one person out. So for a call in a space
+  with a minor whose parent has not ticked streaming, view links and recording are off: no viewer token is made, and
+  the per-person view answers as empty. Someone recording their own screen cannot be detected.
 - **When someone becomes known as a minor** (their date is given or corrected): friendships, requests, private calls,
   guest links and entry of their spaces, share links, booking pages and calendar addresses change in the same moment.
   The owner gets one list of what was changed.
@@ -295,8 +318,8 @@ for adults. For a call between minors:
 - **A minor's work reaches an AI two ways:** the in-app AI (Chat's `/ai`, the Assistant, a module's own AI), and an
   outside agent such as Claude reading the space by its token (`read_data`, `read_chat`, `search_objects`). Both leave
   the server. Another member asking the in-app AI sends the child's words as surely as the child asking.
-- **Lean (Q7): by space.** While a space has a minor whose parent has not ticked AI, the in-app AI is off there for
-  everyone, and agents are answered as for a space they are not in. Hiding only the child's own objects is not reliable:
+- **Off by space** (decision 15). While a space has a minor whose parent has not ticked AI, the in-app AI is off there
+  for everyone, and agents are off there: the planner suggests they are answered as for a space they are not in. Hiding only the child's own objects is not reliable:
   To-do, for one, stores an author's display name, not their key.
 - **A minor connects no agent of their own,** ticked or not. An agent is a way in and out that no parent sees.
 - Whether a provider accepts content by or about minors is for each provider's terms and the lawyer
@@ -305,10 +328,11 @@ for adults. For a call between minors:
 ### The parent's page
 
 - **Three parts:** Progress, **Spaces and messages**, and **Consent** (what was agreed, the choices, Withdraw).
-- **Spaces and messages:** each space by name, the adults in it, the sessions, and the messages as Q3 says. Chat's 30
-  days and 500 messages hold here too. A picture shows as "A picture was sent". A message deleted by an adult stays
-  readable to the parent, marked deleted, until the 30 days are up (Q6). Private calls
-  with other students are listed here too, with their chat (decision 12).
+- **Spaces and messages:** each space by name, the adults in it, the sessions, and the child's and the adults' messages,
+  other minors' hidden (decision 13). Chat's 30 days and 500 messages hold here too. A picture shows as "A picture was
+  sent". A message an adult deletes or edits stays readable to the parent, marked, until its 30 days are up (decision
+  14). Private calls with other students are listed here too, with their chat (decisions 12 and 23). Whether a code by
+  email comes first is open (Q3).
 - **The teen is told,** on the waiting page and always in Profile: "Your parent can read your messages here,
   the chat in private calls too."
 - **The address can be replaced** by the parent (**New link**) or an owner. The old one stops at once.
@@ -330,13 +354,19 @@ for adults. For a call between minors:
     (Goals, Documents, comments) are never pulled in, because they were not written for a parent.
   - **Sessions:** coming ones from the Calendar; past ones from the record of calls, with their
     length; one with no call behind it reads "planned", never "attended".
-  - **Next steps:** up to five short lines, approved by a tutor, with who and when. A draft is never in what a link
-    answers.
+  - **Next steps:** up to five short lines, drafted by the AI and approved by a tutor, with who and when; written by
+    hand where AI is off (decision 21). A draft is never in what a link answers.
 - **The link:** a new kind on core's public door, held by the person, live and never a stored copy. The server builds it
   at each open from a fixed list of fields. It is drawn by the page that draws shared documents now.
 - **Who can send it:** for a minor, the parent's link has it from the start. An adult learner sends and turns off their
   own; a tutor cannot send an adult's progress out. It ends when the person leaves the space, or at 18 for a minor.
 - **Email:** the link once. A weekly summary is not in this plan.
+
+### Telling the owner
+
+Decision 22. A minor and a parent have a small **Tell the owner**. It gets its own plan, not yet written, and the
+switch for minors stays off until it is built. That plan has to say what happens when the worry is about the owner;
+the planner's lean is that it then needs to reach the host.
 
 ## Reuse check
 
@@ -379,7 +409,8 @@ None of these has an answer here, and nothing goes on for real people before the
 4. Who counts as a parent or guardian; two who disagree; a school or tutor agreeing instead.
 5. Whether school records rules apply when a tutor works for a school.
 6. How long the consent record, the parent's address and the birth date are kept, after withdrawal, deletion and 18.
-7. What must be deleted on withdrawal, including words in shared chat and documents; and for an account found to be
+7. Whether holding the account at once and deleting it after 30 days is right (decision 17); what must be deleted on
+   withdrawal, including words in shared chat and documents; and for an account found to be
    under 13.
 8. Private calls between students, and whether the line on the consent page covers them, given that ages are not checked.
    Saving their typed messages and showing them to both parents, so each reads another family's child; how long; and
@@ -392,7 +423,7 @@ None of these has an answer here, and nothing goes on for real people before the
 
 ## Existing accounts
 
-- **Everyone is asked once,** the next time they open a page, by the same gate a changed text uses. An open page is
+- **Where the birth date is asked** (decision 18), everyone is asked once, the next time they open a page, by the same gate a changed text uses. An open page is
   stopped for it, so the switch goes on outside session hours.
 - **13 to 17:** held until a parent agrees. Their work stays where it is. The owner sees who is waiting, and can resend.
 - **Under 13:** closed at once and the owner told. Deletion waits on the lawyer's answer.
@@ -405,24 +436,24 @@ None of these has an answer here, and nothing goes on for real people before the
 
 Sizes: **S** one file or page and its check; **M** a few files in one layer; **L** server and pages together with new
 stored data. Each step leaves `main` green. Steps 1 to 6 sit behind one switch that stays off until the lawyer has
-answered and step 6 is in, because a half-built set would either lock teenagers out or let them in without limits.
+answered, step 6 is in and "Tell the owner" is built (decision 22), because a half-built set would either lock teenagers out or let them in without limits.
 Until step 4 is in, step 2 refuses every one-to-one and every private call for a minor, and only owners add a
 student.
 
 | Step | What | Who | Size | Needs |
 |---|---|---|---|---|
-| 0 | The option pages and mocks below | experience-design | M | Q3 |
-| 1 | The birth date, the one gate, the switch, existing accounts, the owner's correction | server-development, then experience-design | L | Q10 |
+| 0 | The option pages and mocks below | experience-design | M | none |
+| 1 | The birth date, the one gate, the switch, existing accounts, the owner's correction | server-development, then experience-design | L | none |
 | 2 | The limits: `server/minors.js` and every row of the table | server-development, then experience-design for the refusals | L | 1 |
-| 3 | The parent: text, email, link, record, choices, withdraw, 18 | server-development, then experience-design | L | 1, mocks, Q9, Q11 |
+| 3 | The parent: text, email, link, record, choices, withdraw, 18 | server-development, then experience-design | L | 1, mocks, Q9 for a changed text |
 | 4 | The record of calls, the one-to-one yes, a moderator adding a student, and private calls between students with their saved chat | server-development, then experience-design | L | 2, 3 |
-| 5 | The parent's **Spaces and messages**, with the code | both | M | 3, Q3, Q6 |
-| 6 | AI, agents and streams | server-development | M | 3, Q7, Q8 |
-| 7 | `people` in the summary, the **For** picker, results by person | server-development, experience-design | M | Q12 |
+| 5 | The parent's **Spaces and messages**, with the code | both | M | 3, Q3 (the code) |
+| 6 | AI, agents and streams | server-development | M | 3 |
+| 7 | `people` in the summary, the **For** picker, results by person | server-development, experience-design | M | none |
 | 8 | **For** in To-do; **For** in Calendar; Goals and Study Guide declare theirs | module agents | S each | 7 |
 | 9 | The progress page inside the product, with the tutor's notes and next steps by hand and by rule | both | L | 7, 8, mocks |
 | 10 | The progress link, for an adult learner and on the parent's page | both | M | 9; 3 for parents |
-| 11 | The AI draft of next steps, with approval | server-development | M | 6, 9, Q13 |
+| 11 | The AI draft of next steps, with approval | server-development | M | 6, 9 |
 | 12 | Documents, and the facts for the lawyer's privacy notice | content-manager | M | each step |
 
 Steps 7 to 10 do not need minors: they can go first and be useful to adult learners while the lawyer reads.
@@ -449,40 +480,22 @@ Each shows the live version beside it where one exists, at desktop and phone wid
   February, time zones); a held account refused on every route in the route table but the named few; a GET of the
   consent link agreeing to nothing; withdrawal ending sessions and streams; the mail cap; a second learner's name,
   score or message never in a first learner's answer; a draft never in a link's answer; the birth date in no answer but
-  the person's own; with the switch off, every answer as before.
+  the person's own; a withdrawn account held at once and deleted after 30 days; with no email set up, a teen held and the
+  owner shown why; a parent seeing an adult's deleted or edited message, marked; with the switch off, every answer as before.
 - **Verified live, a local server:** sign up as 12, 15 and 30; agree as a parent with a test mail account; withdraw.
 - **Cannot be checked here:** a real call: being taken off it on withdrawal, the one-to-one rule as people come and go,
   and a stream with a minor in it need LiveKit and two or three people. Whether any of this is enough in law.
 
 ## Open questions
 
-The planner's lean is given with each. "Blocks" names the steps that cannot start without the answer.
+Two points are left. The planner's lean is given with each. The numbers are the ones the questions have had; the rest
+are answered in "Decisions".
 
-1. Answered: one tutor and one student on a call (decision 8).
-2. Answered: two students in a private call (decision 9).
-3. **Whose messages a parent reads in a shared space** (blocks 5). *Lean: their child's and the adults';* other
-   minors' are hidden. And a code by email before messages open? *Lean: yes.*
-4. Answered: who may add a student to a space (decision 10).
-5. Answered: guests (decision 11).
-6. **A message an adult deletes** (blocks 5). *Lean: the parent can still read it, marked deleted,* until its 30 days
-   are up.
-7. **AI where a minor is** (blocks 6). *Lean: off for that space, agents too, until each minor's parent ticks it.*
-8. **Streams and recording** (blocks 6). *Lean: no view links for that space's call until each parent ticks it.*
-9. **Withdrawing, and a changed consent text** (blocks 3). *Lean: withdrawing holds the account at once and deletes it
-   after 30 days; a changed text gives the parent 14 days.* This differs from "everyone agrees again at once", because
-   the parent is not there when the teen is stopped. The lawyer's answer comes first.
-10. **Where the birth date is asked** (blocks 1): every environment, or where it is switched on? *Lean: every
-    environment on a hosted server; on a single-environment install only when the host sets a variable,* so those keep
-    behaving as now. Games groups may have teenagers too, so not by template.
-11. **An environment with no email set up** (blocks 3): a parent cannot be asked. *Lean: people aged 13 to 17 are told
-    to ask the owner, and the owner sees why.* No consent on paper in the first version.
-12. **Who a task or a session is for** (blocks 7). *Lean: a **For** field in To-do and Calendar.* Without it a page is
-    right only where a space has one learner.
-13. **Who writes the next steps** (blocks 11). *Lean: the AI drafts, the tutor approves;* by hand where AI is off.
-14. **Telling someone something is wrong** (blocks turning it on): there is no way to report a person today, and
-    [Report a problem](plan-report-a-problem.md) is about the product. *Lean: a small "Tell the owner" for a minor and
-    a parent, planned on its own.* If the worry is about the owner, it needs to reach the host.
-15. Answered: the chat in a private call between two students (decision 12).
+- **Q3. A code by email before a parent reads messages?** (blocks 5). *Lean: yes;* a forwarded link would otherwise
+  open a child's messages, and the chat of their private calls, to anyone.
+- **Q9. A changed consent text** (blocks that part of 3). *Lean: the parent is emailed and has 14 days before the teen
+  is held.* This differs from "everyone agrees again at once", because the parent is not there when the teen is
+  stopped. The lawyer's answer comes first.
 
 Small choices taken on the lean unless Thomas says otherwise: code says `guardian`, because `parent` already means
 other things there, and people read "parent or guardian"; the mark reads **Under 18**; a minor cannot be an owner or
