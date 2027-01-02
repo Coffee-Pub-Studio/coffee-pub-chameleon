@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:">
-  <!-- A measuring page for phone layout: shows what the browser really reports. Open it in the browser and
-       again from the home screen: /diag.html?fit=cover (default) or ?fit=auto, ?bar=default|black-translucent -->
+  <!-- A measuring page for phone layout: shows what the browser really reports, all on one screen so one screenshot tells it. Open it
+       in the browser and again from the home screen: /diag.html?fit=cover (default) or ?fit=auto, ?bar=default (as the app's pages ask) or black-translucent -->
   <script src="/diag-head.js"></script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -13,15 +13,16 @@
   <link rel="stylesheet" href="/diag.css">
 </head>
 <body>
-  <div id="frame"></div>
-  <p id="back"><a href="/">Back to the app</a> &nbsp; <a href="/diag.html">cover</a> &nbsp; <a href="/diag.html?fit=auto">auto</a></p>
-  <div class="probe" id="p-vh"></div><div class="probe" id="p-dvh"></div><div class="probe" id="p-svh"></div><div class="probe" id="p-lvh"></div><div class="probe" id="p-pct"></div>
+  <div class="probe" id="p-vh"></div><div class="probe" id="p-dvh"></div><div class="probe" id="p-svh"></div><div class="probe" id="p-lvh"></div><div class="probe" id="p-pct"></div><div class="probe" id="p-screen"></div>
   <div class="probe" id="p-top"></div><div class="probe" id="p-bottom"></div><div class="probe" id="p-left"></div><div class="probe" id="p-right"></div>
-  <div id="fx-top" class="fx">top:0</div>
-  <div id="fx-bottom" class="fx">bottom:0 (blue)</div>
-  <div id="fx-bottom-env" class="fx">bottom:env(safe-area-inset-bottom) (green)</div>
+  <div class="probe-fixed" id="x-inset"></div><div class="probe-fixed" id="x-bottom"></div>
+  <!-- Text every 20px from the very top: where it turns sharp is where the phone's own blur ends. -->
+  <div id="ruler" aria-hidden="true"></div>
+  <p id="back"><a href="/">Back</a> <a href="/diag.html">cover</a> <a href="/diag.html?fit=auto">auto</a></p>
   <pre id="out">measuring...</pre>
-  <div id="tall">scroll me: the browser's bars may move</div>
+  <div id="end-dvh" class="end">100dvh ends here</div>
+  <div id="end-screen" class="end">the app's page ends here</div>
+  <div id="tall"></div>
   <script src="/diag.js"></script>
 </body>
 </html>

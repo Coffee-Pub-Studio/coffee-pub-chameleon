@@ -151,6 +151,10 @@
   /* ---- Layout. --toolbar-h (34px) is defined in style.css. The safe areas have no tokens: a rule that needs an inset writes
      env(safe-area-inset-*, 0px) itself (plan-phone-experience.md, decision 14). ---- */
   --topbar-h: 40px; /* the top bar's row, under the safe area; 44px on a phone (below), the tap-target floor its controls need */
+  /* A full page's or full-screen sheet's height. In the iPhone's home-screen app a page that does not scroll gets a 100dvh short by the
+     status bar it runs under (879 of 926px, #2363), so the top inset is added back, never past the large viewport. The inset is 0 in
+     a browser tab and where the status bar has its own strip: plain 100dvh there. */
+  --screen-h: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px)));
   --page-pad: 16px;
   --measure-reading: 720px;
   --page-max: 1200px;
@@ -4155,7 +4159,7 @@ dialog.sdk-dialog-pick::backdrop { background: var(--scrim); }
 .sdk-pick-row[aria-selected="true"] .sdk-pick-tick { visibility: visible; }
 .sdk-dialog-pick .sdk-dialog-foot { margin: 0; padding: var(--pad-dialog-y) var(--dlg-pad-x) calc(var(--pad-dialog-y) + env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 640px) {
-  dialog.sdk-dialog-pick { width: 100vw; max-height: none; height: 100dvh; border-radius: 0; border-width: 0; }
+  dialog.sdk-dialog-pick { width: 100vw; max-height: none; height: var(--screen-h); border-radius: 0; border-width: 0; }
   .sdk-dialog-pick .sdk-dialog-close::after { content: ""; position: absolute; inset: var(--btn-hit); }
   .sdk-dialog-pick .sdk-dialog-foot > .btn { --btn-h: 44px; }
   .sdk-pick-row { min-height: 44px; }
@@ -6108,7 +6112,7 @@ html[data-dialog-open] { overflow: hidden; }
     left: 0;
     width: 100vw;
     max-width: none;
-    height: 100dvh;
+    height: var(--screen-h);
     max-height: none;
     margin: 0;
     padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
@@ -6128,7 +6132,7 @@ html[data-dialog-open] { overflow: hidden; }
   .bgpick-card {
     width: 100%;
     max-width: none;
-    height: 100dvh;
+    height: var(--screen-h);
     max-height: none;
     margin: 0;
     padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
@@ -8643,7 +8647,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   box-sizing: border-box;
   width: min(100%, var(--bottom-sheet-w));
   max-width: none;
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--topbar-h));
+  max-height: calc(var(--screen-h) - env(safe-area-inset-top, 0px) - var(--topbar-h));
   margin: 0 auto;
   padding: var(--space-5) calc(var(--space-2) + env(safe-area-inset-right, 0px)) 0 calc(var(--space-2) + env(safe-area-inset-left, 0px));
   overflow: hidden;

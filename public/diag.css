@@ -1,16 +1,23 @@
 html { background: #f0f0f0; }
-body { margin: 0; font: 13px/1.35 ui-monospace, Menlo, monospace; color: #111; }
+body { margin: 0; font: 11px/1.35 ui-monospace, Menlo, monospace; color: #111; }
 .probe { position: absolute; visibility: hidden; width: 1px; left: 0; top: 0; }
+.probe-fixed { position: fixed; visibility: hidden; left: 0; width: 1px; }
 #p-vh { height: 100vh; } #p-dvh { height: 100dvh; } #p-svh { height: 100svh; } #p-lvh { height: 100lvh; } #p-pct { height: 100%; }
+/* The app's own page height: the same sum as --screen-h in /sdk/system.css (this page loads no other stylesheet). */
+#p-screen { height: min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px))); }
 #p-top { padding-top: env(safe-area-inset-top); } #p-bottom { padding-bottom: env(safe-area-inset-bottom); }
 #p-left { padding-left: env(safe-area-inset-left); } #p-right { padding-right: env(safe-area-inset-right); }
-#frame { position: fixed; inset: 0; border: 3px solid magenta; box-sizing: border-box; pointer-events: none; z-index: 5; }
-.fx { position: fixed; left: 0; right: 0; height: 40px; line-height: 40px; padding: 0 8px; color: #fff; font-weight: 700; z-index: 6; box-sizing: border-box; }
-#fx-top { top: 0; background: #b22; }
-#fx-bottom { bottom: 0; background: #22b; }
-#fx-bottom-env { bottom: env(safe-area-inset-bottom); background: #2a2; margin-bottom: 40px; }
-#out { position: relative; margin: 48px 8px 0; padding: 8px; background: #fffd; white-space: pre-wrap; z-index: 4; }
-#tall { height: 2400px; padding: 20px; }
-#back { position: relative; z-index: 7; margin: 48px 8px 0; font-size: 16px; }
-#back a { color: #06c; }
-#out { margin-top: 8px; }
+#x-inset { top: 0; bottom: 0; } #x-bottom { bottom: 0; height: 1px; }
+#ruler div { box-sizing: border-box; height: 20px; padding: 0 8px; line-height: 20px; white-space: pre; overflow: hidden; }
+#ruler div:nth-child(odd) { background: #dde6f5; }
+#back { margin: 0; padding: 0 8px; font-size: 16px; }
+#back a { display: inline-block; padding: 12px 20px 12px 0; color: #06c; }
+#out { margin: 0; padding: 0 8px; white-space: pre-wrap; }
+/* The two page heights, drawn: the lower edge of each block is where that height ends. */
+.end { position: fixed; top: 0; box-sizing: border-box; width: 50%; height: 24px; padding: 0 8px; line-height: 22px; color: #fff; white-space: nowrap; }
+#end-dvh { left: 0; top: calc(100dvh - 24px); background: #b22; }
+#end-screen { right: 0; top: calc(min(100lvh, calc(100dvh + env(safe-area-inset-top, 0px))) - 24px); background: #22b; }
+#tall { height: 2400px; }
+/* A page that does not scroll, as the app's own pages are (diag.js sets it once the scrolling page is measured). */
+html.still { overflow: hidden; }
+html.still #tall { display: none; }
