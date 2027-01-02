@@ -469,6 +469,7 @@ try {
   const acme = await setUp(server, { host: 'acme', cookie: acmeOwner, tag: 'acme', uploader: await signIn(server, 'boss', 'host-password-1', 'acme') });
   const beta = await setUp(server, { host: 'beta', cookie: betaOwner, tag: 'beta', uploader: await signIn(server, 'boss', 'host-password-1', 'beta') });
   await test('hosted: the asker is carried inside one environment, and an id or a person from another is no use', async () => {
+    for (const w of [acme, beta]) for (const cookie of [w.miaCookie, w.benCookie]) ok(await call(server, 'POST', '/api/me/birth-date', { host: w.host, cookie, body: { born: '1990-05-01' } }), 'a birth date'); // a hosted server asks it first
     const A = await askByAgent(acme, 'Acme thing');
     const B = await askByPerson(beta, beta.miaCookie, 'Beta thing');
     ok(await claim(acme, acmeOwner, A), 'acme claims its own');

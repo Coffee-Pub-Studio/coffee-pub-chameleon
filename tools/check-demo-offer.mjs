@@ -68,6 +68,12 @@ try {
     const made = await call('POST', 'admin', '/api/host/environments', { slug, name: slug, template: 'travel', ...(slug === 'theta' ? { plan: PLAN_TINY } : slug === 'iota' ? { plan: PLAN_NO_POLLS } : {}), owner: { login: `own${slug}`, displayName: slug, password: OWNER_PASSWORD } }, admin);
     assert.equal(made.status, 201, made.text);
   }
+  // The host admin there: an owner can't make a demo account on a hosted server, since nobody asks one a birth date.
+  const standIn = async (slug) => {
+    const r = await call('POST', slug, '/api/login', HOST);
+    assert.equal(r.status, 200, r.text);
+    return { cookie: r.cookie };
+  };
   const ownerOf = async (slug) => {
     const r = await call('POST', slug, '/api/login', { login: `own${slug}`, password: OWNER_PASSWORD });
     assert.equal(r.status, 200, r.text);
@@ -172,7 +178,7 @@ try {
   const epsOwner = await ownerOf('eps');
   const epsKey = (await call('GET', 'eps', '/api/me', undefined, epsOwner)).json.user.key;
   const epsBefore = await onIds('eps');
-  const mia = await call('POST', 'eps', '/api/users', { login: 'mia', displayName: 'Mia Alvarez', role: 'member', password: OWNER_PASSWORD, demo: true }, epsOwner);
+  const mia = await call('POST', 'eps', '/api/users', { login: 'mia', displayName: 'Mia Alvarez', role: 'member', password: OWNER_PASSWORD, demo: true }, await standIn('eps'));
   assert.ok(mia.status < 300, mia.text);
   const real = await call('POST', 'eps', '/api/spaces', { name: 'Real Trip', description: 'Mine.', members: [mia.json.user.key, epsKey], starter: false }, epsOwner);
   assert.ok(real.status < 300, real.text);
@@ -195,7 +201,7 @@ try {
   // Taken out of the real space, her tick there ended with the membership: nothing is left to refuse, and the load goes through.
   const zOwner = await ownerOf('zeta');
   const zKey = (await call('GET', 'zeta', '/api/me', undefined, zOwner)).json.user.key;
-  const zmia = await call('POST', 'zeta', '/api/users', { login: 'mia', displayName: 'Mia Alvarez', role: 'member', password: OWNER_PASSWORD, demo: true }, zOwner);
+  const zmia = await call('POST', 'zeta', '/api/users', { login: 'mia', displayName: 'Mia Alvarez', role: 'member', password: OWNER_PASSWORD, demo: true }, await standIn('zeta'));
   assert.ok(zmia.status < 300, zmia.text);
   const open = await call('POST', 'zeta', '/api/spaces', { name: 'Open Trip', description: 'Mine.', members: [zmia.json.user.key, zKey], starter: false }, zOwner);
   assert.ok(open.status < 300, open.text);

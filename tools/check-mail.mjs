@@ -1002,6 +1002,7 @@ try {
     const olga = await signedIn('acme', '/api/login', { login: 'olga', password: 'olga-password-1' });
     is(await at('acme', 'POST', '/api/users', { cookie: olga, body: { login: 'ana', password: 'ana-password-1', role: 'member' } }), 201, 'Ana is made');
     const ana = await signedIn('acme', '/api/login', { login: 'ana', password: 'ana-password-1' });
+    is(await at('acme', 'POST', '/api/me/birth-date', { cookie: ana, body: { born: '1990-05-01' } }), 200, 'her birth date, asked first');
     is(await at('acme', 'PUT', '/api/mail', { cookie: olga, body: { ...MAIL, site: 'https://evil.example.org' } }), 400, 'another host name', mailLib.SAY.siteHost);
     const kept = await at('acme', 'PUT', '/api/mail', { cookie: olga, body: MAIL });
     is(kept, 200, 'saved');

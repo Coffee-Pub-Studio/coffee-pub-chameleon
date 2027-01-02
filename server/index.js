@@ -140,6 +140,7 @@ const { ReplacedKey, viewerName, VIEWER_PASS_TTL, LOOK_EVERY_MS } = require('./v
 const { mountOldLinks } = require('./old-links');
 const { currencyCodes } = require('./currencies');
 const agreementsLib = require('./agreements');
+const ageLib = require('./age'); // the rule on a birth date (plan-minors.md, step 1)
 const welcomeNote = require('./welcome-note');
 const guestDoorLib = require('./guest-door');
 const mailLib = require('./mail');
@@ -271,6 +272,12 @@ const {
   TERMS_FILE = '',
   PRIVACY_FILE = '',
   NDA_FILE = '',
+  // A birth date (documentation/plans/plan-minors.md, step 1; server/age.js). Sign-up, an invite and a guest's form ask one and refuse
+  // under 13, keeping nothing of anyone's date: always on a hosted server, on a single install with ASK_BIRTH_DATE=true.
+  // PARENT_CONSENT=true (hosted or not) is the whole of it: every account is asked, existing ones too, 13 to 17 waits for a parent and a
+  // guest is 18 or over. Off unless 'true'. Not for real people yet: a parent can't agree until step 3.
+  ASK_BIRTH_DATE = '',
+  PARENT_CONSENT = '',
   // The guest door (plan-access-bundle.md, step 4; server/guest-door.js). ENABLE_GUEST_DOOR is the host's switch on a
   // single-environment install (off unless 'true'; on a hosted server the host console's per-environment switch is the
   // host's); it only makes the door available; each space opens itself to guests (Who can enter). A guest session lasts GUEST_SESSION_HOURS (24); an address
@@ -337,6 +344,7 @@ const START_SAY = Object.freeze({
   templateUnknown: 'TEMPLATE is not a template this server has, so the server did not start.',
   templateNeeded: 'TEMPLATE is not set, and a new install needs a template, so the server did not start.',
   templateKept: 'TEMPLATE is ignored: this data was made already, and a template applies only to new data.',
+  birthDateBad: (name) => `${name} is not true or false: it is read as not set.`,
   agentTokensBad: 'AGENT_TOKENS is not true or false: agents stay off.',
   demoResetHourBad: `DEMO_RESET_HOUR is not a whole hour from 0 to 23: read as ${demoNightly.DEFAULT_HOUR}.`,
   agentSetupBad: 'AGENT_SETUP is not true or false: set-up agents stay off.',
@@ -430,6 +438,13 @@ if (!templateId && !BASE_DOMAIN && !fs.existsSync(path.join(DATA_DIR, 'app.json'
   stopStart(START_SAY.templateNeeded);
 }
 const mfaOffered = ENABLE_MFA !== 'false';
+const holdsMinors = String(PARENT_CONSENT).trim() === 'true';
+const asksBirthDate = holdsMinors || Boolean(BASE_DOMAIN) || String(ASK_BIRTH_DATE).trim() === 'true';
+for (const [name, value] of [['ASK_BIRTH_DATE', ASK_BIRTH_DATE], ['PARENT_CONSENT', PARENT_CONSENT]]) {
+  if (['', 'true', 'false'].includes(String(value).trim())) continue;
+  console.warn(`${name}=${String(value).trim().slice(0, 40)} is not true or false: it is read as not set.`);
+  startLine('warn', START_SAY.birthDateBad(name));
+}
 const agentTokensOn = String(AGENT_TOKENS).trim() === 'true';
 if (!agentTokensOn && !['', 'false'].includes(String(AGENT_TOKENS).trim())) { console.warn(`AGENT_TOKENS=${String(AGENT_TOKENS).trim().slice(0, 40)} is not true or false: agents stay off.`); startLine('warn', START_SAY.agentTokensBad); }
 const agentSetupAsked = String(AGENT_SETUP).trim() === 'true';
@@ -677,6 +692,11 @@ const PRODUCT_SITE = (() => {
     stopStart(START_SAY.productSiteBad);
   }
   return url.href;
+})();
+// The server's zone, TZ or UTC: what a server-carried request is written in (as object-sync reads a write with no zone), and the
+// day it is for a person's age.
+const ACTION_TZ = (() => {
+  try { return process.env.TZ ? (Intl.DateTimeFormat(undefined, { timeZone: process.env.TZ }), process.env.TZ) : 'UTC'; } catch { return 'UTC'; }
 })();
 // The texts people agree to before entering (TERMS_FILE, PRIVACY_FILE, NDA_FILE; server/agreements.js): read once, here, before
 // anything is written. { required, docs: [{ id, title, version, text }], versions }; with none set, required is false
@@ -1012,6 +1032,13 @@ function refusalView(slug) {
   return r ? { reason: r.reason, file: r.file, message: r.message, at: r.at } : null;
 }
 
+// The day it is for an age, worked out at most once a second (each list of people asks it).
+let todayRead = { at: 0, day: '' };
+function today() {
+  const now = Date.now();
+  if (Math.abs(now - todayRead.at) >= 1000) todayRead = { at: now, day: ageLib.dayIn(ACTION_TZ, now) };
+  return todayRead.day;
+}
 // Whether the host suspended this environment (the console's Suspend). Nobody gets in and nothing of it runs until Resume:
 // the door refuses every request (suspendedAnswer), keepStreamChecked ends its open streams, endSuspendedCalls its calls, and
 // its timers (schedules, pulls, other calendars, notice mail) wait. Nothing of it is removed. Never on a single install.
@@ -1045,6 +1072,7 @@ function environmentFor(slug) {
     throw err;
   }
   refusals.delete(key);
+  if (asksBirthDate) env.store.heldBack = (user) => ageLib.isHeld(user, today(), { kept: holdsMinors });
   // A fired schedule is told from a timer, outside any request: its listeners run in this environment.
   env.moduleHooks.runIn = (fn) => envContext.run(env, fn);
   env.moduleHooks.onFault = ({ kind, module, err }) => envContext.run(env, () => environmentLine({ area: 'modules', level: 'error', reason: kind === 'schedules' ? MODULE_SAY.schedulesFailed() : kind === 'notify' ? MODULE_SAY.notifyFailed() : MODULE_SAY.hookFailed(), detail: serverLogLib.errorDetail(err), module }, env));
@@ -2367,6 +2395,17 @@ function agentTies(req, u, opts) {
   const { tokens } = currentEnvironment();
   return { ...(agentsHeld(u) ? { agentsOff: true } : {}), agents: store.agentsOf(u.key).map((a) => { const c = tokens.of(a.key, 'connection'); return { key: a.key, name: a.displayName, off: a.off === true, ...(a.offByOwner ? { offByOwner: true } : {}), connected: Boolean(c && tokens.live(c)) }; }) };
 }
+// What an account's answer says of age, only where a birth date is asked (plan-minors.md, "Age"). `born` to the person alone. To owners
+// and the admin never the date: `minor` for 13 to 17, and `held`, why the account is kept out: 'guardian' (waiting for a parent),
+// 'email' (the same, and no email is set up here to ask one with) or 'closed' (under 13). Nothing to anyone else.
+function ageOf(req, u, opts = {}) {
+  if (opts.self) return u.born ? { born: u.born } : {};
+  if (!isOwner(req)) return {};
+  const standing = ageStanding(u);
+  return { ...(standing === 'minor' ? { minor: true } : {}), ...(store.isHeld(u) && !u.agent ? { held: heldWhy(standing) } : {}) };
+}
+const ageStanding = (user) => ageLib.standing(user, today(), { kept: holdsMinors });
+const heldWhy = (standing) => (standing === 'closed' ? 'closed' : mail.onFor(mailEnvKey()) ? 'guardian' : 'email');
 function publicUser(req, u, opts = {}) {
   // Every space this person actually belongs to right now, each with which of their own images override
   // the defaults there.
@@ -2402,6 +2441,7 @@ function publicUser(req, u, opts = {}) {
     // at least once, on this way in or an earlier one.
     ...(u.agent ? { agent: true, off: u.off === true, ...(u.offByOwner ? { offByOwner: true } : {}), ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(store.agentLimitsOf(u) ? { limits: store.agentLimitsOf(u) } : {}), used: u.used === true, wayIn: wayInView(u.key) } : {}),
     ...agentTies(req, u, opts),
+    ...(asksBirthDate ? ageOf(req, u, opts) : {}),
     mfaEnrolled: auth.hasFactor(u), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
     ...(maySeeLink(req, u, opts) ? { link: u.linkToken ? `${baseUrl(req)}/j/${u.linkToken}` : null } : {}),
@@ -2540,7 +2580,7 @@ function branding() {
   const look = store.lookOf(null);
   // The template's ordered phases, for the phase chip (plan-one-bar.md, step 3); [] with no template or none in it.
   const phases = phaseView(store.templatePhases);
-  return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasIconLight: !!store.siteImagePath('icon'), hasIconDark: !!store.siteImagePath('icon-dark'), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
+  return { environmentName: s.environmentName, productName: PRODUCT_NAME, productShortName: PRODUCT_SHORT_NAME, studio: studioView(STUDIO), hosted: Boolean(BASE_DOMAIN), words: store.resolvedWords(), verbs: store.resolvedVerbs(), phases, homeIcon: store.homeIcon, templateHomeIcon: store.templateHomeIcon || null, loginText: s.loginText, language: s.language || 'en', clock: s.clock === '24' ? '24' : '12', currency: s.currency || 'USD', allowRegistration: Boolean(s.allowRegistration), ...(asksBirthDate ? { birthDate: holdsMinors ? 'kept' : 'asked' } : {}), guestDoor: guestDoorOn(), mfaOffered, mfaRequired: Boolean(s.mfaRequired), maxQuality: s.maxQuality || 720, allowScreenShare: s.allowScreenShare !== false, allowAsides: s.allowAsides !== false, allowPrivate: s.allowPrivate !== false, allowReactions: s.allowReactions !== false, conferenceEnabled: s.conferenceEnabled !== false, callService: HAS_CALL_SERVICE, activeThemeId: s.activeThemeId || null, themeMode: environmentThemeMode(), themeVersion: environmentThemeVersion(), hasIcon: !!store.iconPath(), hasIconLight: !!store.siteImagePath('icon'), hasIconDark: !!store.siteImagePath('icon-dark'), hasBackground: !!store.siteImagePath('background'), version: VERSION, border: s.border, borderColor: s.borderColor, borderWidth: s.borderWidth || 6, mutedBorder: s.mutedBorder !== false, mutedColor: s.mutedColor || '#b8503f', plate: Boolean(s.plate), plateLayout: s.plateLayout || 'lower-left', plateColor: s.plateColor || '#000000', plateTextColor: s.plateTextColor || '#f1e6d8', plateFontSize: s.plateFontSize || 16, plateOpacity: s.plateOpacity ?? 60, plateTextCase: s.plateTextCase || 'default', charBorder: Boolean(s.charBorder), charBorderColor: s.charBorderColor || '#6fae6b', charMutedBorder: Boolean(s.charMutedBorder), charMutedColor: s.charMutedColor || '#b8503f', charBorderWidth: s.charBorderWidth || 6, pictureBackground: Boolean(s.pictureBackground), pictureColor: s.pictureColor || '#1a1410', pictureScale: s.pictureScale || 100, offlineDim: s.offlineDim ?? 0, offlineTint: s.offlineTint || '#000000', offlineTintOpacity: s.offlineTintOpacity ?? 0, asideDim: s.asideDim ?? 0, asideTint: s.asideTint || '#000000', asideTintOpacity: s.asideTintOpacity ?? 0, privateDim: s.privateDim ?? 0, privateTint: s.privateTint || '#000000', privateTintOpacity: s.privateTintOpacity ?? 0, reactions: look.reactions, icons: look.icons, inUseIcons: look.inUseIcons, guestImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.guestImagePath(slot)])), defaultImages: Object.fromEntries(PARTICIPANT_SLOTS.map((slot) => [slot, !!store.defaultImagePath(slot)])) };
 }
 
 // What changes when the phases a space shows do (its own set, its template's, the switch), for a page to know it must read the look
@@ -3601,6 +3641,7 @@ hostRouter.post('/api/host/environments', requireHostAdmin, (req, res) => {
     const environment = hostRegistry.addEnvironment({ slug: req.body?.slug, name: req.body?.name, plan: req.body?.plan, template });
     const env = environmentFor(environment.slug); // the fresh directory and its services, built now (a template applied)
     const owner = req.body?.owner;
+    // Not asked for a birth date: the host admin chose this owner (Thomas, 2027-01-02).
     if (owner?.login && owner?.password) env.store.addUser({ login: owner.login, displayName: owner.displayName || owner.login, role: 'owner', passwordHash: auth.hashPassword(owner.password) });
     res.status(201).json({ environment: { ...environment, template: environmentTemplate(environment) } });
   } catch (err) {
@@ -3721,7 +3762,7 @@ hostRouter.get('/api/host/demos', requireHostAdmin, (req, res) => {
 // Answers the loader's report, with the demo people's one-time passwords shown once (never logged, never kept).
 // demoRuns: the runs in progress, environment slug -> that run's mark: 32 random bytes made here for this one run, sent
 // by the loader on each of its own requests (DEMO_RUN_HEADER), kept in memory only and forgotten when the run ends. The
-// agreement gate (agreementGate, below) lets a request through that carries the mark of the run in progress in its own
+// one gate (entryGate, below) lets a request through that carries the mark of the run in progress in its own
 // environment: the loader writes as the demo people, who are characters, not people who can agree. Nothing a client
 // sends can stand for it: the mark is never answered, logged or stored, and no account, name or field carries it. A
 // person who later signs in as a demo person is asked like anyone else.
@@ -4706,8 +4747,10 @@ function suspendedAnswer(req, res, next) {
   const text = 'No one can open it for now. Nothing has been deleted.';
   res.status(503).set('Cache-Control', 'no-store');
   if (!reading || req.path.startsWith('/api/') || req.accepts(['json', 'html']) !== 'html') return res.json({ error: `${title}. ${text}`, suspended: true });
-  return res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${escapeXml(title)}</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/style.css"><script src="/theme-head.js"></script><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/sdk/system.css"><script src="/suspended.js" defer></script></head><body><div class="panel login"><div class="brand big"><img src="/img/site/icon" alt="" class="icon"></div><h1>${escapeXml(title)}</h1><p class="hint">${text}</p></div></body></html>`);
+  return res.type('html').send(noticePage(title, text, { head: '<script src="/suspended.js" defer></script>' }));
 }
+// A plain notice as a page: the title and the sentence, both our own words, drawn with files that stay open to everyone.
+const noticePage = (title, text, { head = '', foot = '' } = {}) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><title>${escapeXml(title)}</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/style.css"><script src="/theme-head.js"></script><link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/sdk/system.css">${head}</head><body><div class="panel login"><div class="brand big"><img src="/img/site/icon" alt="" class="icon"></div><h1>${escapeXml(title)}</h1>${text ? `<p class="hint">${text}</p>` : ''}${foot}</div></body></html>`;
 if (BASE_DOMAIN) {
   app.use((req, res, next) => {
     const host = (req.hostname || '').toLowerCase();
@@ -5087,10 +5130,15 @@ app.use(agentGate);
 // An agent's unreadable body (see jsonBody) that the gate passed on unread (no environment here: the product host).
 app.use((req, _res, next) => next(req.bodyError));
 
-// --- the agreement gate (documentation/plans/plan-access-bundle.md, step 1) ------------------------------------------
+// --- the one gate (documentation/plans/plan-access-bundle.md, step 1; plan-minors.md, step 1) ------------------------
 // One place, ahead of every route of an environment: a request that carries an account's session (the cookie, or the
-// Studio app's bearer token) whose account has not agreed to the current version of every text gets nothing but what
-// is named here. It asks on every request, so it holds for a session opened before a text changed.
+// Studio app's bearer token) whose account may not go on yet gets nothing but what is named here. It asks on every
+// request, so it holds for a session opened before a text or an age changed. The reasons, in order; the first one that holds is the answer:
+//   1. a birth date (where one is asked: an account an owner made, or every one with PARENT_CONSENT=true): none given yet, 403 { error, bornRequired: true };
+//   2. their age: under 13 or waiting for a parent, 403 { error, held: true };
+//   3. the agreements: a text not agreed to at its current version, 403 { error, agreementRequired: true }.
+// For 1 and 2 (ageStop) less stays open than below: agreeing comes after, so neither it nor its page is; GET and POST
+// /api/me/birth-date and its page (GET /birth-date) are. Every way in ends here, since each makes a session or carries an agent's token.
 //   Never asked:  a request with no account session (signed out, the access key, a guest link: an account's rights are
 //                 not in play, and each route still asks for what it needs), the host admin's stand-in
 //                 (hostAdmin, which signs in through the host), and the demo loader's own requests while the host
@@ -5109,6 +5157,26 @@ app.use((req, _res, next) => next(req.bodyError));
 //                 redirected to /agree?next=<where it was going>, or told in a frame.
 // The paths are compared as the router matches them (any case, a trailing slash), and anything not named is refused,
 // so a path written another way is refused too.
+const AGE_SAY = Object.freeze({
+  ask: 'Say when you were born first.',
+  held: "You can come in once your parent or guardian agrees.",
+  closed: 'This account is closed.',
+  agent: "The person this agent belongs to can't use their account now.",
+  setup: "The person who connected this agent can't use their account now.",
+});
+// Why this account may not go on for its age, { error, bornRequired | held }, or null; for an ordinary agent, why its person may not.
+function ageStop(given) {
+  if (!asksBirthDate || !given) return null;
+  // A set-up agent belongs to nobody, but it works by what someone connected: while they may not go on, neither may it.
+  const connectedBy = given.agent === true && given.kind === 'setup' ? store.userByKey(currentEnvironment().tokens.wayInOf(given.key)?.madeBy || given.madeBy) : null;
+  const user = isOrdinaryAgent(given) ? personOf(given) : connectedBy || given;
+  const standing = user ? ageStanding(user) : 'closed';
+  if (standing === 'unknown') return { error: user === given ? AGE_SAY.ask : connectedBy ? AGE_SAY.setup : AGE_SAY.agent, bornRequired: true };
+  if (user && !store.isHeld(user)) return null;
+  return { error: user !== given ? (connectedBy ? AGE_SAY.setup : AGE_SAY.agent) : standing === 'closed' ? AGE_SAY.closed : AGE_SAY.held, held: true };
+}
+const AGE_SHUT = new Set(['GET /agree', 'POST /api/agreements/accept']);
+const AGE_OPEN = new Set(['GET /birth-date', 'GET /api/me/birth-date', 'POST /api/me/birth-date']);
 const AGREE_FIRST = 'Agree to the terms first.';
 const AGREE_FIRST_AGENT = 'The person this agent belongs to has to agree to the terms first.';
 const AGREEMENT_OPEN = new Set([
@@ -5130,25 +5198,32 @@ function mustAgree(given) {
   const user = isOrdinaryAgent(given) ? personOf(given) : given;
   return agreementTexts.required && (!user || (!agreementExempt(user) && !agreementsLib.hasAgreed(user.agreed, agreementTexts.docs)));
 }
-function agreementGate(req, res, next) {
-  if (!agreementTexts.required || !envContext.getStore()) return next(); // no text set, or no environment (the product host)
+function entryGate(req, res, next) {
+  if (!(agreementTexts.required || asksBirthDate) || !envContext.getStore()) return next(); // nothing asked, or no environment (the product host)
   const user = currentUser(req);
+  const age = ageStop(user);
   // No account: a guest from the guest door whose session is of older texts is asked again too (guestOf reads such a
   // session as nobody; POST /api/guest-door, which makes the new one, stays open).
   const staleGuest = !user && (() => { const session = doorSessionOf(req); return Boolean(session) && doorSessionStale(session); })();
-  if (user ? !mustAgree(user) || demoRunRequest(req) : !staleGuest) return next();
+  if (user ? !(age || mustAgree(user)) || demoRunRequest(req) : !staleGuest) return next();
   const reading = req.method === 'GET' || req.method === 'HEAD';
   const p = framingPath(req.path);
-  if (AGREEMENT_OPEN.has(`${reading ? 'GET' : req.method} ${p}`)) return next();
+  const asked = `${reading ? 'GET' : req.method} ${p}`;
+  if (age ? AGE_OPEN.has(asked) || (AGREEMENT_OPEN.has(asked) && !AGE_SHUT.has(asked)) : AGREEMENT_OPEN.has(asked)) return next();
   if (reading && AGREEMENT_OPEN_FILE.test(p) && !DOT_SEGMENT.test(p)) return next();
   res.set('Cache-Control', 'no-store');
   if (reading && !p.startsWith('/api/') && /\btext\/html\b/i.test(req.get('accept') || '')) {
-    if (framedRefusal(req, res, 403, AGREE_FIRST)) return undefined;
+    if (framedRefusal(req, res, 403, age ? age.error : AGREE_FIRST)) return undefined;
+    if (age?.bornRequired && !user.agent) return res.redirect(`/birth-date?next=${encodeURIComponent(auth.safeNext(req.originalUrl))}`);
+    // Waiting or closed: a plain notice and a way out.
+    if (age) return res.status(403).type('html').send(noticePage(age.error.replace(/\.$/, ''), '', { foot: '<p class="hint"><a href="/logout">Sign out</a></p>' }));
     return res.redirect(`/agree?next=${encodeURIComponent(auth.safeNext(req.originalUrl))}`);
   }
+  if (age) return res.status(403).json(age);
+  if (!user && !doorTextsStale(doorSessionOf(req))) return res.status(403).json({ error: AGE_SAY.ask, bornRequired: true }); // a guest from before a birth date was asked
   return res.status(403).json({ error: isOrdinaryAgent(user) ? AGREE_FIRST_AGENT : AGREE_FIRST, agreementRequired: true });
 }
-app.use(agreementGate);
+app.use(entryGate);
 // The sign-in server's routes (server/oauth.js): its metadata, registration, authorize and token for the apps, and the
 // approval page's request routes for a signed-in person (past the agreement gate above).
 oauth.mount();
@@ -5184,10 +5259,13 @@ app.post('/api/product/signup', (req, res) => {
     // address being taken, with the same answer, and never read, changed or removed.
     const asked = addressOnDisk(req.body?.slug); // a leftover (leftoverAddress) or a registered one: the same answer
     if (asked) throw new HostError(`"${asked}" is already in use`, 409);
+    // Their birth date, `born` beside `owner` (plan-minors.md): asked last, so nothing is made for anyone refused.
+    const age = ageForAccount(req, res, { owner: true });
+    if (!age) return;
     const environment = hostRegistry.addEnvironment({ slug: req.body?.slug, name: req.body?.name, plan: { name: 'free', ...free.caps }, template });
     const token = auth.oneTimeToken();
     try {
-      environmentFor(environment.slug).store.addUser({ login, displayName: owner.displayName || login, role: 'owner', passwordHash: null, firstPassword: { hash: auth.tokenHash(token), expiresAt: new Date(Date.now() + FIRST_PASSWORD_SIGNUP_MS).toISOString() } });
+      environmentFor(environment.slug).store.addUser({ login, displayName: owner.displayName || login, role: 'owner', passwordHash: null, firstPassword: { hash: auth.tokenHash(token), expiresAt: new Date(Date.now() + FIRST_PASSWORD_SIGNUP_MS).toISOString() }, ...age });
     } catch (err) {
       // The folder was checked to be absent above, with nothing in between that waits, so this request made it.
       discardNewEnvironment(environment.slug); // nothing is left behind: no environment without its owner
@@ -5220,7 +5298,7 @@ const NOT_FRAMED = { 'Content-Security-Policy': pageReport.NOT_FRAMED_CSP, 'X-Fr
 // /space.html, never framed, as / is.
 const FRAMED_HERE = { 'Content-Security-Policy': pageReport.FRAMED_HERE_CSP, 'X-Frame-Options': 'SAMEORIGIN' };
 const FRAMED_HERE_PATHS = new Set([
-  '/profile', '/admin', '/login', '/login/verify', '/login/enrol', '/register', '/agree',
+  '/profile', '/admin', '/login', '/login/verify', '/login/enrol', '/register', '/agree', '/birth-date',
   '/profile.html', '/admin.html', '/module-config.html', '/login.html', '/login-step.html', '/register.html', '/module.html', '/destination.html', '/members', '/members.html',
   ...(BASE_DOMAIN ? ['/login/first-password'] : []), // a hosted install's only, and never by its file name (ROUTE_ONLY_FILES; plan-first-password.md)
   ...destinations.DESTINATIONS.map((d) => d.path),
@@ -5310,6 +5388,17 @@ app.get('/agree', (req, res, next) => {
   if (doorOpen) return res.sendFile(page('login-step.html'));
   if (!user) return res.redirect(to === '/' ? '/login' : `/login?next=${encodeURIComponent(to)}`);
   if (!mustAgree(user)) return res.redirect(to);
+  res.sendFile(page('login-step.html'));
+});
+
+// The birth date step's page (plan-minors.md, step 1), on the same panel: only someone who still has to say when they were born stays here.
+app.get('/birth-date', (req, res, next) => {
+  if (!asksBirthDate) return next();
+  const user = currentUser(req);
+  const to = auth.safeNext(req.query.next);
+  res.set('Cache-Control', 'no-store');
+  if (!user) return res.redirect(to === '/' ? '/login' : `/login?next=${encodeURIComponent(to)}`);
+  if (ageStanding(user) !== 'unknown') return res.redirect(to);
   res.sendFile(page('login-step.html'));
 });
 
@@ -5632,11 +5721,12 @@ app.use(publicStatic({ index: false }));
 // Public API ------------------------------------------------------------------
 
 mountStudioLogo(app, STUDIO);
-app.get('/api/branding', (_req, res) => res.json(branding()));
+// `noAccount`: this browser was refused for its age today (auth.noAccount), so a page says so at once and offers no form.
+app.get('/api/branding', (req, res) => res.json({ ...branding(), ...(asksBirthDate && auth.noAccount(req) ? { noAccount: true } : {}) }));
 
 app.get('/api/config', (req, res) => res.json({ livekitUrl: HAS_CALL_SERVICE ? livekitWsUrl(req) : null, ...branding() }));
 
-// Agreements (documentation/plans/plan-access-bundle.md, step 1; the gate is agreementGate, above).
+// Agreements (documentation/plans/plan-access-bundle.md, step 1; the gate is entryGate, above).
 // The texts, for anyone: { required, docs: [{ id, title, version, text }] }. `docs` holds the texts this server was
 // started with and nothing else (no path is read from a request); the text is plain text or Markdown, for a page to
 // draw through the safe reader, never as HTML. `required`: whether the one asking still has to agree, so true for
@@ -5844,6 +5934,127 @@ app.post('/api/login/first-password/set', (req, res, next) => {
   res.json({ user: publicUser(req, fresh, { self: true }) });
 });
 
+// --- a birth date (documentation/plans/plan-minors.md, step 1; server/age.js; the gate is entryGate, above) ------------------
+// A date is never logged, never put in a sentence and never answered to anyone but its person (ageOf).
+const BORN_SAY = Object.freeze({
+  missing: 'Say when you were born.',
+  bad: 'That is not a date you could be born on.',
+  noAccount: "You can't make an account here.",
+  noGuest: () => `You can't come in as ${word('guest', { a: true })} here.`,
+  guest: 'Ask for an account to join.',
+});
+// The birth date in a body: { born, standing }, or null once it is refused (400).
+function bornIn(req, res) {
+  const given = req.body?.born;
+  const born = ageLib.cleanBorn(given, today());
+  if (born) return { born, standing: ageLib.standingOf(born, today()) };
+  res.status(400).json({ error: given === undefined || given === null || given === '' ? BORN_SAY.missing : BORN_SAY.bad, bornRequired: true });
+  return null;
+}
+// Refused for being under 13: 403 { error, noAccount: true }. Nothing is kept but a mark on this browser, which makes no account and
+// enters as no guest for a day, whatever date comes next (a nudge, not a lock).
+function refuseForAge(req, res, error) {
+  auth.setNoAccountCookie(req, res);
+  res.status(403).json({ error, noAccount: true });
+}
+// What a person making their own account adds to it for their age: { born } where it is kept, {} where it is only asked or not asked at
+// all; null once it is refused. `owner`: the account owns an environment, so with PARENT_CONSENT it is an adult's (an owner can't wait).
+function ageForAccount(req, res, { owner = false } = {}) {
+  if (!asksBirthDate) return {};
+  const said = auth.noAccount(req) ? { standing: 'closed' } : bornIn(req, res);
+  if (!said) return null;
+  if (said.standing === 'closed') {
+    refuseForAge(req, res, BORN_SAY.noAccount);
+    return null;
+  }
+  if (owner && holdsMinors && said.standing !== 'adult') {
+    res.status(403).json({ error: BORN_SAY.noAccount });
+    return null;
+  }
+  return holdsMinors ? { born: said.born } : {};
+}
+// Whether a guest may come in for their age, else false once it is refused: 13 or over, or 18 or over with PARENT_CONSENT, where nothing but
+// that answer is kept (in their pass or session).
+function guestOldEnough(req, res) {
+  if (!asksBirthDate) return true;
+  const said = auth.noAccount(req) ? { standing: 'closed' } : bornIn(req, res);
+  if (!said) return false;
+  if (said.standing === 'closed') refuseForAge(req, res, holdsMinors ? BORN_SAY.guest : BORN_SAY.noGuest());
+  else if (holdsMinors && said.standing !== 'adult') res.status(403).json({ error: BORN_SAY.guest });
+  else return true;
+  return false;
+}
+// Someone is held from now on (their date was given or corrected): they are off every call, and the tokens and connections
+// of their agents, and of the set-up agents they connected, end as when an account goes (`by`: whose change it was). The agents stay,
+// and are connected again. Their open streams end with liveAccessChanged, which the caller runs.
+function endForAge(user, by) {
+  for (const id of callPlacesOf(user)) endCallOf(user.key, id, 'access');
+  noticeQueue().drop(user.key);
+  endWaysIn(user, by);
+  tidySetupAsks();
+}
+// The owners' bell when an account is closed for being under 13.
+function tellOwnersClosed(user) {
+  try {
+    const owners = store.users.filter((u) => hasOwnerRights(u) && u.key !== user.key).map((u) => u.key);
+    moduleHooks.announce(owners, { title: `${plainName(user.displayName)}'s account is closed`, body: 'They are under 13. Nothing of theirs was deleted.', href: '/admin#users', about: { kind: 'age' } });
+  } catch (err) { console.warn('could not tell the owners of a closed account:', err.message); }
+}
+// Keeps a date for an account that is there and does what follows from it. Answers its standing.
+function keepBorn(user, { born, standing }, by) {
+  const was = store.isHeld(user);
+  const wasClosed = ageStanding(user) === 'closed';
+  store.setBorn(user.key, standing === 'closed' ? { closed: true } : { born: holdsMinors ? born : null });
+  const now = store.userByKey(user.key);
+  if (standing === 'closed' && !wasClosed) tellOwnersClosed(now);
+  if (store.isHeld(now) && !was) endForAge(now, by);
+  liveAccessChanged();
+  return standing;
+}
+// GET /api/me/birth-date: { state, born?, why? }: 'ask' (none given yet), 'held' (`why`: 'guardian' or 'email'), 'closed' or 'ok'.
+// The person's own only, and open to someone the gate stops.
+app.get('/api/me/birth-date', (req, res, next) => (asksBirthDate ? requireMember(req, res, next) : next('route')), (req, res) => {
+  res.set('Cache-Control', 'no-store').json(ownAge(currentUser(req)));
+});
+function ownAge(user) {
+  const standing = ageStanding(user);
+  const state = standing === 'unknown' ? 'ask' : standing === 'closed' ? 'closed' : store.isHeld(user) ? 'held' : 'ok';
+  return { state, ...(state === 'held' ? { why: heldWhy(standing) } : {}), ...(user.born ? { born: user.born } : {}) };
+}
+// POST /api/me/birth-date { born }: an account's own, once. 200 as GET answers, 400 (also the only owner's, when it would keep them out); 409 when it is there already.
+app.post('/api/me/birth-date', (req, res, next) => (asksBirthDate ? requireMember(req, res, next) : next('route')), (req, res) => {
+  const user = currentUser(req);
+  if (ageStanding(user) !== 'unknown') return res.status(409).json({ error: `Your birth date can't be changed here. Ask ${word('owner', { a: true })}.` });
+  const said = bornIn(req, res);
+  if (!said) return;
+  // A slip that would shut out the last one who could put it right is asked again, and nothing is kept.
+  if (said.standing === 'closed' || (holdsMinors && said.standing === 'minor')) {
+    const owns = (u) => hasOwnerRights(u) && !u.agent && !u.hostAdmin;
+    if (owns(user) && !store.users.some((u) => u.key !== user.key && owns(u) && !store.isHeld(u))) return res.status(400).json({ error: `Check the date. You are the only ${word('owner')} here, so you can't be kept out.`, bornRequired: true });
+  }
+  if (keepBorn(user, said, user) === 'closed') auth.setNoAccountCookie(req, res);
+  res.set('Cache-Control', 'no-store').json(ownAge(store.userByKey(user.key)));
+});
+// PUT /api/users/:key/birth-date { born, confirm? }: an owner or the admin corrects someone's, never their own and never seeing the old one.
+// Making someone held an adult takes `confirm: true` (409 { confirm: true } without it). Written to the activity list, with no date.
+app.put('/api/users/:key/birth-date', (req, res, next) => (asksBirthDate ? requireOwner(req, res, next) : next('route')), (req, res) => {
+  const user = store.userByKey(req.params.key);
+  if (!user) return res.status(404).json({ error: 'no such user' });
+  if (ageLib.neverAsked(user)) return res.status(400).json({ error: 'This account has no birth date.' });
+  const by = currentUser(req);
+  if (user.key === by.key) return res.status(403).json({ error: "You can't change your own birth date." });
+  if (user.role === 'admin' && by.role !== 'admin') return res.status(403).json({ error: "Only the admin can change the admin's birth date." });
+  const was = ageStanding(user);
+  if (was === 'unknown') return res.status(409).json({ error: 'They have not given a birth date yet. They are asked when they next sign in.' });
+  const said = bornIn(req, res);
+  if (!said) return;
+  const comesIn = store.isHeld(user) && (holdsMinors ? said.standing === 'adult' : said.standing !== 'closed');
+  if (comesIn && req.body.confirm !== true) return res.status(409).json({ error: holdsMinors ? 'This makes them 18 or over, so they can come in with no limits. Confirm it to go on.' : 'This opens their account again. Confirm it to go on.', confirm: true });
+  keepBorn(user, said, by);
+  noteActivity('host', `corrected the birth date of ${plainName(user.displayName)}${comesIn ? (holdsMinors ? ', who is now 18 or over' : ', whose account is open again') : ''}`, by.key, null);
+  res.set('Cache-Control', 'no-store').json({ user: publicUser(req, store.userByKey(user.key)) });
+});
+
 // Self sign-up: only works while an admin has it turned on. A self-signed
 // account is a normal user, in no space until someone adds them.
 app.post('/api/register', (req, res) => {
@@ -5853,7 +6064,9 @@ app.post('/api/register', (req, res) => {
   if (refuseOverMembers(res)) return;
   const { login, displayName, password } = req.body || {};
   if (!password) throw new StoreError('a password is required');
-  const user = store.addUser({ login, displayName, role: 'member', passwordHash: auth.hashPassword(password) });
+  const age = ageForAccount(req, res);
+  if (!age) return;
+  const user = store.addUser({ login, displayName, role: 'member', passwordHash: auth.hashPassword(password), ...age });
   const token = issueUserSession(user);
   auth.setSessionCookie(req, res, token);
   setEnvHint(req, res);
@@ -5878,7 +6091,9 @@ app.post('/api/invites/:token/accept', (req, res) => {
   if (refuseOverMembers(res)) return;
   const { login, displayName, password } = req.body || {};
   if (!password) throw new StoreError('a password is required');
-  const user = store.addUser({ login, displayName, role: 'member', passwordHash: auth.hashPassword(password) });
+  const age = ageForAccount(req, res);
+  if (!age) return;
+  const user = store.addUser({ login, displayName, role: 'member', passwordHash: auth.hashPassword(password), ...age });
   for (const spaceId of invite.spaces) {
     if (store.spaceById(spaceId)) store.joinSpace(user.key, spaceId, 'invite'); // at the space's "New people join as"
   }
@@ -6447,7 +6662,7 @@ function guestPassSignature(link, what) {
   return crypto.createHmac('sha256', guestPassKey()).update(`${currentEnvironment().slug || ''}\n${link}\n${what}`).digest('base64url');
 }
 function makeGuestPass(link, id, name, versions = {}) {
-  const what = Buffer.from(JSON.stringify({ id, name, t: Date.now(), v: versions, e: guestEpoch() })).toString('base64url');
+  const what = Buffer.from(JSON.stringify({ id, name, t: Date.now(), v: versions, e: guestEpoch(), ...(holdsMinors ? { a: 1 } : {}) })).toString('base64url');
   return `${what}.${guestPassSignature(link, what)}`;
 }
 // { id, name } from a pass for this guest link, or null when it is not one, has run out, is of an older epoch or was made
@@ -6462,6 +6677,7 @@ function readGuestPass(link, pass) {
   if (!said || typeof said.id !== 'string' || !guestDoorLib.GUEST_ID_RE.test(said.id) || typeof said.name !== 'string' || !said.name) return null;
   if (typeof said.t !== 'number' || said.t > Date.now() + 60000 || Date.now() - said.t >= currentEnvironment().guestLimits.hours * 3600000 || said.e !== guestEpoch()) return null;
   if (agreementTexts.required && !agreementsLib.versionsMatch(said.v, agreementTexts.docs)) return null;
+  if (holdsMinors && said.a !== 1) return null; // made before a birth date was asked
   return { id: said.id, name: said.name };
 }
 
@@ -6491,7 +6707,8 @@ function doorSessionOf(req) {
   if (!token) return null;
   return guestDoorLib.read(store.sessionSecret, token, { slug: currentEnvironment().slug || '', epoch: guestEpoch(), hours: currentEnvironment().guestLimits.hours });
 }
-const doorSessionStale = (session) => agreementTexts.required && !agreementsLib.versionsMatch(session.versions, agreementTexts.docs);
+const doorSessionStale = (session) => (holdsMinors && !session.adult) || doorTextsStale(session);
+const doorTextsStale = (session) => agreementTexts.required && !agreementsLib.versionsMatch(session.versions, agreementTexts.docs);
 
 // THE resolver: who is the guest behind this request, whatever way they came, or null. Nothing else decides it.
 //   { kind: 'link', space, token, id, name }  a guest link (?guest=<token>); `id` and `name` only with a valid pass
@@ -6505,8 +6722,9 @@ function guestOf(req) {
   if (token) {
     const space = store.spaceByGuestToken(token);
     if (!space || !spaceAccess.mayEnter({ guestSpace: space.id }, space)) return null; // a link into a closed space is nobody, as one that is off
-    const raw = typeof req.query.pass === 'string' ? req.query.pass : typeof req.body?.pass === 'string' ? req.body.pass : null;
+    const raw = typeof req.query.pass === 'string' ? req.query.pass : typeof req.body?.pass === 'string' ? req.body.pass : holdsMinors ? auth.parseCookies(req.get('cookie'))[auth.GUEST_PASS_COOKIE] || null : null;
     const pass = raw ? readGuestPass(token, raw) : null;
+    if (holdsMinors && !pass) return null; // the link alone says nothing of their age, so it is nobody until POST /api/guest-join
     return { kind: 'link', space, token, id: pass ? pass.id : null, name: pass ? pass.name : null };
   }
   const session = doorSessionOf(req);
@@ -6605,6 +6823,7 @@ app.post('/api/guest-join', (req, res) => {
   const name = markedGuestName(typed);
   const disagree = guestAgreementRefusal(req.body?.versions);
   if (disagree) return res.status(disagree.status).json(disagree.body);
+  if (!guestOldEnough(req, res)) return;
   const id = `guest-${randomToken(8)}`;
   try {
     if (agreementTexts.required) currentEnvironment().guestAgreements.record({ guest: id, name: typed, docs: agreementTexts.docs });
@@ -6614,6 +6833,7 @@ app.post('/api/guest-join', (req, res) => {
   }
   currentEnvironment().newGuestSessions.count(req.ip || 'unknown');
   const guest = { id, name, pass: makeGuestPass(req.body.token, id, name, agreementTexts.versions) };
+  if (holdsMinors) auth.setGuestCookie(req, res, guest.pass, currentEnvironment().guestLimits.hours, auth.GUEST_PASS_COOKIE);
   res.json({ spaceId: theSpace.id, spaceName: theSpace.name, permissions: store.roleSet('guest'), guest });
 });
 
@@ -6668,6 +6888,7 @@ app.post('/api/guest-door', (req, res) => {
   const name = markedGuestName(typed);
   const disagree = guestAgreementRefusal(req.body?.versions);
   if (disagree) return res.status(disagree.status).json(disagree.body);
+  if (!guestOldEnough(req, res)) return;
   const env = currentEnvironment();
   if (env.guestRegister.inEnvironment() >= env.guestLimits.perEnvironment) return res.status(403).json({ error: `This ${word('environment')} has as many ${word('guest', { many: true })} as it can take right now.` });
   const id = `guest-${randomToken(8)}`;
@@ -6678,7 +6899,7 @@ app.post('/api/guest-door', (req, res) => {
     return res.status(err.status).json({ error: err.message });
   }
   env.newGuestSessions.count(req.ip || 'unknown');
-  const token = guestDoorLib.issue(store.sessionSecret, { slug: env.slug || '', id, name, versions: agreementTexts.versions, epoch: guestEpoch() });
+  const token = guestDoorLib.issue(store.sessionSecret, { slug: env.slug || '', id, name, versions: agreementTexts.versions, epoch: guestEpoch(), adult: holdsMinors });
   auth.setGuestCookie(req, res, token, env.guestLimits.hours);
   env.guestRegister.touch(id, name);
   res.set('Cache-Control', 'no-store').status(201).json({ ok: true, guest: { id, name } });
@@ -7017,7 +7238,7 @@ app.get('/api/presence', async (req, res) => {
   sweepAsides(byKey);
   const view = presenceView(viewer, {
     // An ordinary agent only to someone who shares a space with it.
-    users: store.users.filter((u) => !isOrdinaryAgent(u) || store.spaces.some((r) => spaceAccess.isMember(u, r) && belongsToSpace(viewer, r))),
+    users: store.users.filter((u) => !store.isHeld(u)).filter((u) => !isOrdinaryAgent(u) || store.spaces.some((r) => spaceAccess.isMember(u, r) && belongsToSpace(viewer, r))),
     spaces: store.spaces,
     asides: store.asides,
     asideView: (id) => asideLife.view(id),
@@ -7053,7 +7274,7 @@ function tiesOf(user) {
       shared.get(key).push(space);
     }
   }
-  return { spaces: (key) => shared.get(key) || [], tied: (key) => shared.has(key) || store.friends.are(user.key, key) };
+  return { spaces: (key) => shared.get(key) || [], tied: (key) => shared.has(key) || (store.friends.are(user.key, key) && !store.isHeld(store.userByKey(key))) };
 }
 // Whether `user` may put the person of a key in a space they make, without asking them: answers (key) => boolean. An owner or the
 // admin, anyone. A member (Thomas, 2027-01-01: "Friends and shared"), only a tie, and never someone who blocked them, since being
@@ -7073,7 +7294,7 @@ function tiesForPresence(user) {
 // Whether `user` finds `other` on the Members page: never themselves or an agent; everyone while the owner shows everyone, else
 // only their ties, whoever asked them, and whoever they asked or blocked (so they can take it back).
 function findsMember(user, other, ties = tiesOf(user)) {
-  if (!other || other.agent || other.key === user.key) return false;
+  if (!other || other.agent || other.key === user.key || store.isHeld(other)) return false;
   return store.settings.showEveryone !== false || ties.tied(other.key) || store.friends.stateOf(user.key, other.key) !== 'none';
 }
 // A person, not a guest or an agent: 403 for those (an agent's token is stopped by the gate before this).
@@ -7119,7 +7340,7 @@ app.get('/api/members', requireMember, async (req, res) => {
 app.get('/api/members/addable', requireMember, (req, res) => {
   const me = currentUser(req);
   const may = mayAddPerson(me);
-  const people = store.users.filter((u) => !u.agent && u.key !== me.key && may(u.key)).map((u) => ({ key: u.key, displayName: u.displayName }));
+  const people = store.users.filter((u) => !u.agent && u.key !== me.key && !store.isHeld(u) && may(u.key)).map((u) => ({ key: u.key, displayName: u.displayName }));
   people.sort((a, b) => a.displayName.localeCompare(b.displayName) || a.key.localeCompare(b.key));
   res.json({ people });
 });
@@ -7343,7 +7564,7 @@ app.get('/api/status', requireStream, async (req, res) => {
   sweepAsides(byKey);
   res.json({
     ...branding(),
-    users: store.users.map((u) => ({ ...publicUser(req, u, { link: false }), online: withoutCall(byKey.get(u.key)) })),
+    users: store.users.filter((u) => !store.isHeld(u)).map((u) => ({ ...publicUser(req, u, { link: false }), online: withoutCall(byKey.get(u.key)) })),
     spaces: store.spaces.map((r) => { const { template: _t, ...rest } = shownSpace(req, r); return rest; }), // the access key reads no template
     asides: store.asides.map((a) => ({ ...a, members: a.members.filter((key) => !asideLife.hasLeft(a.id, key)) })), // someone back from one that goes on is not in it
     activeSpace: activeSpaceId(byKey),
@@ -7795,7 +8016,9 @@ app.post('/api/users', (req, res, next) => (makesOwnAgent(req) ? requirePerson(r
   const { login, displayName, role, password, passwordless, demo } = req.body || {};
   // `demo: true` marks a demo person (the demo loader's own accounts): only such an account is given a new password by a later demo load.
   if (demo !== undefined && typeof demo !== 'boolean') return res.status(400).json({ error: 'demo must be true or false.' });
-  const user = store.addUser({ login, displayName, role, passwordHash: password ? auth.hashPassword(password) : null, demo: demo === true });
+  // A demo person is never asked their age, so where it is asked only the host makes one (the demo loader runs as the admin).
+  if (demo === true && asksBirthDate && currentUser(req).role !== 'admin') return res.status(403).json({ error: 'Only the admin can make a demo account here.' });
+  const user = store.addUser({ login, displayName, role, passwordHash: password ? auth.hashPassword(password) : null, demo: demo === true, askBorn: asksBirthDate && demo !== true }); // asked at their first sign-in
   if (passwordless) store.updateUser(user.key, { linkToken: randomToken() });
   res.status(201).json({ user: publicUser(req, store.userByKey(user.key)) });
 });
@@ -7818,8 +8041,12 @@ function endWaysIn(person, by) {
 const REPLACE_KEY_SAY = () => `replaceKey is only for taking ${word('owner', { a: true })} away.`;
 app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   const { login, displayName, role, password, player, off, limits, agentsOff, replaceKey } = req.body || {};
-  // The demo mark is set only when a demo load makes the account (POST /api/users), never changed afterwards.
-  if ((req.body || {}).demo !== undefined) return res.status(400).json({ error: "demo can't be changed here" });
+  // The demo mark is set only when a demo load makes the account (POST /api/users). A demo load that gives a demo person a new password
+  // says `demo: true` again, as the admin; where a birth date is asked, any other new login or password is for a person: the mark goes,
+  // and they are asked at their next sign-in.
+  const changed = store.userByKey(req.params.key);
+  const keepsDemo = (req.body || {}).demo === true && password !== undefined && changed?.demo === true && currentUser(req).role === 'admin';
+  if ((req.body || {}).demo !== undefined && !keepsDemo) return res.status(400).json({ error: "demo can't be changed here" });
   // An agent belongs to the person who made it, for good (plan-agent-owners.md).
   if ((req.body || {}).onBehalfOf !== undefined) return res.status(400).json({ error: 'An agent belongs to the person who connected it, and that can\'t change.' });
   // A person who is not an owner is here for their own agent (requireManagerOf): its name, and turning it off and on.
@@ -7866,10 +8093,12 @@ app.patch('/api/users/:key', requireManagerOf, (req, res) => {
   if (role !== undefined) patch.role = role;
   if (password !== undefined) patch.passwordHash = password ? auth.hashPassword(password) : null;
   if (player !== undefined) patch.player = player;
+  if (asksBirthDate && changed?.demo === true && !keepsDemo && (password !== undefined || (login !== undefined && login !== changed.login))) patch.noLongerDemo = true;
   const self = currentUser(req);
   if (self.key === req.params.key && role !== undefined && role !== self.role) {
     return res.status(400).json({ error: 'you cannot demote yourself' });
   }
+  if (role === 'owner' && store.isHeld(store.userByKey(req.params.key))) return res.status(403).json({ error: `Someone under 18 can't be ${word('owner', { a: true })}.` });
   const roleBefore = store.userByKey(req.params.key)?.role;
   const managed = hasOwnerRights(store.userByKey(req.params.key));
   let user = store.updateUser(req.params.key, patch);
@@ -7906,7 +8135,7 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
   if (replaceKey !== undefined && replaceKey !== '0' && replaceKey !== '1') return res.status(400).json({ error: 'replaceKey is 1 or 0.' });
   if (replaceKey === '1' && person && person.role !== 'owner') return res.status(400).json({ error: REPLACE_KEY_SAY() });
   // Every call they could be on, read while they are still here: their spaces (each one, for an owner) and their asides.
-  const theirs = person && !person.agent ? [...store.spaces.filter((s) => hasOwnerRights(person) || s.members.includes(person.key)), ...store.asides.filter((a) => isAsidePerson(a, person))].map((s) => s.id) : [];
+  const theirs = person && !person.agent ? callPlacesOf(person) : [];
   store.removeUser(req.params.key);
   if (replaceKey === '1') replaceAccessKey();
   for (const id of theirs) endCallOf(req.params.key, id, 'access'); // off it whatever their pages said (GitHub #2182)
@@ -7927,7 +8156,8 @@ app.delete('/api/users/:key', requireManagerOf, (req, res) => {
 
 // Personal link: create or regenerate (POST), turn off (DELETE). Either signs them out everywhere (auth.userStamp).
 app.post('/api/users/:key/link', requireOwner, (req, res) => {
-  const user = store.updateUser(req.params.key, { linkToken: randomToken() });
+  // A demo person given a way in of their own is a person from now on, where a birth date is asked (as in PATCH /api/users/:key).
+  const user = store.updateUser(req.params.key, { linkToken: randomToken(), ...(asksBirthDate ? { noLongerDemo: true } : {}) });
   endWaysIn(user, currentUser(req)); // for someone with no password the link is their way in, so their agents' end with it
   liveAccessChanged();
   res.json({ user: publicUser(req, user) });
@@ -9177,7 +9407,7 @@ const agentRecordsHere = () => currentEnvironment().agentRecords;
 // The environment's member accounts a set-up agent may name (decision 4): role member, a person, not the host admin's stand-in.
 const setupPersonOf = (key) => {
   const u = typeof key === 'string' ? store.userByKey(key) : null;
-  return u && u.role === 'member' && !u.agent && !u.hostAdmin ? u : null;
+  return u && u.role === 'member' && !u.agent && !u.hostAdmin && !store.isHeld(u) ? u : null;
 };
 // Whether an ask may still be answered: its agent is here, a set-up agent, not turned off, the switches are on, and the
 // space is still one it made (agentMadeOf, standing: closing a space for set up holds an ask, it does not end it).
@@ -9750,6 +9980,8 @@ function leaveRefusal(req) {
   if (store.joinedOf(me.key, space.id)?.by !== 'self') return { status: 403, error: `You can only leave ${word('space', { a: true })} you joined yourself. Ask ${word('owner', { a: true })} to take you off this one.` };
   return null;
 }
+// Every call a person could be on: their spaces (each one, for an owner) and their asides, as stored, so someone held back for their age too.
+const callPlacesOf = (person) => [...store.data.spaces.filter((s) => hasOwnerRights(person) || s.members.includes(person.key)), ...store.data.asides.filter((a) => isAsidePerson(a, person))].map((s) => s.id);
 // Off the call of `spaceId`, whatever page they are on (GitHub #1929): the call service drops them, a page of theirs that is
 // on it from another space (or Home) is told `call-ended` with why ('kicked', 'left', 'access', 'alone': endLoneAway, or 'elsewhere': they joined
 // another call on another device), and the space's people are told. A page in the space itself is told by `removed`, or,
@@ -11427,7 +11659,7 @@ function keepStreamChecked(req, res, env, holds) {
       return;
     }
     try {
-      held = holds();
+      held = holds() && !(env && asksBirthDate && ageStop(currentUser(req)));
     } catch (err) {
       console.error(`A live stream's access check failed: ${err.stack || err.message}`);
       if (env) environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveAccessFailed, detail: serverLogLib.errorDetail(err) });
@@ -13293,10 +13525,6 @@ function serverCarries(found, def, input, spaceId) {
   }
   return lib;
 }
-// The zone a server-carried request is written in (as object-sync reads a write with no zone): TZ, else UTC.
-const ACTION_TZ = (() => {
-  try { return process.env.TZ ? (Intl.DateTimeFormat(undefined, { timeZone: process.env.TZ }), process.env.TZ) : 'UTC'; } catch { return 'UTC'; }
-})();
 // The longest `text` a request's input keeps (busInput).
 const ACTION_TEXT_MAX = 8000;
 const ACTION_CHANGED = 'That changed while it was being done, so nothing was changed. Read it again and ask again.';
@@ -14253,7 +14481,7 @@ function feedOverLimit(key, now = Date.now()) {
 function findFeed(hash) {
   if (store.settings.calendarFeeds === true) {
     const user = store.userByFeedHash(hash);
-    if (user) return { kind: 'personal', user };
+    if (user) return store.isHeld(user) ? null : { kind: 'personal', user };
     const held = store.spaceFeedByHash(hash);
     if (held) {
       const space = store.spaceById(held.spaceId);
@@ -20455,6 +20683,7 @@ function sourceOf(id, about = null) {
   if (id === HOST_SOURCE && about && about.kind === 'missed') return { moduleName: membersWord(), icon: 'phone-slash' };
   if (id === HOST_SOURCE && about && about.kind === 'friend') return { moduleName: membersWord(), icon: about.step === 'accepted' ? 'user-check' : 'user-plus' };
   if (id === HOST_SOURCE && about && about.kind === 'chat') return { moduleName: store.spaceById(about.space)?.name || word('space', { cap: true }), icon: about.why === 'reply' ? 'reply' : 'at' };
+  if (id === HOST_SOURCE && about && about.kind === 'age') return { moduleName: 'Accounts', icon: 'user-lock' };
   if (id === HOST_SOURCE && about && about.kind === 'role') return { moduleName: 'Roles', icon: 'user-shield' };
   if (id === HOST_SOURCE) return { moduleName: word('module', { many: true, cap: true }), icon: 'puzzle-piece' };
   const { manifest } = modules.enabled(id);
@@ -20494,7 +20723,7 @@ function noticeQueue(env = currentEnvironment()) {
     mail,
     // Read inside this environment (the sweep below, or a request of its own).
     state: {
-      person: (key) => store.userByKey(key),
+      person: (key) => (store.isHeld(store.userByKey(key)) ? null : store.userByKey(key)),
       wants: (user, kind) => store.noticeSwitches(user)[kind]?.email === true,
       note: (key, id) => moduleHooks.list(key).find((n) => n.id === id) || null,
       settled: (n, key) => noticeIsSettled(n, key),

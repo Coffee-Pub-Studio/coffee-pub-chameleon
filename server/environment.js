@@ -193,7 +193,7 @@ function buildEnvironment(dataDir, { slug = null, admin = null, log = console.lo
       const closed = spaceId ? store.spaceById(spaceId) : null;
       const mayEnter = (k) => !spaceAccess.isClosed(closed) || spaceAccess.mayEnter({ key: k, owner: hasOwnerRights(store.userByKey(k)), moderates: store.spaceLevel(k, closed.id) === 'moderator' ? [closed.id] : [] }, closed);
       // An agent account (plan-agent-access.md) is never sent a notification.
-      return keys.filter((k) => store.userByKey(k) && !store.userByKey(k).agent && mayEnter(k) && moduleCan(found.manifest, store.spacePermissions(k, spaceId), 'read') && seesOriginal(k));
+      return keys.filter((k) => store.userByKey(k) && !store.userByKey(k).agent && !store.isHeld(store.userByKey(k)) && mayEnter(k) && moduleCan(found.manifest, store.spacePermissions(k, spaceId), 'read') && seesOriginal(k));
     },
   });
   if (paused) moduleHooks.paused = paused;

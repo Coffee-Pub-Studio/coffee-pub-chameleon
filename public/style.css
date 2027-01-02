@@ -3171,13 +3171,13 @@ button.whoami:focus-visible {
   font-size: var(--text-11);
 }
 
-/* On a phone a row with Let them connect agents gives the person a line, and the buttons the next, so nothing is cut. */
+/* On a phone a row with Let them connect agents or Correct birth date gives the person a line, and the buttons the next, so nothing is cut. */
 @media (max-width: 640px) {
-  .user-card:has(> [data-action="allow-agents"]:not([hidden])) {
+  .user-card:has(> :is([data-action="allow-agents"], [data-action="birth-date"]):not([hidden])) {
     flex-wrap: wrap;
   }
 
-  .user-card:has(> [data-action="allow-agents"]:not([hidden])) > .user-title {
+  .user-card:has(> :is([data-action="allow-agents"], [data-action="birth-date"]):not([hidden])) > .user-title {
     flex-basis: 60%;
   }
 }
@@ -4466,6 +4466,26 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
 :root[data-theme-mode="light"] :is(.message .chat-object-day input, .chat-import-sameday input),
 :root[data-mode-shown="light"]:not([data-theme-mode="dark"]) :is(.message .chat-object-day input, .chat-import-sameday input) {
   color-scheme: light;
+}
+
+/* A birth date (public/birth-date.js): the same, and the refusal that takes the form's place. */
+.birth-date input {
+  color-scheme: dark;
+}
+
+:root[data-theme-mode="light"] .birth-date input,
+:root[data-mode-shown="light"]:not([data-theme-mode="dark"]) .birth-date input {
+  color-scheme: light;
+}
+
+.refused {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: var(--weight-medium);
+}
+
+.refused:focus {
+  outline: none;
 }
 
 /* A link in a chat message (plan-chat-links.md): under the text, a box with the picture, the title as the link, the

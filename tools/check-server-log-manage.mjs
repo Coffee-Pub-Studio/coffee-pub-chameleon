@@ -179,6 +179,7 @@ try {
   assert.equal(addMember.status, 201, addMember.text);
   const memberKey = addMember.json.user.key;
   const member = await signIn('acme', 'mia', 'member-password-1');
+  assert.equal((await call(port, 'POST', 'acme', '/api/me/birth-date', { born: '1990-05-01' }, { cookie: member.join('; ') })).status, 200);
   const betaOwner = await signIn('beta', 'owner', 'owner-password-1');
 
   // The refusals: a GitHub link with no app, from the owner and the member; an unknown link back, from the owner. And beta's own.

@@ -72,6 +72,9 @@
     "public/background-picker.js": {
       "popup-role": 1
     },
+    "public/birth-date.js": {
+      "native-date": 1
+    },
     "public/brand.js": {
       "popup-role": 1
     },
@@ -122,6 +125,9 @@
     },
     "public/manage-tabs.js": {
       "dialog-shell": "A documented sibling skin (the layout sheet) until Thomas decides."
+    },
+    "public/birth-date.js": {
+      "native-date": "A birth date is years back and is typed; the shared picker opens on a month. The browser's own field, as the build brief asks (2027-01-02)."
     }
   }
 }

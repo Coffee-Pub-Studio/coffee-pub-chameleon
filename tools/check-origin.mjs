@@ -433,7 +433,7 @@ try {
       assert.equal((await at('GET', `admin.${PRODUCT}`, '/')).status, 404, 'no console under the product host');
     });
     await test('PRODUCT_DOMAIN: sign-up from the product host passes the origin rule and answers the new environment\'s first-password link', async () => {
-      const body = { slug: 'newone', name: 'New one', template: 'project', owner: { login: 'Maker' } };
+      const body = { born: '1990-05-01', slug: 'newone', name: 'New one', template: 'project', owner: { login: 'Maker' } };
       // A stray cookie from the product host's own origin: the rule lets it through.
       const r = await at('POST', PRODUCT, '/api/product/signup', { headers: { cookie: 'x=1', origin: productOrigin, 'sec-fetch-site': 'same-origin' }, body });
       assert.equal(r.status, 201, r.text);

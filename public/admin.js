@@ -14,6 +14,7 @@ import { mountTemplateWorkspaces, templateLayoutModules } from '/template-layout
 import { syncSharedRows } from '/tab-list.js';
 import { openSpaceAdd } from '/space-add.js';
 import { confirmDialog } from '/confirm.js';
+import { birthDateField } from '/birth-date.js';
 import { fileText } from '/file-text.js';
 import { rowTabs } from '/page-tabs.js';
 import { createSettingsPlace, writePreview, moreHtml } from '/settings-place.js';
@@ -509,6 +510,7 @@ function showAgent() {
 // A card is just a roster row now: status, a thumbnail, quick mute/kick for
 // whoever is live, and a link to their profile page, which is the one place
 // any of a user's own settings actually get edited (see profile.js).
+const AGE_WORDS = { closed: 'closed: under 13', guardian: 'waiting for a parent', email: 'waiting: no email set up to ask a parent' };
 function fill(card, user) {
   card.dataset.key = user.key;
   card.querySelector('[data-name]').textContent = user.displayName;
@@ -517,10 +519,14 @@ function fill(card, user) {
   card.querySelector('[data-key]').textContent = user.key;
   card.querySelector('[data-thumb]').src = imgUrl(user.key, 'profile');
   card.querySelector('[data-action="edit"]').href = `/profile/${encodeURIComponent(user.key)}`;
-  // New link: not for the admin (its sign-in is not an owner's to change; the server refuses it) or your own row (it would sign
+  // New link: not for the admin (its sign-in is not an owner's to change; the server refuses it), someone kept out for their age (it lets them no further) or your own row (it would sign
   // you out here; your profile has it).
-  card.querySelector('[data-action="link"]').hidden = user.role === 'admin' || (me && me.key === user.key);
+  card.querySelector('[data-action="link"]').hidden = user.role === 'admin' || Boolean(user.held) || (me && me.key === user.key);
   // An owner turned off one of their agents (plan-agent-owners.md, decision 22): they can't connect another until an owner lets them.
+  // Kept out for their age (plan-minors.md, step 1): why, never the date, and the way to put a wrong one right.
+  card.querySelector('[data-age]').textContent = AGE_WORDS[user.held] || '';
+  card.querySelector('[data-age]').hidden = !AGE_WORDS[user.held];
+  card.querySelector('[data-action="birth-date"]').hidden = !user.held;
   const held = user.agentsOff === true;
   card.querySelector('[data-held]').hidden = !held;
   card.querySelector('[data-action="allow-agents"]').hidden = !held;
@@ -570,6 +576,22 @@ function wire(card) {
       api('DELETE', `/api/users/${user.key}/feed`)
         .then(() => { feeds.delete(user.key); fill(card, user); say($('party-status'), 'calendar feed turned off'); })
         .catch((err) => say($('party-status'), err.message, true));
+    } else if (action === 'birth-date') {
+      const body = document.createElement('div');
+      body.className = 'sdk-stack';
+      const about = document.createElement('p');
+      about.textContent = 'They are kept out because of the date they gave. If it was a slip, type the right one.';
+      const end = document.createElement('span');
+      body.append(about, end);
+      const born = birthDateField(end, await loadBranding(), { ask: 'When were they born?', note: '' });
+      if (!await confirmDialog({ title: `Correct ${user.displayName}'s birth date`, body, action: 'Save' })) return;
+      try {
+        await api('PUT', `/api/users/${encodeURIComponent(user.key)}/birth-date`, { ...born.sent(), confirm: true });
+        await loadUsers();
+        say($('party-status'), users.find((u) => u.key === user.key)?.held ? `${user.displayName} is still kept out` : `${user.displayName} can come in`);
+      } catch (err) {
+        say($('party-status'), err.message, true);
+      }
     } else if (action === 'allow-agents') {
       // Lifts the hold; the agents that are off stay off (PATCH /api/users/:key { agentsOff: false }).
       button.disabled = true;
@@ -644,12 +666,14 @@ async function refreshLive() {
 // leaves them out (the access key reads that), so they come from the owners' own list of users.
 let ties = new Map(); // account key -> { onBehalfOf }, { madeBy } or { agents }
 const withTies = (list) => list.map((u) => ({ ...u, ...ties.get(u.key) }));
+let keptOut = []; // the people kept out for their age: /api/status leaves them out too
 async function loadOwnList() {
   try {
     const own = (await api('GET', '/api/users')).users;
     feeds = new Map(own.filter((u) => u.calendarFeed?.on).map((u) => [u.key, u.calendarFeed]));
-    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.madeBy ? { madeBy: u.madeBy } : {}), ...(u.agents ? { agents: u.agents } : {}), agentsOff: u.agentsOff === true }]));
-    users = withTies(users);
+    keptOut = own.filter((u) => u.held);
+    ties = new Map(own.map((u) => [u.key, { ...(u.onBehalfOf ? { onBehalfOf: u.onBehalfOf } : {}), ...(u.madeBy ? { madeBy: u.madeBy } : {}), ...(u.agents ? { agents: u.agents } : {}), held: u.held, agentsOff: u.agentsOff === true }]));
+    users = withTies([...users, ...keptOut.filter((k) => !users.some((u) => u.key === k.key))]);
   } catch {
     // keeps what it knew
   }
@@ -657,7 +681,7 @@ async function loadOwnList() {
 
 async function loadUsers() {
   const [status] = await Promise.all([api('GET', '/api/status'), loadOwnList()]);
-  users = withTies(status.users);
+  users = withTies([...status.users, ...keptOut]);
   spaces = status.spaces || spaces;
   renderUsers();
 }

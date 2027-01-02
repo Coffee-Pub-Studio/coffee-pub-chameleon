@@ -59,9 +59,11 @@ const APP_LEFT_OUT = ['secrets', 'invites', 'friends'];
 // set-up agent's own numbers and `agentLimits` those of a person's agents (plan-agent-limits.md), `agentsOff` that an owner's Off stops a person connecting any: kept, its token is not (tokens.json).
 // `email`, `emailConfirmed`, and `notices`: kept, like the rest of the account (plan-added-notices.md, "Small choices").
 // `used`: whether an agent has ever made a call; the app that signed in as it (`client`) and its own connector address (`address`) are left out, as oauth-clients.json is.
+// `born` is left out: a birth date is only ever its person's to read, and everyone is asked again. `ageClosed`, an account closed for being
+// under 13, is kept (it holds no date), so a restore does not open it (plan-minors.md, step 1).
 // `pinnedSpaces` is left out: personal state, like visits.json and a person's last place (plan-left-nav-cards.md, "Pinning a project").
-const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'createdAt'];
-const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'signOut', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'welcomeSeen', 'getStarted', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client', 'address'];
+const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'ageClosed', 'askBorn', 'createdAt'];
+const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'signOut', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'born', 'welcomeSeen', 'getStarted', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client', 'address'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'level', 'leftVisitor', 'flags', 'joined'];
 const USER_SPACE_LEFT_OUT = ['calendarFeed'];
@@ -253,7 +255,7 @@ function exportEntries(files, appData, { declared } = {}) {
 // in index.js). A record that is not JSON is left as it is (the restore refuses it before this).
 // `backup`: the zip is the host's own backup (kept complete, with what people agreed to). Otherwise it is taken as an
 // owner's copy, which never carries agreements: any `agreed` on a person and any agreements.json is dropped, so nobody
-// is let in on an agreement a zip says they made. `friends` the same: a zip cannot make two people friends or lift a block.
+// is let in on an agreement a zip says they made; any `born` the same, so nobody is let in on an age it says they have. `friends` the same: a zip cannot make two people friends or lift a block.
 function restoreEntries(files, { backup = false } = {}) {
   // An owner's copy never carries the sealed values of modules' `secret` settings (modules/secrets.json): a zip written by hand
   // cannot plant one, and they were never made with this host's key anyway. Nor agents' tokens (tokens.json) or their log
@@ -271,7 +273,7 @@ function restoreEntries(files, { backup = false } = {}) {
     if (!isObject(app)) return [name, data];
     const admins = Array.isArray(app.users) ? app.users.filter((u) => isObject(u) && u.role === 'admin' && !u.hostAdmin) : [];
     const friends = !backup && 'friends' in app;
-    const agreed = !backup && Array.isArray(app.users) && app.users.some((u) => isObject(u) && 'agreed' in u);
+    const agreed = !backup && Array.isArray(app.users) && app.users.some((u) => isObject(u) && ('agreed' in u || 'born' in u));
     // The welcome note is text a person reads, so a copy's is cleaned as a saved one is (a hand-made zip cannot plant markup).
     const note = isObject(app.settings) && 'welcomeNote' in app.settings;
     if (!('secrets' in app) && !admins.length && !agreed && !friends && !note) return [name, data];
@@ -279,7 +281,7 @@ function restoreEntries(files, { backup = false } = {}) {
     if (friends) delete app.friends;
     if (note) app.settings.welcomeNote = cleanStored(app.settings.welcomeNote);
     for (const u of admins) u.role = 'owner';
-    if (!backup && Array.isArray(app.users)) for (const u of app.users) if (isObject(u)) delete u.agreed;
+    if (!backup && Array.isArray(app.users)) for (const u of app.users) if (isObject(u)) { delete u.agreed; delete u.born; }
     return [name, Buffer.from(`${JSON.stringify(app, null, 2)}\n`)];
   });
 }

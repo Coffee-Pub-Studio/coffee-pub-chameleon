@@ -161,7 +161,7 @@ await test('server/index.js: every use of spacesListing and isAsidePerson is lis
     ['return isAsidePerson(aside, user) || hasOwnerRights(user);', 'mayOpenAside, an aside that is not private'],
     ['const isInAside = (key, aside) => isAsidePerson(aside, { key }) &&', 'one of the aside\'s people who has not left'],
     ['if (!aside || !isAsidePerson(aside, me)) return res.status(404)', 'leaving an aside: its own people only, also after they left'],
-    ['...store.asides.filter((a) => isAsidePerson(a, person))].map(', 'DELETE /api/users/:key: the asides whose calls a removed person is taken off; it lets nobody in'],
+    ['const callPlacesOf = (person) =>', 'the asides whose calls a person who is removed or held back for their age is taken off; it lets nobody in'],
     ['if (found.aside && isAsidePerson(found.aside, { key: you })) asideLife.entered(', 'the event stream, after its own access test: notes that one of the aside\'s people came back'],
   ];
   const lines = fs.readFileSync(path.join(ROOT, 'server', 'index.js'), 'utf8').split('\n');
