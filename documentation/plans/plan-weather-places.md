@@ -33,7 +33,7 @@ Thomas's, 2027-01-02 unless dated otherwise.
 1. **Weather must not depend on adding Places to the map.**
 2. **The server finds places in its own town list.** Maps' search is asked only for the trip's main place, when the list does not know it ("Tuscany", "Yellowstone"). Why: Photon's public server allows only very occasional searches, and private addresses stay on the server. Not taken: the town list alone; Maps' search for everything.
 3. **Several places with the same name: use the trip's clues, else ask.** The list has 13 towns called Highland, two of them in Indiana (22,936 people near Chicago, 4,489 beside Evansville), so a state does not always settle it. Here the flight into ORD gives the one near Chicago. With no clue there is no weather and the day asks "Which Highland?". Not taken: always the biggest; always ask.
-4. **Addresses: keep what was typed, show the match, let people correct it.** The person sees "Highland, Lake County, Indiana" and can pick another. Their words are never changed. This checks the town, not the street. Not taken: suggesting towns while typing; checking full addresses with an outside service; separate boxes.
+4. **Addresses: keep what was typed, show the match, let people correct it.** The person sees "Highland, Lake County, Indiana" and can pick another. Their words are never changed. This checks the town, not the street; full addresses are [plan-address-check](plan-address-check.md) (#2389). Not taken: suggesting towns while typing; checking full addresses with an outside service; separate boxes.
 5. **A day with no weather shows a short reason, to people who can edit the trip** ("Which Highland?", "No place found"). A day too far ahead still shows nothing. Not taken: one line for the trip; nothing, as today.
 6. Standing: **never a paid service**, and a service's terms are read first and accepted by a person in authority (Thomas, 2026-11-25, [plan-weather-part](plan-weather-part.md)).
 
@@ -108,7 +108,7 @@ If a row's words are not found, the next is tried. If they fit several towns and
 
 Replace the Weather line in `documentation/legal/legal-privacy-notice.md` (content-manager, in the same release as the build):
 
-> **Weather.** Our server works out the town from the place typed for a stay, a stop, a journey or the trip. That town's position, rounded to about a kilometre, and the days go to the Norwegian Meteorological Institute (MET Norway). If our server doesn't know the trip's main place, the words typed for it can go to Photon (photon.komoot.io) or a service the owner chose. Other addresses you type are not sent. Nothing says who you are, unless you typed it as the trip's main place.
+> **Weather.** Our server works out the town from the place typed for a stay, a stop, a journey or the trip. That town's position, rounded to about a kilometre, and the days go to the Norwegian Meteorological Institute (MET Norway). If our server doesn't know the trip's main place, the words typed for it can go to Photon (photon.komoot.io) or a service the owner chose. Weather doesn't send other addresses you type. Nothing says who you are, unless you typed it as the trip's main place.
 
 ## Left to build, in order
 
