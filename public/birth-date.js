@@ -1,5 +1,6 @@
 // "When were you born?" on the forms that let someone new in (documentation/plans/plan-minors.md, step 1): sign-up and an invite
-// (register.js), a guest from the sign-in page (login-step.js) and a guest link's form (space.js). The branding says whether it is
+// (register.js), someone's first sign-in and a guest from the sign-in page (login-step.js), a guest link's form (space.js), and an owner
+// putting a closed account right (admin.js). The branding says whether it is
 // asked (`birthDate`: 'asked', checked and not kept, or 'kept', part of the account) and whether this browser was refused today
 // (`noAccount`). The server decides; this only asks.
 //
@@ -9,7 +10,7 @@
 //   showRefused(form, 'You can\'t make an account here.', { href, text })   in place of the form
 //
 // The browser's own date field and not host.ui.datePicker, which opens on a month: a birth date is years back and is typed.
-export function birthDateField(before, branding, { account = false } = {}) {
+export function birthDateField(before, branding, { account = false, ask = 'When were you born?', note: words } = {}) {
   if (!branding.birthDate) return { parts: [], sent: () => ({}) };
   const label = document.createElement('label');
   label.className = 'birth-date';
@@ -23,9 +24,10 @@ export function birthDateField(before, branding, { account = false } = {}) {
   const note = document.createElement('p');
   note.className = 'hint';
   note.id = 'birth-date-note';
-  note.textContent = account && branding.birthDate === 'kept' ? "We ask everyone. You can't change it later, so check it." : "We ask everyone, and we don't keep the date.";
+  note.textContent = words ?? (account && branding.birthDate === 'kept' ? "We ask everyone. You can't change it later, so check it." : "We ask everyone, and we don't keep the date.");
+  note.hidden = !note.textContent;
   input.setAttribute('aria-describedby', note.id);
-  label.append('When were you born?', input);
+  label.append(ask, input);
   before.before(label, note);
   return { parts: [label, note], sent: () => ({ born: input.value }) };
 }

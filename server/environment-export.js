@@ -62,7 +62,7 @@ const APP_LEFT_OUT = ['secrets', 'invites', 'friends'];
 // `born` is left out: a birth date is only ever its person's to read, and everyone is asked again. `ageClosed`, an account closed for being
 // under 13, is kept (it holds no date), so a restore does not open it (plan-minors.md, step 1).
 // `pinnedSpaces` is left out: personal state, like visits.json and a person's last place (plan-left-nav-cards.md, "Pinning a project").
-const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'ageClosed', 'createdAt'];
+const USER_FIELDS = ['key', 'login', 'displayName', 'role', 'hostAdmin', 'images', 'spaces', 'player', 'callPrefs', 'themeMode', 'theme', 'colorGrid', 'colorRecent', 'demo', 'agent', 'kind', 'onBehalfOf', 'madeBy', 'off', 'offByOwner', 'used', 'limits', 'agentLimits', 'agentsOff', 'email', 'emailConfirmed', 'notices', 'ageClosed', 'askBorn', 'createdAt'];
 const USER_LEFT_OUT = ['passwordHash', 'linkToken', 'mfa', 'signOut', 'externalCalendars', 'calendarFeed', 'firstPassword', 'agreed', 'born', 'welcomeSeen', 'getStarted', 'welcomeSpaces', 'github', 'pinnedSpaces', 'client', 'address'];
 // A person's own record for one space (user.spaces[<space id>]).
 const USER_SPACE_FIELDS = ['images', 'useDefaultImages', 'level', 'leftVisitor', 'flags', 'joined'];

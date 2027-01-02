@@ -1072,7 +1072,7 @@ function environmentFor(slug) {
     throw err;
   }
   refusals.delete(key);
-  if (holdsMinors) env.store.heldBack = (user) => ageLib.isHeld(user, today());
+  if (asksBirthDate) env.store.heldBack = (user) => ageLib.isHeld(user, today(), { kept: holdsMinors });
   // A fired schedule is told from a timer, outside any request: its listeners run in this environment.
   env.moduleHooks.runIn = (fn) => envContext.run(env, fn);
   env.moduleHooks.onFault = ({ kind, module, err }) => envContext.run(env, () => environmentLine({ area: 'modules', level: 'error', reason: kind === 'schedules' ? MODULE_SAY.schedulesFailed() : kind === 'notify' ? MODULE_SAY.notifyFailed() : MODULE_SAY.hookFailed(), detail: serverLogLib.errorDetail(err), module }, env));
@@ -2401,9 +2401,10 @@ function agentTies(req, u, opts) {
 function ageOf(req, u, opts = {}) {
   if (opts.self) return u.born ? { born: u.born } : {};
   if (!isOwner(req)) return {};
-  const standing = ageLib.standing(u, today());
+  const standing = ageStanding(u);
   return { ...(standing === 'minor' ? { minor: true } : {}), ...(store.isHeld(u) && !u.agent ? { held: heldWhy(standing) } : {}) };
 }
+const ageStanding = (user) => ageLib.standing(user, today(), { kept: holdsMinors });
 const heldWhy = (standing) => (standing === 'closed' ? 'closed' : mail.onFor(mailEnvKey()) ? 'guardian' : 'email');
 function publicUser(req, u, opts = {}) {
   // Every space this person actually belongs to right now, each with which of their own images override
@@ -2440,7 +2441,7 @@ function publicUser(req, u, opts = {}) {
     // at least once, on this way in or an earlier one.
     ...(u.agent ? { agent: true, off: u.off === true, ...(u.offByOwner ? { offByOwner: true } : {}), ...(u.kind === 'setup' ? { kind: 'setup' } : {}), ...(store.agentLimitsOf(u) ? { limits: store.agentLimitsOf(u) } : {}), used: u.used === true, wayIn: wayInView(u.key) } : {}),
     ...agentTies(req, u, opts),
-    ...(holdsMinors ? ageOf(req, u, opts) : {}),
+    ...(asksBirthDate ? ageOf(req, u, opts) : {}),
     mfaEnrolled: auth.hasFactor(u), // the only mfa field a person other than the account itself ever sees
     // The personal link only for those maySeeLink allows; left out entirely for anyone else.
     ...(maySeeLink(req, u, opts) ? { link: u.linkToken ? `${baseUrl(req)}/j/${u.linkToken}` : null } : {}),
@@ -5132,11 +5133,11 @@ app.use((req, _res, next) => next(req.bodyError));
 // One place, ahead of every route of an environment: a request that carries an account's session (the cookie, or the
 // Studio app's bearer token) whose account may not go on yet gets nothing but what is named here. It asks on every
 // request, so it holds for a session opened before a text or an age changed. The reasons, in order; the first one that holds is the answer:
-//   1. a birth date (only with PARENT_CONSENT=true): none given yet, 403 { error, bornRequired: true };
+//   1. a birth date (where one is asked: an account an owner made, or every one with PARENT_CONSENT=true): none given yet, 403 { error, bornRequired: true };
 //   2. their age: under 13 or waiting for a parent, 403 { error, held: true };
 //   3. the agreements: a text not agreed to at its current version, 403 { error, agreementRequired: true }.
 // For 1 and 2 (ageStop) less stays open than below: agreeing comes after, so neither it nor its page is; GET and POST
-// /api/me/birth-date are. Every way in ends here, since each makes a session or carries an agent's token.
+// /api/me/birth-date and its page (GET /birth-date) are. Every way in ends here, since each makes a session or carries an agent's token.
 //   Never asked:  a request with no account session (signed out, the access key, a guest link: an account's rights are
 //                 not in play, and each route still asks for what it needs), the host admin's stand-in
 //                 (hostAdmin, which signs in through the host), and the demo loader's own requests while the host
@@ -5163,15 +5164,15 @@ const AGE_SAY = Object.freeze({
 });
 // Why this account may not go on for its age, { error, bornRequired | held }, or null; for an ordinary agent, why its person may not.
 function ageStop(given) {
-  if (!holdsMinors || !given) return null;
+  if (!asksBirthDate || !given) return null;
   const user = isOrdinaryAgent(given) ? personOf(given) : given;
-  const standing = user ? ageLib.standing(user, today()) : 'closed';
+  const standing = user ? ageStanding(user) : 'closed';
   if (standing === 'unknown') return { error: user === given ? AGE_SAY.ask : AGE_SAY.agent, bornRequired: true };
   if (user && !store.isHeld(user)) return null;
   return { error: user !== given ? AGE_SAY.agent : standing === 'closed' ? AGE_SAY.closed : AGE_SAY.held, held: true };
 }
 const AGE_SHUT = new Set(['GET /agree', 'POST /api/agreements/accept']);
-const AGE_OPEN = new Set(['GET /api/me/birth-date', 'POST /api/me/birth-date']);
+const AGE_OPEN = new Set(['GET /birth-date', 'GET /api/me/birth-date', 'POST /api/me/birth-date']);
 const AGREE_FIRST = 'Agree to the terms first.';
 const AGREE_FIRST_AGENT = 'The person this agent belongs to has to agree to the terms first.';
 const AGREEMENT_OPEN = new Set([
@@ -5194,7 +5195,7 @@ function mustAgree(given) {
   return agreementTexts.required && (!user || (!agreementExempt(user) && !agreementsLib.hasAgreed(user.agreed, agreementTexts.docs)));
 }
 function entryGate(req, res, next) {
-  if (!(agreementTexts.required || holdsMinors) || !envContext.getStore()) return next(); // nothing asked, or no environment (the product host)
+  if (!(agreementTexts.required || asksBirthDate) || !envContext.getStore()) return next(); // nothing asked, or no environment (the product host)
   const user = currentUser(req);
   const age = ageStop(user);
   // No account: a guest from the guest door whose session is of older texts is asked again too (guestOf reads such a
@@ -5209,7 +5210,8 @@ function entryGate(req, res, next) {
   res.set('Cache-Control', 'no-store');
   if (reading && !p.startsWith('/api/') && /\btext\/html\b/i.test(req.get('accept') || '')) {
     if (framedRefusal(req, res, 403, age ? age.error : AGREE_FIRST)) return undefined;
-    // The birth date step and the waiting page are not drawn yet: a plain notice and a way out, in their place.
+    if (age?.bornRequired && !user.agent) return res.redirect(`/birth-date?next=${encodeURIComponent(auth.safeNext(req.originalUrl))}`);
+    // Waiting or closed: a plain notice and a way out.
     if (age) return res.status(403).type('html').send(noticePage(age.error.replace(/\.$/, ''), '', { foot: '<p class="hint"><a href="/logout">Sign out</a></p>' }));
     return res.redirect(`/agree?next=${encodeURIComponent(auth.safeNext(req.originalUrl))}`);
   }
@@ -5292,7 +5294,7 @@ const NOT_FRAMED = { 'Content-Security-Policy': pageReport.NOT_FRAMED_CSP, 'X-Fr
 // /space.html, never framed, as / is.
 const FRAMED_HERE = { 'Content-Security-Policy': pageReport.FRAMED_HERE_CSP, 'X-Frame-Options': 'SAMEORIGIN' };
 const FRAMED_HERE_PATHS = new Set([
-  '/profile', '/admin', '/login', '/login/verify', '/login/enrol', '/register', '/agree',
+  '/profile', '/admin', '/login', '/login/verify', '/login/enrol', '/register', '/agree', '/birth-date',
   '/profile.html', '/admin.html', '/module-config.html', '/login.html', '/login-step.html', '/register.html', '/module.html', '/destination.html', '/members', '/members.html',
   ...(BASE_DOMAIN ? ['/login/first-password'] : []), // a hosted install's only, and never by its file name (ROUTE_ONLY_FILES; plan-first-password.md)
   ...destinations.DESTINATIONS.map((d) => d.path),
@@ -5382,6 +5384,17 @@ app.get('/agree', (req, res, next) => {
   if (doorOpen) return res.sendFile(page('login-step.html'));
   if (!user) return res.redirect(to === '/' ? '/login' : `/login?next=${encodeURIComponent(to)}`);
   if (!mustAgree(user)) return res.redirect(to);
+  res.sendFile(page('login-step.html'));
+});
+
+// The birth date step's page (plan-minors.md, step 1), on the same panel: only someone who still has to say when they were born stays here.
+app.get('/birth-date', (req, res, next) => {
+  if (!asksBirthDate) return next();
+  const user = currentUser(req);
+  const to = auth.safeNext(req.query.next);
+  res.set('Cache-Control', 'no-store');
+  if (!user) return res.redirect(to === '/' ? '/login' : `/login?next=${encodeURIComponent(to)}`);
+  if (ageStanding(user) !== 'unknown') return res.redirect(to);
   res.sendFile(page('login-step.html'));
 });
 
@@ -5978,54 +5991,61 @@ function endForAge(user) {
 function tellOwnersClosed(user) {
   try {
     const owners = store.users.filter((u) => hasOwnerRights(u) && u.key !== user.key).map((u) => u.key);
-    moduleHooks.announce(owners, { title: `${plainName(user.displayName)}'s account is closed`, body: 'They are under 13. Nothing of theirs was deleted.', href: '/admin#people', about: { kind: 'age' } });
+    moduleHooks.announce(owners, { title: `${plainName(user.displayName)}'s account is closed`, body: 'They are under 13. Nothing of theirs was deleted.', href: '/admin#users', about: { kind: 'age' } });
   } catch (err) { console.warn('could not tell the owners of a closed account:', err.message); }
 }
 // Keeps a date for an account that is there and does what follows from it. Answers its standing.
 function keepBorn(user, { born, standing }) {
   const was = store.isHeld(user);
-  store.setBorn(user.key, standing === 'closed' ? null : born);
+  const wasClosed = ageStanding(user) === 'closed';
+  store.setBorn(user.key, standing === 'closed' ? { closed: true } : { born: holdsMinors ? born : null });
   const now = store.userByKey(user.key);
-  if (standing === 'closed') tellOwnersClosed(now);
+  if (standing === 'closed' && !wasClosed) tellOwnersClosed(now);
   if (store.isHeld(now) && !was) endForAge(now);
   liveAccessChanged();
   return standing;
 }
 // GET /api/me/birth-date: { state, born?, why? }: 'ask' (none given yet), 'held' (`why`: 'guardian' or 'email'), 'closed' or 'ok'.
 // The person's own only, and open to someone the gate stops.
-app.get('/api/me/birth-date', (req, res, next) => (holdsMinors ? requireMember(req, res, next) : next('route')), (req, res) => {
+app.get('/api/me/birth-date', (req, res, next) => (asksBirthDate ? requireMember(req, res, next) : next('route')), (req, res) => {
   res.set('Cache-Control', 'no-store').json(ownAge(currentUser(req)));
 });
 function ownAge(user) {
-  const standing = ageLib.standing(user, today());
+  const standing = ageStanding(user);
   const state = standing === 'unknown' ? 'ask' : standing === 'closed' ? 'closed' : store.isHeld(user) ? 'held' : 'ok';
   return { state, ...(state === 'held' ? { why: heldWhy(standing) } : {}), ...(user.born ? { born: user.born } : {}) };
 }
-// POST /api/me/birth-date { born }: an account's own, once. 200 as GET answers; 400; 409 when it is there already.
-app.post('/api/me/birth-date', (req, res, next) => (holdsMinors ? requireMember(req, res, next) : next('route')), (req, res) => {
+// POST /api/me/birth-date { born }: an account's own, once. 200 as GET answers, 400 (also the only owner's, when it would keep them out); 409 when it is there already.
+app.post('/api/me/birth-date', (req, res, next) => (asksBirthDate ? requireMember(req, res, next) : next('route')), (req, res) => {
   const user = currentUser(req);
-  if (ageLib.standing(user, today()) !== 'unknown') return res.status(409).json({ error: `Your birth date can't be changed here. Ask ${word('owner', { a: true })}.` });
+  if (ageStanding(user) !== 'unknown') return res.status(409).json({ error: `Your birth date can't be changed here. Ask ${word('owner', { a: true })}.` });
   const said = bornIn(req, res);
   if (!said) return;
+  // A slip that would shut out the last one who could put it right is asked again, and nothing is kept.
+  if (said.standing === 'closed' || (holdsMinors && said.standing === 'minor')) {
+    const owns = (u) => hasOwnerRights(u) && !u.agent && !u.hostAdmin;
+    if (owns(user) && !store.users.some((u) => u.key !== user.key && owns(u) && !store.isHeld(u))) return res.status(400).json({ error: `Check the date. You are the only ${word('owner')} here, so you can't be kept out.`, bornRequired: true });
+  }
   if (keepBorn(user, said) === 'closed') auth.setNoAccountCookie(req, res);
   res.set('Cache-Control', 'no-store').json(ownAge(store.userByKey(user.key)));
 });
 // PUT /api/users/:key/birth-date { born, confirm? }: an owner or the admin corrects someone's, never their own and never seeing the old one.
 // Making someone held an adult takes `confirm: true` (409 { confirm: true } without it). Written to the activity list, with no date.
-app.put('/api/users/:key/birth-date', (req, res, next) => (holdsMinors ? requireOwner(req, res, next) : next('route')), (req, res) => {
+app.put('/api/users/:key/birth-date', (req, res, next) => (asksBirthDate ? requireOwner(req, res, next) : next('route')), (req, res) => {
   const user = store.userByKey(req.params.key);
   if (!user) return res.status(404).json({ error: 'no such user' });
   if (ageLib.neverAsked(user)) return res.status(400).json({ error: 'This account has no birth date.' });
   const by = currentUser(req);
   if (user.key === by.key) return res.status(403).json({ error: "You can't change your own birth date." });
   if (user.role === 'admin' && by.role !== 'admin') return res.status(403).json({ error: "Only the admin can change the admin's birth date." });
-  const was = ageLib.standing(user, today());
+  const was = ageStanding(user);
   if (was === 'unknown') return res.status(409).json({ error: 'They have not given a birth date yet. They are asked when they next sign in.' });
   const said = bornIn(req, res);
   if (!said) return;
-  if (said.standing === 'adult' && was !== 'adult' && req.body.confirm !== true) return res.status(409).json({ error: 'This makes them 18 or over, so they can come in with no limits. Confirm it to go on.', confirm: true });
+  const comesIn = store.isHeld(user) && (holdsMinors ? said.standing === 'adult' : said.standing !== 'closed');
+  if (comesIn && req.body.confirm !== true) return res.status(409).json({ error: holdsMinors ? 'This makes them 18 or over, so they can come in with no limits. Confirm it to go on.' : 'This opens their account again. Confirm it to go on.', confirm: true });
   keepBorn(user, said);
-  noteActivity('host', `corrected the birth date of ${plainName(user.displayName)}${said.standing === 'adult' && was !== 'adult' ? ', who is now 18 or over' : ''}`, by.key, null);
+  noteActivity('host', `corrected the birth date of ${plainName(user.displayName)}${comesIn ? (holdsMinors ? ', who is now 18 or over' : ', whose account is open again') : ''}`, by.key, null);
   res.set('Cache-Control', 'no-store').json({ user: publicUser(req, store.userByKey(user.key)) });
 });
 
@@ -7991,8 +8011,8 @@ app.post('/api/users', (req, res, next) => (makesOwnAgent(req) ? requirePerson(r
   // `demo: true` marks a demo person (the demo loader's own accounts): only such an account is given a new password by a later demo load.
   if (demo !== undefined && typeof demo !== 'boolean') return res.status(400).json({ error: 'demo must be true or false.' });
   // A demo person is never asked their age, so where it is asked only the host makes one (the demo loader runs as the admin).
-  if (demo === true && holdsMinors && currentUser(req).role !== 'admin') return res.status(403).json({ error: 'Only the admin can make a demo account here.' });
-  const user = store.addUser({ login, displayName, role, passwordHash: password ? auth.hashPassword(password) : null, demo: demo === true });
+  if (demo === true && asksBirthDate && currentUser(req).role !== 'admin') return res.status(403).json({ error: 'Only the admin can make a demo account here.' });
+  const user = store.addUser({ login, displayName, role, passwordHash: password ? auth.hashPassword(password) : null, demo: demo === true, askBorn: asksBirthDate && demo !== true }); // asked at their first sign-in
   if (passwordless) store.updateUser(user.key, { linkToken: randomToken() });
   res.status(201).json({ user: publicUser(req, store.userByKey(user.key)) });
 });
@@ -11627,7 +11647,7 @@ function keepStreamChecked(req, res, env, holds) {
       return;
     }
     try {
-      held = holds() && !(env && holdsMinors && ageStop(currentUser(req)));
+      held = holds() && !(env && asksBirthDate && ageStop(currentUser(req)));
     } catch (err) {
       console.error(`A live stream's access check failed: ${err.stack || err.message}`);
       if (env) environmentLine({ area: 'modules', level: 'error', reason: MODULE_SAY.liveAccessFailed, detail: serverLogLib.errorDetail(err) });

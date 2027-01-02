@@ -45,6 +45,7 @@
   {"kind":"route","method":"GET","path":"/login/enrol","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/login/first-password","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/agree","name":null,"part":null},
+  {"kind":"route","method":"GET","path":"/birth-date","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/register","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/invite/:token","name":null,"part":null},
   {"kind":"route","method":"GET","path":"/j/:token","name":null,"part":null},

@@ -1,7 +1,9 @@
 // A person's age (documentation/plans/plan-minors.md, step 1): the rule on a birth date, and nothing about a request. Pure.
 //
 //   Asked        at sign-up, an invite and a guest's form on a hosted server, or with ASK_BIRTH_DATE=true: under 13 is refused and no date is
-//                kept. What follows is only for PARENT_CONSENT=true; without it nothing below is read and nobody is held.
+//                kept. An account an owner makes there holds `askBorn` until its person answers, at their first sign-in: 13 and over
+//                comes in and nothing is kept, under 13 holds `ageClosed`. An account with neither is not asked. With
+//                PARENT_CONSENT=true (`kept`) everyone is asked, and the date is kept:
 //   An account   holds `born`, a day ("2010-04-30"): answered only to the person, in no log, never in an owner's copy. One found
 //                to be under 13 holds `ageClosed`, when that was, and no date.
 //   A standing   'unknown' (no date yet: asked once), 'closed' (under 13), 'minor' (13 to 17), 'adult'. Worked out from the day it
@@ -45,15 +47,16 @@ const standingOf = (born, today) => (born > yearsBefore(today, YOUNGEST) ? 'clos
 
 const neverAsked = (user) => user.hostAdmin === true || user.agent === true || user.demo === true;
 
-// An account's standing today.
-function standing(user, today) {
+// An account's standing today. `kept`: everyone is asked and dates are kept (PARENT_CONSENT); without, only who is marked (`askBorn`).
+function standing(user, today, { kept = true } = {}) {
   if (neverAsked(user)) return 'adult';
   if (user.ageClosed) return 'closed';
+  if (!kept) return user.askBorn ? 'unknown' : 'adult';
   return user.born ? standingOf(user.born, today) : 'unknown';
 }
 
 // Whether an account is kept out of everything, and out of every list of people: closed, or a minor no parent has agreed for.
 // Nothing records a parent's agreement yet (step 3), so every minor is held.
-const isHeld = (user, today) => ['closed', 'minor'].includes(standing(user, today));
+const isHeld = (user, today, opts) => ['closed', 'minor'].includes(standing(user, today, opts));
 
 module.exports = { YOUNGEST, ADULT, cleanDay, cleanBorn, dayIn, standingOf, neverAsked, standing, isHeld };

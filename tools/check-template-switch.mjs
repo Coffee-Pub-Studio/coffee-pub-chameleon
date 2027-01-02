@@ -1011,6 +1011,7 @@ try {
     const memberKey = (await asOwner('POST', '/api/users', { login: 'mem', displayName: 'Mem', role: 'member', password: 'mem-password-1' })).json.user.key;
     assert.equal((await asOwner('PATCH', `/api/spaces/${alpha}`, { members: [memberKey] })).status, 200);
     const member = cookieOf(await call(server, 'delta', 'POST', '/api/login', { body: { login: 'mem', password: 'mem-password-1' } }));
+    assert.equal((await call(server, 'delta', 'POST', '/api/me/birth-date', { cookie: member, body: { born: '1990-05-01' } })).status, 200); // a hosted server asks it first
     const shared = async (id) => (await asOwner('GET', `/api/spaces/${id}/layouts`)).json.shared;
     const stream = await openLive(server, 'delta', `/api/live?space=${alpha}`, member);
     const lensBefore = JSON.stringify(await shared(lens));

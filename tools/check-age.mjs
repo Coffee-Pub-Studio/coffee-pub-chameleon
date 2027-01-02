@@ -5,7 +5,8 @@
  *   - the rule: the day before 13 and 18 and the day itself, 29 February, the time zone, what is no date;
  *   - nothing set on a single install (and a value that is neither true nor false): no new route, field, cookie or stored key, and a date sent is not kept;
  *   - the question alone (a hosted server, or ASK_BIRTH_DATE=true): sign-up, an invite and both guest forms refuse under 13 and keep no
- *     date of anyone's; 13 and over comes in as before, and nobody who has an account is asked;
+ *     date of anyone's; 13 and over comes in as before, and an account an owner makes is asked at its first sign-in
+ *     (under 13 closes it, and an owner can put a slip right), any older one is not;
  *   - a new environment at the product host: the same question for its owner, and nothing is made for anyone refused;
  *   - PARENT_CONSENT=true, every way in: sign-up, an invite, an account an owner makes, a personal link, the cookie and the bearer session, an agent's
  *     token, a guest link, the guest door, a calendar address, the access key's list, a restored copy and a demo mark. Under 13 makes no
@@ -143,6 +144,9 @@ const sign = (login, born, extra = {}) => ({ login, displayName: login, password
 const appOf = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'app.json'), 'utf8'));
 const allText = (dir, skip = () => false) => fs.readdirSync(dir, { recursive: true }).map((f) => path.join(dir, f)).filter((f) => fs.statSync(f).isFile() && !skip(f)).map((f) => fs.readFileSync(f, 'latin1')).join('\n');
 
+const isAsk = (r) => r.status === 403 && r.json?.bornRequired === true && r.json.error === 'Say when you were born first.';
+const isHeld = (r) => r.status === 403 && r.json?.held === true && r.json.error === 'You can come in once your parent or guardian agrees.';
+
 // --- off: as before --------------------------------------------------------------------------------------------------
 for (const value of ['', 'yes']) {
   const dir = fs.mkdtempSync(path.join(tmp, 'off-'));
@@ -238,12 +242,57 @@ for (const [what, env] of [['hosted, nothing set', { BASE_DOMAIN: 'localhost', A
     }
     const made = ok(await call('GET', '/api/users', as)).users;
     assert.ok(made.length >= 4 && made.every((u) => !('born' in u) && !('minor' in u) && !('held' in u)), 'nobody is marked');
-    ok(await call('POST', '/api/users', { ...as, body: sign('byowner', undefined) }), 201);
+    // An account an owner makes: asked at the first sign-in, and nothing else of theirs answers before it.
+    const madeBy = async (login, extra = {}) => { const { user } = ok(await call('POST', '/api/users', { ...as, body: sign(login, undefined, extra) }), 201); return { ...(await signIn(login, on)), key: user.key }; };
+    const sees = async (key) => ok(await call('GET', '/api/users', as)).users.find((u) => u.key === key);
+    const inList = async (key) => (await call('GET', '/api/status', as)).text.includes(key);
+    const say = (who, born) => call('POST', '/api/me/birth-date', { ...on, cookie: who.cookie, body: { born } });
+    const teen = await madeBy('ownteen');
+    const html = { ...on, cookie: teen.cookie, headers: HTML };
+    for (const at of ['/api/me', '/api/presence', '/api/spaces']) assert.ok(isAsk(await call('GET', at, { ...on, cookie: teen.cookie })), at);
+    const sent = await call('GET', '/profile', html);
+    assert.deepEqual([sent.status, sent.headers.location], [302, '/birth-date?next=%2Fprofile']);
+    assert.equal((await call('GET', '/birth-date', html)).status, 200);
+    assert.equal(ok(await call('GET', '/api/me/birth-date', { ...on, cookie: teen.cookie })).state, 'ask');
+    assert.equal((await say(teen, undefined)).status, 400);
+    assert.deepEqual(ok(await say(teen, AGE.teen)), { state: 'ok' }, '13 and over comes in');
+    assert.equal((await call('GET', '/api/me', { ...on, cookie: teen.cookie })).status, 200);
+    assert.equal((await call('GET', '/birth-date?next=/profile', html)).headers.location, '/profile', 'asked once');
+    assert.equal((await say(teen, AGE.child)).status, 409);
+    // Under 13: closed, nothing deleted; the owner sees why and no date, and can put a slip right.
+    const small = await madeBy('ownsmall');
+    ok(await call('PATCH', `/api/spaces/${space.id}`, { ...as, body: { members: [...new Set([...ok(await call('GET', `/api/spaces/${space.id}`, as)).space.members, small.key])] } }));
+    assert.ok(await inList(small.key));
+    assert.deepEqual(ok(await say(small, AGE.child)), { state: 'closed' });
+    const shut = await call('GET', '/api/me', { ...on, cookie: small.cookie });
+    assert.deepEqual([shut.status, shut.json], [403, { error: 'This account is closed.', held: true }]);
+    assert.equal((await call('GET', '/', { ...on, cookie: small.cookie, headers: HTML })).status, 403, 'a page says so, with no way round');
+    assert.equal((await call('GET', '/api/me', { ...on, cookie: (await signIn('ownsmall', on)).cookie })).status, 403, 'signing in again too');
+    const row = await sees(small.key);
+    assert.deepEqual([row.held, 'born' in row, 'minor' in row], ['closed', false, false]);
+    assert.ok(!(await inList(small.key)), 'off everyone\'s lists');
+    assert.ok(ok(await call('GET', '/api/notifications', as)).notifications.some((x) => x.about?.kind === 'age' && x.title === "ownsmall's account is closed"), 'the owner is told');
+    const fix = (who, key, body) => call('PUT', `/api/users/${key}/birth-date`, { ...on, cookie: who, body });
+    assert.equal((await fix(teen.cookie, small.key, { born: AGE.adult })).status, 403, 'a member puts nobody right');
+    assert.deepEqual([(await fix(owner.cookie, small.key, { born: AGE.child, confirm: true })).status, (await sees(small.key)).held], [200, 'closed']);
+    const ask = await fix(owner.cookie, small.key, { born: AGE.teen });
+    assert.deepEqual([ask.status, ask.json], [409, { error: 'This opens their account again. Confirm it to go on.', confirm: true }]);
+    ok(await fix(owner.cookie, small.key, { born: AGE.teen, confirm: true }));
+    assert.equal((await call('GET', '/api/me', { ...on, cookie: (await signIn('ownsmall', on)).cookie })).status, 200, 'and in again');
+    assert.ok(ok(await call('GET', `/api/spaces/${space.id}`, as)).space.members.includes(small.key), 'with their place');
+    // A second owner is closed as anyone is; the last one left is asked again instead, and nothing is kept.
+    const second = await madeBy('ownsecond', { role: 'owner' });
+    if (env.BASE_DOMAIN) {
+      ok(await call('DELETE', `/api/users/${owner.key}`, { ...on, cookie: (await signIn('boss', on)).cookie }));
+      const slip = await say(second, AGE.child);
+      assert.deepEqual([slip.status, slip.json.error, slip.json.bornRequired, Object.keys(slip.jar)], [400, "Check the date. You are the only owner here, so you can't be kept out.", true, []]);
+      assert.deepEqual(ok(await say(second, AGE.adult)), { state: 'ok' });
+    } else assert.deepEqual(ok(await say(second, AGE.child)), { state: 'closed' });
+    assert.equal((await call('POST', '/api/users', { ...on, cookie: second.cookie, body: sign('owndemo', undefined, { demo: true }) })).status, 403);
     const all = allText(dir) + server.output();
     assert.ok(before.length > 0 && !all.includes('smallone') && !all.includes('nodate'), 'nothing of who was refused is on disk or in the log');
     for (const born of Object.values(AGE)) assert.ok(!all.includes(born), 'and no date of anyone\'s');
-    assert.ok(!all.includes('"born"') && !all.includes('ageClosed'));
-    assert.notEqual((await call('GET', '/api/me/birth-date', as)).status, 200, 'the birth date step is not there');
+    assert.ok(!all.includes('"born"'));
   });
   await server.stop();
 }
@@ -308,14 +357,12 @@ let spaceId = null;
 await server.stop();
 server = await startServer(dir, { ...ON, PARENT_CONSENT: 'true' });
 
-const isAsk = (r) => r.status === 403 && r.json?.bornRequired === true && r.json.error === 'Say when you were born first.';
-const isHeld = (r) => r.status === 403 && r.json?.held === true && r.json.error === 'You can come in once your parent or guardian agrees.';
 const isClosed = (r) => r.status === 403 && r.json?.held === true && r.json.error === 'This account is closed.';
 const answer = (who, born) => call('POST', '/api/me/birth-date', { cookie: who.cookie, body: { born } });
 const correct = (who, by, body) => call('PUT', `/api/users/${who.key}/birth-date`, { cookie: by.cookie, body });
 
 // Every route of the server as one person, none of whose calls may be anything but the gate's refusal.
-const OPEN = new Set(['GET /api/me/birth-date', 'POST /api/me/birth-date', 'GET /api/agreements', 'POST /api/login', 'POST /api/logout', 'GET /logout', 'GET /healthz', 'GET /api/branding', 'GET /login/first-password',
+const OPEN = new Set(['GET /birth-date', 'GET /api/me/birth-date', 'POST /api/me/birth-date', 'GET /api/agreements', 'POST /api/login', 'POST /api/logout', 'GET /logout', 'GET /healthz', 'GET /api/branding', 'GET /login/first-password',
   'POST /api/guest-door', 'DELETE /api/guest-door', 'GET /theme.css', 'GET /img/site/icon', 'GET /img/site/icon-dark', 'GET /img/site/background', 'GET /favicon.ico', 'GET /manifest.webmanifest',
   // Mounted ahead of the gate, with nothing of anyone's: the Design System's sources and a browser's report of a blocked frame.
   'GET /design-system/module-sources.js', 'POST /api/page-report']);
@@ -340,9 +387,9 @@ await test('a session from before the switch is asked, everywhere but the named 
   assert.ok(isAsk(await call('GET', '/api/me', { cookie: people.admin.cookie })), 'the admin of a single install too');
   assert.ok(isAsk(await call('GET', '/API/Me/', { cookie: people.cody.cookie })));
   const page = await call('GET', '/profile', { cookie: people.cody.cookie, headers: HTML });
-  assert.equal(page.status, 403);
-  assert.ok(page.text.includes('Say when you were born first') && page.text.includes('/logout'), 'a page is told, never sent round in a circle');
-  assert.equal((await call('GET', '/agree', { cookie: people.cody.cookie, headers: HTML })).status, 403, 'agreeing comes after');
+  assert.deepEqual([page.status, page.headers.location], [302, '/birth-date?next=%2Fprofile']);
+  assert.equal((await call('GET', '/birth-date', { cookie: people.cody.cookie, headers: HTML })).status, 200, 'never sent round in a circle');
+  assert.match((await call('GET', '/agree', { cookie: people.cody.cookie, headers: HTML })).headers.location, /^\/birth-date/, 'agreeing comes after');
   assert.deepEqual(ok(await call('GET', '/api/me/birth-date', { cookie: people.cody.cookie })), { state: 'ask' });
   assert.equal(ok(await call('GET', '/api/branding')).birthDate, 'kept');
   assert.equal((await call('GET', '/api/me/birth-date')).status, 401);

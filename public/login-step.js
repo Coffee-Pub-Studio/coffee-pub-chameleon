@@ -9,12 +9,33 @@ import { birthDateField, showRefused } from '/birth-date.js';
 import { agreementSteps, agreeNote, agreementReader } from '/agreement-steps.js';
 
 const $ = (id) => document.getElementById(id);
-const mode = location.pathname.endsWith('/agree') ? 'agree' : location.pathname.endsWith('/enrol') ? 'enrol' : 'verify';
+const mode = location.pathname.endsWith('/birth-date') ? 'birth' : location.pathname.endsWith('/agree') ? 'agree' : location.pathname.endsWith('/enrol') ? 'enrol' : 'verify';
 const next = sameSiteNext(new URLSearchParams(location.search).get('next'));
 
 const branded = loadBranding();
 
-if (mode === 'agree') {
+if (mode === 'birth') {
+  document.title = 'When were you born?';
+  const form = $('birth');
+  const go = form.querySelector('button[type="submit"]');
+  const born = birthDateField(go, await branded, { account: true });
+  form.hidden = false;
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    $('birth-error').hidden = true;
+    go.disabled = true;
+    try {
+      const { state } = await api('POST', '/api/me/birth-date', born.sent());
+      if (state === 'closed') showRefused(form, 'This account is closed.', { href: '/logout', text: 'Sign out' });
+      else location.href = next;
+    } catch (err) {
+      if (err.status === 409) { location.href = next; return; } // answered already, in another tab
+      $('birth-error').textContent = err.message;
+      $('birth-error').hidden = false;
+      go.disabled = false;
+    }
+  });
+} else if (mode === 'agree') {
   document.title = 'Agree';
   $('agree').hidden = false;
   let docs = [];

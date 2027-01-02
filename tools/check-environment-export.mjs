@@ -65,6 +65,7 @@ function seededApp(secrets = strong) {
         calendarFeed: feed(),
         externalCalendars: [{ id: 'cal1', name: 'Work', url: `aesgcm$${hex(24)}`, readAt: null, error: null }],
         // What they agreed to (server/agreements.js): left out of the copy, so everyone is asked again after a restore of it.
+        askBorn: true, // still to be asked: goes along in the copy
         born: '1990-05-01', // theirs alone: left out of the copy, and never brought back from one
         agreed: [{ doc: 'terms', version: hex(8), at: '2026-01-04T00:00:00.000Z' }],
         // When they marked the welcome note read: left out of the copy, so people in a restored copy see it again.

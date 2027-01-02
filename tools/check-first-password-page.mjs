@@ -525,7 +525,10 @@ try {
   const sendForm = async (tab, password) => {
     await tab.type('#fp-password', password);
     await tab.evaluate("document.getElementById('fp-submit').click()");
-    await tab.waitFor(`location.pathname === '/' || ${tab.visible('fp-dead-text')}`, 'the answer to the form');
+    await tab.waitFor(`location.pathname === '/' || document.getElementById('birth-date') || ${tab.visible('fp-dead-text')}`, 'the answer to the form');
+    if (await tab.evaluate("!document.getElementById('birth-date')")) return;
+    await tab.evaluate("document.getElementById('birth-date').value = '1990-05-01'; document.querySelector('#birth button').click()"); // an owner's own account is asked first
+    await tab.waitFor("location.pathname === '/'", 'the way in after the birth date');
   };
 
   // Two links opened one after the other in one tab (only the fragment changes), the older one's exchange answered

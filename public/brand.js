@@ -2080,6 +2080,10 @@ export async function api(method, url, body, contentType, signal) {
     if (res.status === 403 && data.agreementRequired === true && location.pathname !== '/agree') {
       location.href = `/agree?next=${encodeURIComponent(sameSiteNext(`${location.pathname}${location.search}${location.hash}`))}`;
     }
+    // An account that has to say when it was born: that step, then back here.
+    if (res.status === 403 && data.bornRequired === true && location.pathname !== '/birth-date') {
+      location.href = `/birth-date?next=${encodeURIComponent(sameSiteNext(`${location.pathname}${location.search}${location.hash}`))}`;
+    }
     const ref = validRef(data.ref);
     const err = new Error(withRef(data.error || `HTTP ${res.status}`, ref));
     if (ref) err.ref = ref; // the server's reference for this failure; the message already ends with it

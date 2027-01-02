@@ -6,6 +6,8 @@
  *     its calendar mark drawn for the mode that shows, nothing sideways; with no date the browser stops the form;
  *   - under 13: the refusal takes the form's place, says no age and leaves no field; opened again, or any other of the forms, it
  *     says so at once; 13 and over goes in;
+ *   - an account an owner made is asked at its first sign-in, before anything else: under 13 is told the account is closed, its row in
+ *     Manage says why with no date, and the owner's corrected date opens it;
  *   - not asked (the switch off): no field.
  * `--shots=<dir>`: also writes pictures. With no Chromium it says SKIPPED (not a pass).
  */
@@ -110,6 +112,41 @@ async function main() {
         await tab.close();
       }
     }
+    for (const size of [1280, 390]) {
+      const login = `made${size}`;
+      const key = (await call('POST', '/api/users', { login, displayName: `Made ${size}`, role: 'member', password: PASSWORD })).json.user.key;
+      const pass = async () => { const r = await fetch(`${server.base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.base }, body: JSON.stringify({ login, password: PASSWORD }) }); return r.headers.getSetCookie().map((c) => c.split(';')[0]); };
+      const use = async (tab, cookies) => { await fresh(tab); for (const c of cookies) { const i = c.indexOf('='); await tab.cdp.send('Network.setCookie', { name: c.slice(0, i), value: c.slice(i + 1), url: server.base, httpOnly: true }, tab.sid); } };
+      const tab = await open(size, '/login');
+      await use(tab, await pass());
+      await go(tab, '/profile');
+      await until(tab, `location.pathname === '/birth-date' && ${FIELD}?.checkVisibility()`, `first sign-in ${size}: the question`);
+      expect(await tab.eval(`document.documentElement.scrollWidth <= window.innerWidth && getComputedStyle(${FIELD}).colorScheme === 'dark'`), `first sign-in ${size}: not as drawn`);
+      await shot(tab, 'first-sign-in-ask');
+      await setDate(tab, bornAgo(11));
+      await tab.click('#birth button[type="submit"]');
+      await until(tab, `document.querySelector('#birth .refused')?.textContent === 'This account is closed.'`, `first sign-in ${size}: the account closed`);
+      expect(await tab.eval(`document.querySelector('#birth a').getAttribute('href') === '/logout' && !${FIELD}`), `first sign-in ${size}: no way out`);
+      await shot(tab, 'first-sign-in-closed');
+      await use(tab, cookie.split('; '));
+      await go(tab, '/admin#users');
+      const ROW = `document.querySelector('.user-card[data-key="${key}"]')`;
+      await until(tab, `${ROW}?.querySelector('[data-action="birth-date"]')?.checkVisibility()`, `Manage ${size}: the closed account`);
+      expect(await tab.eval(`${ROW}.querySelector('[data-age]').textContent === 'closed: under 13' && !document.body.innerText.includes(${JSON.stringify(bornAgo(11))})`), `Manage ${size}: why is not said, or the date is`);
+      await tab.eval(`${ROW}.scrollIntoView({ block: 'center' })`);
+      expect(await tab.eval(`[...${ROW}.children].every((c) => c.getBoundingClientRect().right <= ${ROW}.getBoundingClientRect().right)`), `Manage ${size}: the row is cut`);
+      await shot(tab, 'manage-closed');
+      await tab.click(`.user-card[data-key="${key}"] [data-action="birth-date"]`);
+      await until(tab, `document.querySelector('dialog[open]') && ${FIELD}?.checkVisibility()`, `Manage ${size}: the date dialog`);
+      await shot(tab, 'manage-correct');
+      await setDate(tab, bornAgo(15));
+      await tab.eval(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent.trim() === 'Save').click()`);
+      await until(tab, `${ROW} && !${ROW}.querySelector('[data-action="birth-date"]').checkVisibility()`, `Manage ${size}: the account open again`);
+      await use(tab, await pass());
+      await go(tab, '/profile');
+      expect(await tab.eval(`location.pathname === '/profile'`), `first sign-in ${size}: still kept out`);
+      await tab.close();
+    }
     await restart({});
     const tab = await open(390, '/register');
     await until(tab, `document.getElementById('password')?.checkVisibility()`, 'the sign-up form');
@@ -124,7 +161,7 @@ async function main() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   if (failures.length) { for (const f of failures) say(`FAIL ${f}`); return 1; }
-  say('OK: sign-up, an invite, the guest door and a guest link ask a birth date, refuse under 13 in place and let 13 and over in.');
+  say('OK: sign-up, an invite, the guest door and a guest link and a first sign-in ask a birth date, refuse under 13 in place and let 13 and over in; an owner can put a slip right.');
   return 0;
 }
 process.exitCode = await main().catch((err) => { console.error('check-age-page:', err); return 1; });

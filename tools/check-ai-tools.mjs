@@ -953,6 +953,7 @@ try {
       const ann = (await hcall('acme', 'POST', '/api/users', { cookie: ownerCookie, body: { login: 'ann', displayName: 'Ann', role: 'member', password: 'memberpass1234' } })).json.user;
       const annSpace = (await hcall('acme', 'POST', '/api/spaces', { cookie: ownerCookie, body: { name: 'Porto', members: [ann.key] } })).json.space;
       const annCookie = (await hcall('acme', 'POST', '/api/login', { body: { login: 'ann', password: 'memberpass1234' } })).cookie;
+      assert.equal((await hcall('acme', 'POST', '/api/me/birth-date', { cookie: annCookie, body: { born: '1990-05-01' } })).status, 200);
       const mask = (question) => hcall('acme', 'POST', `/api/modules/research/ai?scope=space&space=${annSpace.id}`, { cookie: annCookie, body: { task: 'ask', question } });
       const before = await calls();
       fake.clear();

@@ -1310,6 +1310,7 @@ try {
       const ownC = await login(`own${slug}`, 'ownerpass1234');
       const u = (await call('POST', '/api/users', { cookie: ownC, body: { login: 'pip', displayName: `Pip ${slug}`, role: 'member', password: 'memberpass1234' } })).json.user;
       const uC = await login('pip', 'memberpass1234');
+      same((await call('POST', '/api/me/birth-date', { cookie: uC, body: { born: '1990-05-01' } })).status, 200, 'a birth date, asked first');
       const sp = (await call('POST', '/api/spaces', { cookie: ownC, body: { name: 'Same', members: [u.key] } })).json.space;
       await call('PATCH', `/api/spaces/${sp.id}`, { cookie: ownC, body: { members: [u.key] } });
       const s = await openStream(MS(sp.id), { cookie: uC });

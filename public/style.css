@@ -3171,13 +3171,13 @@ button.whoami:focus-visible {
   font-size: var(--text-11);
 }
 
-/* On a phone a row with Let them connect agents gives the person a line, and the buttons the next, so nothing is cut. */
+/* On a phone a row with Let them connect agents or Correct birth date gives the person a line, and the buttons the next, so nothing is cut. */
 @media (max-width: 640px) {
-  .user-card:has(> [data-action="allow-agents"]:not([hidden])) {
+  .user-card:has(> :is([data-action="allow-agents"], [data-action="birth-date"]):not([hidden])) {
     flex-wrap: wrap;
   }
 
-  .user-card:has(> [data-action="allow-agents"]:not([hidden])) > .user-title {
+  .user-card:has(> :is([data-action="allow-agents"], [data-action="birth-date"]):not([hidden])) > .user-title {
     flex-basis: 60%;
   }
 }

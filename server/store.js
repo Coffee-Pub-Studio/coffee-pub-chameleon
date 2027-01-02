@@ -1273,6 +1273,7 @@ class Store {
       // server/age.js). Only where a birth date is asked; only the person's own answers carry `born`, and no log or owner's copy.
       // Never on an agent or a host admin's stand-in.
       ...(!agent && !u.hostAdmin && !closedForAge(u) && cleanDay(u.born) ? { born: u.born } : {}),
+      ...(!agent && !u.hostAdmin && !closedForAge(u) && u.askBorn === true ? { askBorn: true } : {}), // asked at their next sign-in
       ...(!agent && !u.hostAdmin && closedForAge(u) ? { ageClosed: new Date(u.ageClosed).toISOString() } : {}),
       // When they marked the welcome note read (GitHub #870): an ISO time; left off until they have.
       ...(typeof u.welcomeSeen === 'string' && !Number.isNaN(Date.parse(u.welcomeSeen)) ? { welcomeSeen: new Date(u.welcomeSeen).toISOString() } : {}),
@@ -2350,7 +2351,7 @@ class Store {
     if (typeof displayName === 'string' && endsWithAgentMark(cleanDisplayName(displayName))) throw new StoreError("A name can't end in (agent).");
   }
 
-  addUser({ login, displayName, role, passwordHash, hostAdmin, firstPassword, demo, born }) {
+  addUser({ login, displayName, role, passwordHash, hostAdmin, firstPassword, demo, born, askBorn }) {
     const cleaned = cleanLogin(login);
     if (!cleaned) throw new StoreError('username is required');
     if (role !== undefined && !hostAdmin && !ASSIGNABLE_ROLES.includes(role)) throw new StoreError('role must be owner or member');
@@ -2368,6 +2369,7 @@ class Store {
       firstPassword,
       demo: demo === true,
       born,
+      askBorn,
       images: {},
       createdAt: new Date().toISOString(),
     });
@@ -2603,15 +2605,16 @@ class Store {
 
   // --- age (plan-minors.md, step 1; server/age.js) --------------------------------------------------------------------
   // Keeps this account's birth date, or (`null`) closes it for being under 13, which keeps no date. The caller has read the age.
-  setBorn(key, born) {
+  setBorn(key, { born = null, closed = false }) {
     const user = this.userByKey(key);
     if (!user) throw new StoreError('no such user', 404);
     if (neverAsked(user)) throw new StoreError('This account has no birth date.');
     if (born !== null && !cleanDay(born)) throw new StoreError('That is not a date.');
     delete user.born;
     delete user.ageClosed;
-    if (born === null) user.ageClosed = new Date().toISOString();
-    else user.born = born;
+    delete user.askBorn;
+    if (closed) user.ageClosed = new Date().toISOString();
+    else if (born !== null) user.born = born;
     this.save();
     return user;
   }

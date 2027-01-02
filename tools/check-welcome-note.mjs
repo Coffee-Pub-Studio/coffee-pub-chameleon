@@ -86,7 +86,9 @@ async function signIn(server, host, login, password) {
 async function addMember(server, host, owner, login) {
   const r = await call(server, host, 'POST', '/api/users', { cookie: owner, body: { login, displayName: login, role: 'member', password: 'member-password-1' } });
   assert.equal(r.status, 201, r.text);
-  return signIn(server, host, login, 'member-password-1');
+  const cookie = await signIn(server, host, login, 'member-password-1');
+  if (host) assert.equal((await call(server, host, 'POST', '/api/me/birth-date', { cookie, body: { born: '1990-05-01' } })).status, 200); // a hosted server asks it first
+  return cookie;
 }
 
 const URL_ = '/api/environment/welcome';

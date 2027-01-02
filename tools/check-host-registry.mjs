@@ -815,7 +815,9 @@ try {
     assert.deepEqual([back.json.ai.source, back.json.ai.provider, back.json.ai.keySet], ['custom', 'anthropic', true], 'the own key is still there');
     aiAnswers.push(back);
     for (const r of aiAnswers) assert.ok(!r.text.includes(MANAGED_KEY) && !r.text.includes(OWN_KEY) && !r.text.includes('aesgcm$'), 'no AI key in any answer');
-    const member = await call(server, 'beta', 'GET', '/api/ai', { cookie: (await signIn('beta', 'robin', 'robin-password-1')).cookie });
+    const robinIn = (await signIn('beta', 'robin', 'robin-password-1')).cookie;
+    assert.equal((await call(server, 'beta', 'POST', '/api/me/birth-date', { cookie: robinIn, body: { born: '1990-05-01' } })).status, 200);
+    const member = await call(server, 'beta', 'GET', '/api/ai', { cookie: robinIn });
     assert.equal(member.status, 403, 'a member does not read the AI setting');
     assert.ok(!member.text.includes(OWN_KEY) && !member.text.includes(MANAGED_KEY));
     assert.equal((await call(server, 'beta', 'GET', '/api/ai')).status, 401, 'nor does anyone signed out');
@@ -1443,6 +1445,7 @@ try {
       await call(server, 'acme', 'PATCH', `/api/spaces/${keep}`, { cookie: owner, body: { members: [ownerKey, pat] } });
       const patIn = await call(server, 'acme', 'POST', '/api/login', { body: { login: 'pat', password: 'pat-password-1' } });
       const patCookie = [].concat(patIn.headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
+      assert.equal((await call(server, 'acme', 'POST', '/api/me/birth-date', { cookie: patCookie, body: { born: '1990-05-01' } })).status, 200);
       const onCallIn = (cookie, space) => new Promise((resolve, reject) => {
         const req = http.request({ host: '127.0.0.1', port: server.port, path: `/api/live?space=${space}`, headers: { host: `acme.localhost:${server.port}`, cookie } }, (res) => {
           assert.equal(res.statusCode, 200, 'acme\'s live stream opens');
@@ -1514,6 +1517,7 @@ try {
       for (const login of ['quinn', 'rita', 'saul']) {
         const key = (await call(server, 'acme', 'POST', '/api/users', { cookie: owner, body: { login, displayName: login, role: 'member', password: 'pat-password-1' } })).json.user.key;
         const cookie = [].concat((await call(server, 'acme', 'POST', '/api/login', { body: { login, password: 'pat-password-1' } })).headers['set-cookie'] || []).map((c) => c.split(';')[0]).join('; ');
+        assert.equal((await call(server, 'acme', 'POST', '/api/me/birth-date', { cookie, body: { born: '1990-05-01' } })).status, 200);
         await call(server, 'acme', 'POST', '/api/presence', { cookie });
         await befriend(key, cookie);
         others.push({ key, cookie });
