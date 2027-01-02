@@ -425,16 +425,20 @@ A module whose manifest declares `weather` ([api-modules](api-modules.md), "Weat
 
 ```js
 const { configured, credit, units, days } = await host.weather.days({ from: '2026-11-25', to: '2026-12-02' });
-// days: { 'YYYY-MM-DD': { state, code, words, high, low, rain } }  state: forecast, past, outOfRange, noPlace or unavailable
+// days: { 'YYYY-MM-DD': { state, code, words, high, low, rain, place?, others?, why? } }  state: forecast, past, outOfRange, noPlace or unavailable
 ```
 
 It is routed through the host to `GET /api/modules/:id/weather` for the space, written like `host.geocode.search`; a sandboxed frame has an opaque origin and no cookies, and a direct fetch would also miss a guest's token. `{ configured: false }` (no service chosen, or a picture map) means draw nothing. A module that declares `"weather": { "space": true }` (the Calendar) gets the space's place for days with no place of their own, and with `from` and `to` left out the days of the module that place comes from. The space's own one-day answer for the story strip is `GET /api/spaces/:id/weather`, which the host page asks for itself.
 
-**`host.ui.dayWeather(el, { day, units, credit })`** draws a day's weather on a day header and returns `{ element, set({ day?, units?, credit? }), destroy() }`. `el` is the day's `.sdk-day-labels` row; the piece appends a `button.sdk-day-weather` as its last child, and only while there is something to draw.
+**`host.ui.dayWeather(el, { day, units, credit, edit?, onPick? })`** draws a day's weather on a day header and returns `{ element, set({ the same }), destroy() }`. `el` is the day's `.sdk-day-labels` row; the piece appends a `button.sdk-day-weather` as its last child, and only while there is something to draw.
 
-- Only `state` `forecast` and `past` draw, and only when both `high` and `low` are numbers. `outOfRange`, `noPlace`, `unavailable`, a missing day or `{ configured: false }` draw nothing and remove what was there. `set()` redraws only when the facts changed. Temperatures are rounded and never converted. A module passes plain numbers (`-4`, never a string and never a character of its own); below zero the piece prints a real minus sign (U+2212, `−4`), not a hyphen, in the button, the screen-reader name and the popover.
+- Only `state` `forecast` and `past` draw, and only when both `high` and `low` are numbers. `outOfRange`, `noPlace` (without `edit`), `unavailable`, a missing day or `{ configured: false }` draw nothing and remove what was there. `set()` redraws only when the facts changed. Temperatures are rounded and never converted. A module passes plain numbers (`-4`, never a string and never a character of its own); below zero the piece prints a real minus sign (U+2212, `−4`), not a hyphen, in the button, the screen-reader name and the popover.
 - The button shows an icon for the day's word (sun, cloud-sun, cloud, smog, cloud-rain, cloud-showers-heavy, snowflake, cloud-bolt) and "18° / 9°". At 640 px and narrower it shows the icon and "18°", with a 44 px hit area.
 - The screen-reader name and the tooltip read "Forecast: light rain, high 18, low 9, 40 percent chance of rain" or "What it was: light snow, high 1, low −4". Pressing it opens a popover with a heading, the words with "High 18°C, low 9°C", the rain chance (a forecast only) and the credit. Past days use the muted colour. Colours are theme roles only; the fade-in is off under reduced motion.
+
+- The popover names the place the weather is for ("For Highland, Lake County, Indiana"). Only the town was matched, so nothing says an address is right.
+- `edit: true` (this person may change the plan): a day with no place draws its reason in the same button, `data-state="why"`: "Which Highland?", "No place found" or "No place yet". Pressing it says what to add.
+- `onPick({ key, name, row, from, day })`, with `edit`: the other towns of that name are offered under **Not this one?**, or as the answers to "Which Highland?", when the place came from one of the module's rows (`row`). The module keeps `key` with that row and asks for the weather again.
 
 The Design System page shows it in the "Day cards and day chips" family, once for each state.
 

@@ -246,7 +246,8 @@ try {
     const weather = tools.find((t) => t.name === 'read_weather');
     assert.deepEqual([Object.keys(weather.inputSchema.properties), weather.inputSchema.required, weather.annotations.readOnlyHint], [['space', 'module', 'from', 'to'], ['space'], true]);
     assert.match(weather.description, /configured: false \} means weather is not configured/, 'read_weather says what configured: false means');
-    assert.match(weather.description, /beyond the window .* or with no place carries only its state/, 'read_weather says what a day with only a state is');
+    assert.match(weather.description, /beyond the window .* carries only its state/, 'read_weather says what a day with only a state is');
+    assert.match(weather.description, /only the town was matched, not the address/, 'read_weather never says an address was checked');
     assert.match(weather.description, /one read/, 'read_weather says it is one read');
   });
 

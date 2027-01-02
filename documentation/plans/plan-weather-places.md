@@ -33,6 +33,7 @@ Thomas's, 2027-01-02 unless dated otherwise.
 1. **Weather must not depend on adding Places to the map.**
 2. **The server finds places in its own town list.** Maps' search is asked only for the trip's main place, when the list does not know it ("Tuscany", "Yellowstone"). Why: Photon's public server allows only very occasional searches, and private addresses stay on the server. Not taken: the town list alone; Maps' search for everything.
 3. **Several places with the same name: use the trip's clues, else ask.** The list has 13 towns called Highland, two of them in Indiana (22,936 people near Chicago, 4,489 beside Evansville), so a state does not always settle it. Here the flight into ORD gives the one near Chicago. With no clue there is no weather and the day asks "Which Highland?". Not taken: always the biggest; always ask.
+   **Added the same day (Thomas, 2027-01-02): the obvious one is used.** When the trip gives no clue and one town is far bigger than all the others of its name (Paris, France; Lisbon, Portugal), it is used and **Not this one?** offers the others. Comparable towns (the Highlands) still ask, and so do clues that disagree, unless one of them points at the obvious one (the flight to Paris and the flight home to Chicago, near Paris, Illinois).
 4. **Addresses: keep what was typed, show the match, let people correct it.** The person sees "Highland, Lake County, Indiana" and can pick another. Their words are never changed. This checks the town, not the street; full addresses are [plan-address-check](plan-address-check.md) (#2389). Not taken: suggesting towns while typing; checking full addresses with an outside service; separate boxes.
 5. **A day with no weather shows a short reason, to people who can edit the trip** ("Which Highland?", "No place found"). A day too far ahead still shows nothing. Not taken: one line for the trip; nothing, as today.
 6. Standing: **never a paid service**, and a service's terms are read first and accepted by a person in authority (Thomas, 2026-11-25, [plan-weather-part](plan-weather-part.md)).
@@ -70,6 +71,8 @@ The Itinerary declares its fields and the server reads them as the person asking
 ]
 ```
 
+`main` may also name `"confirmed": "placeKey"`, so a main place ("Paris") can be corrected too; its row is then the main's own stored key.
+
 `placeKey` is new and optional: the place a person confirmed (`geonames:<id>`), never coordinates. Changing the words clears it. Rows come from the `stops` prefix; the list's order is the order tried.
 
 ### Which place a day gets
@@ -86,6 +89,7 @@ If a row's words are not found, the next is tried. If they fit several towns and
 
 - A confirmed key wins, then an airport code. Text is split at commas; postcodes and street parts are ignored. A part must match a whole town name or other name, so "Hotel Roma" is not Rome. State and country parts, full or short, narrow it.
 - "Nearest" uses only places already certain (a linked Place, an airport, a confirmed key, a single match), and only within 300 km. The 300 km is a starting value to tune.
+- "Far bigger" (the builder's threshold, 2027-01-02): at least 100,000 people and at least 10 times as many as any other town of the name. Paris has 30 times the next, Lisbon 55; the two Highlands in Indiana differ 5 times. A town that only has the name in another language or as a former name (Lomé for "Rome", Bordeaux for "Porto") does not count against a big one really called that, unless it is itself 10 times bigger. A town taken this way is not a clue for other names. `OBVIOUS_PEOPLE` and `OBVIOUS_TIMES` in `server/weather-places.js`.
 
 ### The answer
 

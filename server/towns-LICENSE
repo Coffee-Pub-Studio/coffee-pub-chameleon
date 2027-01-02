@@ -1,0 +1,15 @@
+server/towns.br is built by tools/build-towns.mjs from the GeoNames geographical database
+(https://www.geonames.org/, files from https://download.geonames.org/export/dump/, read 2027-01-02).
+
+GeoNames is licensed under a Creative Commons Attribution 4.0 License:
+https://creativecommons.org/licenses/by/4.0/
+"The Data is provided "as is" without warranty or any representation of accuracy, timeliness or completeness."
+
+Changed here: cut to inhabited towns, their positions rounded to 3 decimals, and their other names cut to those in the
+Latin alphabet; names are also kept in a folded form for searching.
+
+The files read (sha256):
+  cities500.txt 2344be3ed7b4b7fb1594011c82b8ca8698a9e2696e89764d305a8350e9255c0a
+  admin1CodesASCII.txt f8f097f17c62ce2d751a235be3cae5ca5d099c5794d8eab3afb0385f08f05813
+  admin2Codes.txt 79f79725f030700ef3ddf47c0599a1106811963807be58e7f9404815d67d12c0
+  countryInfo.txt 79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04

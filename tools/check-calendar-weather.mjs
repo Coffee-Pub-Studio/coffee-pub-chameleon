@@ -66,7 +66,7 @@ async function main() {
     await setup(api('PUT', '/api/weather/terms/standin', { accept: true }), 200);
     await setup(api('PUT', '/api/modules/maps/settings/environment', { values: { searchProvider: 'custom', search: GEO } }), 200);
     const trip = (destination) => api('PUT', `/api/modules/travel/data/${encodeURIComponent('trip:main')}?scope=space&space=${S.ctx.trip}`, { value: { title: 'Lisbon in autumn', destination, start: '2026-10-25', end: '2026-11-03', by: S.ctx.mia, v: 2 } });
-    await setup(trip('Lisbon'), 200);
+    await setup(trip('Lisbon, Portugal'), 200);
 
     browser = await launch(bin);
     const snap = async (tab, name) => { if (shots) fs.writeFileSync(path.join(shots, `calendar-weather-${name}.png`), await tab.shoot(false)); };
@@ -137,7 +137,7 @@ async function main() {
           if (phone) expect(!p.sideways, `${tag}: ${id}: nothing scrolls sideways`);
           await snap(tab, `${size}-${mode}-${id}`);
         }
-        expect(wxSeen.length > 0 && wxSeen.every((u) => { const q = new URL(u, 'http://x').searchParams; return [...q.keys()].sort().join() === 'from,lat,lon,to' && q.get('lat') === '38.72' && q.get('lon') === '-9.14'; }), `${tag}: the service saw only a rounded position and days: ${wxSeen.slice(0, 2)}`);
+        expect(wxSeen.length > 0 && wxSeen.every((u) => { const q = new URL(u, 'http://x').searchParams; return [...q.keys()].sort().join() === 'from,lat,lon,to' && q.get('lat') === '38.73' && q.get('lon') === '-9.15'; }), `${tag}: the service saw only a rounded position and days: ${wxSeen.slice(0, 2)}`);
       } finally { await tab.close(); }
     }
 
@@ -167,7 +167,7 @@ async function main() {
     await setup(trip(''), 200);
     const noPlace = await none('no place', SPACE, GRID);
     expect(noPlace.slots > 0, 'no place: the days are still there, with empty slots');
-    await setup(trip('Lisbon'), 200);
+    await setup(trip('Lisbon, Portugal'), 200);
     await api('PATCH', '/api/modules/weather', { enabled: false });
     await none('Weather off', SPACE, GRID);
     await api('PATCH', '/api/modules/weather', { enabled: true });

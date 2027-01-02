@@ -98,7 +98,7 @@ await test('the airport list: every entry, its size, and its notice', () => {
   assert.equal(airports.count(), codes.length);
   for (const code of codes) {
     assert.match(code, /^[A-Z]{3}$/, `${code} is an IATA code`);
-    assert.deepEqual(Object.keys(raw[code]), ['icao', 'name', 'city', 'country', 'tz'], `${code} holds only icao, name, city, country, tz`);
+    assert.deepEqual(Object.keys(raw[code]), ['icao', 'name', 'city', 'country', 'tz', ...('lat' in raw[code] ? ['lat', 'lon'] : [])], `${code} holds only icao, name, city, country, tz and a position`);
     assert.ok(raw[code].name, `${code} has a name`);
     if (raw[code].tz) new Intl.DateTimeFormat('en-US', { timeZone: raw[code].tz }); // a zone this Node knows, or it throws
   }

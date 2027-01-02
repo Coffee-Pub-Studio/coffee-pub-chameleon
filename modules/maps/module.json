@@ -1,7 +1,7 @@
 {
   "id": "maps",
   "name": "Maps",
-  "version": "0.10.26",
+  "version": "0.10.27",
   "content": "flush",
   "icon": "map-location-dot",
   "color": "pink",
@@ -165,7 +165,7 @@
         {
           "value": "photon",
           "label": "Photon, the public service",
-          "help": "Every search is sent to the public Photon service at photon.komoot.io, and the server otherwise sends nothing out.\nTheir terms are \"reasonable limits\": extensive use may be throttled or banned, and there is no availability guarantee (https://github.com/komoot/photon).\nResults come from OpenStreetMap data, so \"© OpenStreetMap contributors\" applies (the map already shows that credit)."
+          "help": "Every search is sent to the public Photon service at photon.komoot.io, and the server otherwise sends nothing out.\nTheir terms allow \"very occasional searches\" only; for more, set up your own (https://github.com/komoot/photon). There is no availability guarantee.\nThe weather looks up a trip's main place there by itself only when this server does not know it, and only after the administrator accepts Photon's terms under Service terms.\nResults come from OpenStreetMap data, so \"© OpenStreetMap contributors\" applies (the map already shows that credit)."
         },
         {
           "value": "custom",

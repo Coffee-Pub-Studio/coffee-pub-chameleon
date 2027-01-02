@@ -2924,6 +2924,9 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
   transition: background var(--motion-fast), color var(--motion-fast);
 }
 .sdk-day-weather[data-state="past"] { color: var(--text-muted); }
+/* Why there is none (data-state="why"), for a person who can edit: the location icon and a few words, in the muted colour. */
+.sdk-day-weather[data-state="why"] { color: var(--text-muted); max-width: 100%; }
+.sdk-day-weather-why { overflow: hidden; text-overflow: ellipsis; }
 .sdk-day-weather > .ic { flex: none; display: inline-flex; width: var(--icon-14); font-size: var(--icon-14); line-height: 1; justify-content: center; }
 .sdk-day-weather > .ic svg { width: 1em; height: 1em; fill: currentColor; }
 .sdk-day-weather-high { color: inherit; }
@@ -2934,6 +2937,11 @@ th[aria-sort="ascending"] .sdk-sort > i, th[aria-sort="descending"] .sdk-sort > 
 @keyframes sdk-day-weather-in { from { opacity: 0; } to { opacity: 1; } }
 /* The popover: the words rows are facts, not actions; the credit keeps its own case. */
 .sdk-day-weather-pop .sdk-menu-item { cursor: default; }
+/* The towns of the same name are actions: after the facts' line, or the whole list (.is-pick). */
+.sdk-day-weather-pop .sdk-menu-sep ~ .sdk-menu-item, .sdk-day-weather-pop.is-pick .sdk-menu-item { cursor: pointer; }
+/* A town's whole name is read, the state or country at its end most of all: it wraps, never cut. */
+.sdk-day-weather-pop .sdk-menu-item { flex-wrap: nowrap; }
+.sdk-day-weather-pop .sdk-menu-label { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .sdk-day-weather-pop .sdk-menu-heading:last-child { color: var(--text-muted); font-weight: var(--weight-regular); letter-spacing: normal; text-transform: none; }
 @media (max-width: 640px) {
   .sdk-day-weather-low { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

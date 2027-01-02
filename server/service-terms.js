@@ -1,6 +1,6 @@
 // Who accepted an outside service's terms (documentation/plans/plan-weather-part.md, step 1; plan-github-pull.md, "Credentials and
 // terms"): one record for every outside service the server may ask, the weather services (server/weather-providers/) and the issue
-// services (server/issue-providers/) alike. A service's terms are accepted by a person in authority, once for the whole server,
+// services (server/issue-providers/) and the public place searches the server asks by itself (server/place-searches.js) alike. A service's terms are accepted by a person in authority, once for the whole server,
 // never by software: the server's administrator, signed in, on a single install; the host's administrator, on the host console,
 // on a hosted one. Module settings are never the host's, so this is the one small host-level file: DATA_DIR/service-terms.json,
 // beside weather.json and never in an environment's copy.
@@ -8,7 +8,7 @@
 //   { services: { <adapter id>: { terms: the address of the terms accepted, by: who (a login), at: when (ISO) } } }
 //
 // An acceptance counts only for the terms' address it was given for: if an adapter's terms move, it must be accepted again.
-// Adapter ids are one namespace across both kinds of service (each folder's index.js refuses a clash at start).
+// Adapter ids are one namespace across every kind of service (server/index.js refuses a clash at start).
 'use strict';
 
 const fs = require('fs');
@@ -66,7 +66,7 @@ class ServiceTerms {
     writePrivate(this.file, JSON.stringify({ services: this.all() }, null, 2));
   }
 
-  // What a page shows: every registered service with its kind ('weather' or 'issues'), terms address, credit and whether (and
+  // What a page shows: every registered service with its kind ('weather', 'issues' or 'places'), terms address, credit and whether (and
   // by whom) it is accepted. `adapters` are [{ kind, adapter }].
   view(adapters) {
     return adapters.map(({ kind, adapter: a }) => {
