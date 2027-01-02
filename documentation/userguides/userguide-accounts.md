@@ -102,14 +102,19 @@ Read from the code and its checks; not tried by a person in a browser, on a phon
 
 The limits (how many guests at once, how many new sessions from one address) are the server's, in the [Settings reference](userguide-settings-reference.md), "Agreements, guests and entering".
 
-### Terms and the beta NDA
+### Terms, privacy and the beta NDA
 
-If the host has set a terms file or an NDA file, everyone sees the text after signing in (or before coming in as a guest), on a page that asks them to type their first and last name and choose **Agree**. They must agree before going further. When the text changes, everyone is asked again. Until you agree, every page sends you back to it. Who agreed, and to which version, is kept with the account; an owner's copy of an environment does not carry it, so a copy restored on another server asks again. An [agent](userguide-agents.md) is not a person and is not asked; whether it should be is not decided.
+If the host has set any of three texts (**Terms of service**, **Privacy**, **Beta NDA**), everyone agrees after signing in, or before coming in as a guest:
+
+1. Read the text. It is formatted, and you see one at a time, marked "1 of 2" and so on. Choose **Continue** for the next, or **Back**.
+2. With the last one, type your first and last name (a guest types any name) and choose **Agree**. With one text there are no steps.
+
+You must agree before going further. When any of the texts changes, everyone is asked again. Until you agree, every page sends you back to it. To read them again later, open your profile menu and choose **Legal** (see "Your profile and signing out"). Who agreed, and to which version, is kept with the account; an owner's copy of an environment does not carry it, so a copy restored on another server asks again. An [agent](userguide-agents.md) is not a person and is not asked; whether it should be is not decided.
 
 ## Roles and what they can do
 
 Open **Roles** on the Manage page to see a grid of checkboxes: one row per permission, and the columns
-**Owner**, **Moderator**, **Member** and **Guest**. Changes save as you click.
+**Owner**, **Moderator**, **Member**, **Visitor** and **Guest** (the headings use the environment's words, and an **Agent** column shows when agents are on). Changes save as you click.
 
 An account can also be an **agent**, for an assistant such as Claude: it has a member's rights, can't sign in, and is never a moderator or an owner. See [Agents](userguide-agents.md).
 
@@ -119,6 +124,7 @@ An account can also be an **agent**, for an assistant such as Claude: it has a m
 - **Moderator** is what someone gets in any space where they are marked **Moderator** on their
   profile's **Spaces** tab, on top of their ordinary role there.
 - **Member** is an ordinary account.
+- **Visitor** is someone who only looks, in one space. See "Levels in a space" below.
 - **Guest** is everyone who comes in from a space's guest link.
 
 The permissions are grouped:
@@ -135,6 +141,26 @@ The permissions are grouped:
 
 A permission that is off for a role hides the control for that person, and the server refuses it even
 if someone tries the request by hand.
+
+## Levels in a space
+
+Each person in a space has one level there: **moderator**, **member** (the usual one) or **visitor**. A template may
+show other words: Travel calls them trip leader, planner and viewer inside a trip, and accounts outside one stay
+"member". Owners and the admin can do everything in every space whatever their level.
+
+A visitor reads what the modules let them read, posts text in Chat, reacts, comments and joins the call. By default
+they cannot send pictures, share their screen, step aside, moderate, use AI or manage tags. They never change anything
+in a module: those rows have no box in the **Visitor** column. In the Vault they can open and download files shared
+with them, and nothing else (see [Vault](userguide-vault.md)). A refused change says, in the space's words,
+"Visitors can't change this space."
+
+- People who join a space by themselves, or come by an invite link, get the level the space gives new people, which is
+  member unless it has been changed.
+- Someone who was a visitor when they left a space is still one when they come back, until an owner gives them another
+  level.
+
+No page yet offers to make someone a visitor, or to set the level new people get. The profile's **Spaces** tab sets
+**Moderator** only.
 
 ## Per-space settings for a member
 
@@ -156,6 +182,8 @@ guest has no picture there and no profile menu.
      [Manage](userguide-environment-settings.md).
    - **Host console** (a host admin signed in to one of the environments on a hosted server) opens the host
      console. From a space it opens in a new tab, so the call keeps running.
+   - **Legal** opens a list of the texts the server asks people to agree to (**Terms of service**, **Privacy**,
+     **Beta NDA**); choose one to read it. It is there only when the server has at least one.
    - **Install as an app** runs Chameleon in its own window, without browser bars. It is there only while your
      browser offers to install (Chrome and Edge, before Chameleon is installed), and never for a guest; see
      "Install it as an app, and pop it out" in [The call](userguide-call.md).

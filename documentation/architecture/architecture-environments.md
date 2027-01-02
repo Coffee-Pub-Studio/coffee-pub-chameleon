@@ -387,6 +387,25 @@ login that already belongs to a *different*, ordinary user in that environment n
 a name collision just means the host admin cannot sign in with that particular login there, never that they
 take over someone else's account.
 
+## A suspended environment
+
+The host console's **Suspend** sets the environment's `status` to `suspended` (`PATCH /api/host/environments/:slug`).
+It then opens for no one, and nothing of it is removed. A single-environment install has no such state.
+
+- **The door.** On `<slug>.<base>` every request is answered 503, before any route, session, link, key or token is
+  looked at, and the environment is not loaded for it. A browser asking for a page gets a notice; everything else gets
+  `{ error: "This <environment> is suspended. No one can open it for now. Nothing has been deleted.", suspended: true }`,
+  with `Cache-Control: no-store`. Only the few files that draw the notice are served, and a demo run already under way
+  may finish.
+- **Open pages.** A page that reads `suspended: true` reloads into the notice (`public/agreement-redirect.js`), and the
+  notice reloads itself each minute (`public/suspended.js`), so pages and browser sources come back after **Resume**.
+- **What stops.** Open live streams end, and its calls are ended and the tokens for them revoked, at **Suspend** and
+  again each minute.
+- **What waits.** Module schedules, GitHub pulls, other calendars, the comments' sweep, agents' held changes, missed
+  invitations and asides. Asides and held chat pictures are given their time again on **Resume**.
+- **Billing.** Only **Resume** lifts a suspension; a billing event changes the plan and the past-due clock but not the
+  status. Suspending keeps that clock, and **Resume** returns an environment that owed to `pastDue`.
+
 ## Call names
 
 One `RoomServiceClient`, shared by every environment, built with `requestTimeout: 2` (seconds; the SDK's own is
@@ -672,6 +691,8 @@ moves nothing, and each start logs "MIGRATE_TENANT_SLUG is no longer read: use M
 
 ## Roles
 
+A level in a space (moderator, member or visitor) is separate from the account's role; see [architecture-access](architecture-access.md), "Levels and flags in a space".
+
 Inside an environment an account's `role` is `owner` or `member` (`ASSIGNABLE_ROLES` in `server/store.js`), and
 `admin` only for the server's admin: the host admin's own account (`hostAdmin: true`) on a hosted server, or the
 account `ADMIN_LOGIN` makes on a single install. `admin` is never given in Manage. `owner` and `admin` have every right, in the
@@ -691,7 +712,7 @@ show Owner, Member, Admin ("Admin: runs this server") and Host admin.
 | Module settings of the environment, or of a space | 403 `only an owner changes the environment's settings` / `only an owner or the space's moderators change its settings` (in the environment's words) |
 | `POST /api/me/mfa/reset` or `/api/host/me/mfa/reset` while the lockout bypass is off | 403 `the lockout bypass (ADMIN_MFA_LOCKOUT_BYPASS) is not turned on` |
 
-`GET /api/roles` answers the permissions keyed `owner`, `moderator`, `member` and `guest`. A module's context
+`GET /api/roles` answers the permissions keyed `owner`, `moderator`, `member`, `visitor` and `guest` (then `agent` and `setup` while those are on). A module's context
 (`GET /api/modules/:id/context`) gives `user.role` as `admin`, `owner`, `member` or `guest` (`viewer` on a keyed
 page), and a module asks `host.can()` rather than reading the role; an owner has every module permission.
 
@@ -901,7 +922,9 @@ One shape for every source. The product is not released, so the shape was replac
 
 - `id` (lowercase letters, digits and dashes, starting with a letter; it must match the file's name), `name` (1 to 40 characters), `description` (1 to 200), `version` (a whole number, 1 to 1,000,000; a bundled file without one is 1).
 - **`modules`**: one object by module id, in display order (`"*"` is refused: a template lists what it sets up), each `{ name?, icon?, settings?, labels?, starter? }`. Any other key is refused: `modules.<id>: a template sets only name, icon, settings, labels and starter.` That sentence is how a template never reaches a module's permissions, uploads, refs, actions, hooks, events, destinations, secrets or files. At most 60 entries; `chat` must be listed (it has no switch of its own yet). `name` is a display name (the store's `displayNameProblem`) and `icon` a plain solid Font Awesome Free icon. `settings` holds only keys the module's manifest marks `driven` or `default` (a key marked own or unknown: `modules.<id>.settings: "<key>" is not a setting the <id> module lets a template set.`; of a refused type: `... "<key>" is a <type>, so a template can't set it.`; a person's own marked driven: `... is each person's own, so a template can only suggest it.`), each value checked by the module's own setting rules (`cleanValue`, `server/module-settings.js`). `labels` holds only keys the manifest declares in `labels`, each `{ one, many, a? }` by the word rules (`words.cleanWord`). `starter` (below) only for a module whose manifest says `"starter": true`.
-- **`words`**: only `space` and `member` (`words.SPACE_KEYS`). A locked word is refused: `words: "<key>" reads the same everywhere, so a template can't change it.` `home` is its own field (`{ one, many }`), read only when the template is the environment's default template. A template with a `lobby` field, which older ones had, is refused like any field a template does not have. There is no `verbs`: the `enter` and `layout` verbs are locked. `icons` takes only `home`.
+- **`words`**: only `space`, `moderator`, `member` and `visitor` (`words.SPACE_KEYS`). A locked word is refused: `words: "<key>" reads the same everywhere, so a template can't change it.` `home` is its own field (`{ one, many }`), read only when the template is the environment's default template. A template with a `lobby` field, which older ones had, is refused like any field a template does not have. There is no `verbs`: the `enter` and `layout` verbs are locked. `icons` takes only `home`.
+- **`account`**: `{ one, many }`, what an account reads as outside a space, for a template whose `member` word names only the level (Travel: `member`, while `words.member` is `planner`). Read only when the template is the environment's default.
+- **`flags`**: up to 8 of `{ key, one, many, on }`, the marks a person in a space on this template can carry; `on` says whether everyone who joins has it.
 - **`call`**: `{ joinOnEntry?, position?, layout? }`, the three core call settings, each a default the owner, a moderator and each person may change. `position` is one of `top`, `bottom`, `left`, `right`, `float`, `workspace`, `window`; `layout` one of `grid`, `strip`, `focus`, `spotlight` (`server/call-settings.js`).
 - **`opensOn`**: what a space opens on when entered, at the top level and not inside `workspace`: `"dashboard"` (also what a missing key means), a module workspace's id such as `"conference"`, or `{ "shared": "<name>" }`. It must be `"dashboard"` or a shown entry of the template's own `workspace.tabs`, else `"opensOn" must be "dashboard" or a workspace in this template.` (`problemsOf` and `cleanTemplate` in `server/templates.js`). Gaming, Mentoring and Social name `"conference"`. A space may carry its own `opensOn` (a workspace id, `"dashboard"`, or none to follow the template), read live with the template's by `lookOf()` and `Store#opensOnOf()`; see [api-modules](../api/api-modules.md), "A template's layout".
 - **`scene`**: the picture Get started draws in an environment on this template: one of `shopfront` (what a missing key means), `castle`, `library`, `mountain`, `building-site`, `schoolhouse`, `lounge` or `camper-van`; anything else is refused: `"scene" must be one of ...`. Read live, like the words. The drawings are in `public/get-started-scenes.js`.

@@ -24,6 +24,16 @@ Over a cap, that one thing stops and everything else keeps running. Manage has n
 
 If a payment lapses, a banner on every page says so, with the date the environment goes back to the free plan: fourteen days. Nothing is deleted; the caps shrink to the free plan's, and the same rule applies (the things over the cap stop, the rest keeps working). Paying again restores the plan.
 
+## If your environment is suspended
+
+The host can suspend an environment. Until the host resumes it, nobody can open it, you included: every page says
+**This <environment> is suspended. No one can open it for now. Nothing has been deleted.** Calls end, links and
+browser sources stop working, and scheduled work waits. Ask the host about it.
+
+After **Resume** everything is as it was. A page left open, or a browser source, comes back by itself within about a
+minute. If a payment was overdue when the environment was suspended, it is still overdue afterwards, and the
+fourteen days have kept running.
+
 ## Two-step sign-in
 
 Whether your environment requires it of everyone is yours to set (Manage > Environment, when the host offers two-step sign-in at all), and you reset a member's second factor from their profile when their app is gone. If an owner is locked out, the host admin resets theirs from the console (an environment's card takes the owner's login).

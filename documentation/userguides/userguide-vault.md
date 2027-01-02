@@ -6,7 +6,7 @@ The Vault holds the files of a space: tickets and confirmations as PDFs, photos,
 
 **Who sees a file.** A file you add can be for everyone in the space, for only you, or for people you choose. Owners and the admin can always see every file. See "Who can see a file" below.
 
-**Who can:** a member or a moderator can see, add and download files, and an owner always can. A guest never can: a guest sees no Vault, and the Roles tab cannot turn it on for guests. What each role may do is set on the **Roles** tab under the Vault ([Accounts, roles and permissions](userguide-accounts.md)):
+**Who can:** a member or a moderator can see, add and download files, and an owner always can. A visitor to the space (a viewer in Travel) can see and download the files shared with them, and cannot add, rename, remove or share any, not even one they added while they were a member. A guest never can: a guest sees no Vault, and the Roles tab cannot turn it on for guests. What each role may do is set on the **Roles** tab under the Vault ([Accounts, roles and permissions](userguide-accounts.md)):
 
 - **See the space's files** shows the list and opens a file.
 - **Add files** adds files and renames and removes the ones you added.

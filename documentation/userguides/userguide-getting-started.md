@@ -420,7 +420,7 @@ BASE_DOMAIN." and changes nothing: set it and start again.
 
 ## The host console
 
-The console at `admin.<base domain>` has a navigation down its left side (a strip of tabs on a phone) with six sections:
+The console at `admin.<base domain>` has a navigation down its left side (a strip of tabs on a phone) with these sections:
 
 - **Environments** lists every environment with its plan, status, use against its caps and template. A strip above it counts what needs attention (past due, suspended, won't open, deletion asked, at cap, near a cap, degraded); press a count to show only those, and press it again to clear. You can search by name or address, filter by status, sort, and switch the rows between **Comfortable** and **Compact**. A row's **More** menu has **Open**, **Back up**, **Suspend** or **Resume**, and **Delete**. **New environment** opens its own page.
 - An environment's own page, from its name in the list, has the tabs **Overview**, **Plan and modules**, **Template**, **Owners and two-step**, **Backups** and **Danger zone**. A **Domain** tab is there and greyed, marked "later".
@@ -428,9 +428,12 @@ The console at `admin.<base domain>` has a navigation down its left side (a stri
 - **Modules** lists the modules this host ships. It is read only; each environment installs and turns on its own in Manage.
 - **Plans** shows what each plan allows and how many environments are on it. It is read only.
 - **Server** holds the host's facts, your own two-step sign-in, the host admins, AI, Maps and the flight schedule.
+- **Connections** lists what this server connects to; see [Settings reference](userguide-settings-reference.md), "See what is set up".
 - **Log** is the server's log, for the host and every environment: refusals, failed sign-ins, GitHub link steps, failures, and the server's start. See "Find out what went wrong" below.
 
 The console asks before anything that is hard to undo. **Suspend**, **Resume**, **Restore**, **Remove** (a host admin) and resetting an owner's second factor ask first. **Delete** asks you to type the environment's address before it turns on; it moves the data aside and does not erase it. The console is dark only for now.
+
+**Suspend** closes an environment to everyone, its owners too, until **Resume**. Every page and link of it shows "This <environment> is suspended", its calls end, and its scheduled work and notice email wait. Nothing in it is deleted. A payment that was due stays due: **Resume** puts it back to past due, and a payment event does not lift a suspension. See [architecture-environments](../architecture/architecture-environments.md), "A suspended environment".
 
 ## Find out what went wrong
 

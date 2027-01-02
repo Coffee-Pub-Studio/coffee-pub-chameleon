@@ -7,11 +7,16 @@ content-manager documents once a step lands. The texts themselves are not this p
 
 **Status:** Draft, 2026-12-02. Thomas has decided three of the questions (decisions 1 to 3 below: the privacy notice is
 agreed together with the terms, the beta NDA stays for the whole server, a changed text asks everyone again at once); the
-rest are open for him (the questions at the end). Nothing is built, and nothing goes live before counsel's review and
+rest are open for him (the questions at the end). Nothing goes live before counsel's review and
 Thomas's sign-off. It comes from the request to
 plan where the three legal drafts in [`documentation/legal/`](../legal/) appear: at sign-up, in a person's Profile or
 Settings, what is stored, what happens when a text changes, guests, agents and the admin's view. Facts are marked
 **(code)**, read on `origin/main` at `0479ba05`, or **(docs)**. Nothing was run.
+
+**Progress, read from the code on 2027-01-02:** built are the third text, `PRIVACY_FILE` (titled **Privacy**; decision
+1), the texts shown formatted and one at a time (#2348), reading them again from **Legal** in the profile menu and the
+three rows on Connections (#2361). The rest of this plan was not checked against the code; "What it is today" describes
+the code before these.
 
 **The drafts are not legal advice.** `legal-terms-of-service.md`, `legal-privacy-notice.md` and `legal-beta-nda.md` are
 first drafts by an assistant that is not a lawyer, with many `[Counsel: ...]` gaps. They need a lawyer's review before any

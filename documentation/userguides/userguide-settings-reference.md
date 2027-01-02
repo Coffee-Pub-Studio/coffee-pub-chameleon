@@ -10,6 +10,17 @@ first, see [Getting Started](userguide-getting-started.md). Put no real password
 A number that is missing, not a number, or zero or less uses the default. Settings marked "in the file" are already in
 the compose file.
 
+## See what is set up
+
+The **Connections** section lists the outside services and features the server's settings turn on: voice and video,
+Gmail, GitHub, the AI service, agents, the guest door, **Terms of service**, **Privacy**, **Beta NDA**, two-step
+sign-in, and on a server with environments, billing. Each row says **Set up**, **Partly set up**, **Not working** or
+**Not set up**, names its settings, and has the steps under **How to set it up**. It shows the names of settings,
+never their values. **Set up** means the settings are in place, not that the service was tried.
+
+Where it is: on a server of one environment, **Manage**, **Connections** (owners and the admin). On a server with
+environments, the host console's **Connections** (host admins); an environment's Manage does not have it.
+
 ## Environments and domains
 
 | Setting | Default | What it does |
