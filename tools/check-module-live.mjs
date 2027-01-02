@@ -210,8 +210,8 @@ const quiet = (ms = 300) => new Promise((r) => setTimeout(r, ms));
   let slug = 'aaa';
   let epoch = 0;
   let hours = 24;
-  const passes = new Function('crypto', 'sameBytes', 'secretsKeyBuf', 'currentEnvironment', 'guestEpoch', 'guestDoorLib', 'agreementTexts', 'agreementsLib', `${src}\nreturn { makeGuestPass, readGuestPass };`)(
-    require('crypto'), require('../server/same-bytes.js').sameBytes, () => Buffer.alloc(32, 7), () => ({ slug, guestLimits: { hours } }), () => epoch, require('../server/guest-door.js'), { required: false, docs: [], versions: {} }, require('../server/agreements.js'),
+  const passes = new Function('crypto', 'sameBytes', 'secretsKeyBuf', 'currentEnvironment', 'guestEpoch', 'guestDoorLib', 'agreementTexts', 'agreementsLib', 'holdsMinors', `${src}\nreturn { makeGuestPass, readGuestPass };`)(
+    require('crypto'), require('../server/same-bytes.js').sameBytes, () => Buffer.alloc(32, 7), () => ({ slug, guestLimits: { hours } }), () => epoch, require('../server/guest-door.js'), { required: false, docs: [], versions: {} }, require('../server/agreements.js'), false,
   );
   const pass = passes.makeGuestPass('LINKTOKEN1', 'guest-Abcd1234', 'Ada');
   same(passes.readGuestPass('LINKTOKEN1', pass), { id: 'guest-Abcd1234', name: 'Ada' }, 'a pass reads back in its own environment, with its own link');
@@ -1332,7 +1332,7 @@ try {
     // A guest pass is for its own environment: aaa's guest's pass with bbb's link is refused, and aaa's link means nothing at bbb.
     hostHeader = aaa.host;
     const aLink = (await call('POST', `/api/spaces/${aaa.sp.id}/guest-link`, { cookie: aaa.ownC, body: {} })).json.space.guestToken;
-    const aGuest = (await call('POST', '/api/guest-join', { body: { token: aLink, name: 'Ada' } })).json.guest;
+    const aGuest = (await call('POST', '/api/guest-join', { body: { token: aLink, name: 'Ada', born: '1990-05-01' } })).json.guest;
     await ready(await openStream(MS(aaa.sp.id, `&guest=${encodeURIComponent(aLink)}&pass=${encodeURIComponent(aGuest.pass)}`)));
     same((await send('live-a', aaa.sp.id, { topic: 'g' }, null, `&guest=${encodeURIComponent(aLink)}&pass=${encodeURIComponent(aGuest.pass)}`)).status, 200, 'aaa\'s guest sends in aaa');
     hostHeader = bbb.host;

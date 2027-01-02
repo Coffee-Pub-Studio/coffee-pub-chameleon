@@ -2084,6 +2084,7 @@ export async function api(method, url, body, contentType, signal) {
     const err = new Error(withRef(data.error || `HTTP ${res.status}`, ref));
     if (ref) err.ref = ref; // the server's reference for this failure; the message already ends with it
     err.status = res.status;
+    if (data.noAccount === true) err.noAccount = true; // refused for their age (birth-date.js)
     if (data.offline === true) err.offline = true; // the person called can't be reached (POST /api/asides/invite)
     err.serverSaid = typeof data.error === 'string' && data.error !== ''; // the server's own sentence, not "HTTP 500"
     if (res.status === 429) err.retryAfter = Number(res.headers.get('Retry-After')) || 0; // seconds the server asks to wait

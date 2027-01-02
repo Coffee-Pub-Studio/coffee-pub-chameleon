@@ -46,6 +46,7 @@ import { copyOrShow } from '/prompt.js';
 import { refreshTemplateBanner } from '/template-banner.js';
 import { welcomeOnArrival, spaceWelcomeOnEnter } from '/welcome-note.js';
 import { agreementSteps, agreeNote } from '/agreement-steps.js';
+import { birthDateField, showRefused } from '/birth-date.js';
 import { drawMadeMark } from '/made-mark.js';
 import { mountSpaceReview, reviewAddress } from '/agent-review.js';
 import { agentMark, agentName } from '/agent-name.js';
@@ -1311,12 +1312,14 @@ let presenceRead = false; // presence has answered once: a space not in it is no
 // with the last (agreement-steps.js, as on the agreement page). The versions go with the name; the server records them.
 let guestDocs = [];
 let guestSteps = null;
-async function showGuestDocs() {
+let guestBorn = null; // their birth date, where it is asked (birth-date.js)
+async function showGuestDocs(branding) {
   try {
     const a = await api('GET', '/api/agreements');
     guestDocs = a.required && Array.isArray(a.docs) ? a.docs : [];
   } catch { guestDocs = []; }
-  guestSteps ||= agreementSteps($('guest-docs'), [$('guest-name').closest('label'), $('guest-join').querySelector('button[type="submit"]'), $('guest-docs-note')]);
+  guestBorn ||= birthDateField($('guest-join').querySelector('button[type="submit"]'), branding);
+  guestSteps ||= agreementSteps($('guest-docs'), [...guestBorn.parts, $('guest-name').closest('label'), $('guest-join').querySelector('button[type="submit"]'), $('guest-docs-note')]);
   guestSteps.show(guestDocs);
   if (guestDocs.length) $('guest-docs-note').textContent = agreeNote(guestDocs);
   else $('guest-docs-note').hidden = true;
@@ -1336,7 +1339,7 @@ $('guest-join').addEventListener('submit', async (event) => {
   const submit = $('guest-join').querySelector('button[type="submit"]');
   submit.disabled = true;
   try {
-    const { spaceId: joinedId, spaceName: joinedName, permissions, guest } = await api('POST', '/api/guest-join', { token: guestToken, name, ...(guestDocs.length ? { versions: Object.fromEntries(guestDocs.map((d) => [d.id, d.version])) } : {}) });
+    const { spaceId: joinedId, spaceName: joinedName, permissions, guest } = await api('POST', '/api/guest-join', { token: guestToken, name, ...guestBorn.sent(), ...(guestDocs.length ? { versions: Object.fromEntries(guestDocs.map((d) => [d.id, d.version])) } : {}) });
     me = { key: guest.id, displayName: guest.name, role: 'guest', permissions };
     guestPass = guest.pass;
     setGuestPass(guestToken, guestPass); // the module host's stream and live messages know this guest by it
@@ -1344,6 +1347,7 @@ $('guest-join').addEventListener('submit', async (event) => {
     if (entered) showGuestBanner(() => location.reload()); // not after a failed entry: the form is still there
     if (entered) welcomeOnArrival({ token: guestToken, pass: guestPass }); // a guest link's guest, once in; the link says who is asking
   } catch (err) {
+    if (err.noAccount) { showRefused($('guest-join'), err.message); return; }
     if (err.status === 409) await showGuestDocs(); // the text changed: shown again, to read
     $('guest-join-error').textContent = err.message;
     $('guest-join-error').hidden = false;
@@ -10903,7 +10907,8 @@ async function init() {
       $('guest-space-name').textContent = `${verb('enter')} ${info.spaceName}`;
       guestSpaceName = info.spaceName; // a guest's anchor: the space's name, before entering too
       updateCrumb();
-      await showGuestDocs(); // before the form shows, so the name never shows first and then goes
+      if (branding.noAccount) { showRefused($('guest-join'), `You can't come in as ${word('guest', { a: true })} here.`); return; }
+      await showGuestDocs(branding); // before the form shows, so the name never shows first and then goes
       $('guest-join').hidden = false;
       $('guest-join').dataset.spaceId = info.spaceId;
       $('guest-join').dataset.spaceName = info.spaceName;

@@ -547,7 +547,7 @@ function mountBooking(app, deps) {
   // The person a link is held by, while they may still publish here.
   const publisher = (moduleId, personKey) => {
     const user = store.userByKey(personKey);
-    return user && mayPublish(user, moduleId) ? user : null;
+    return user && !store.isHeld(user) && mayPublish(user, moduleId) ? user : null;
   };
   function openPage(token) {
     let found = null;

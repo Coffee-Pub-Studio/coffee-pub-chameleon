@@ -1368,7 +1368,7 @@ try {
       assert.equal(personToken.status, 400, `a person's POST /api/token is gone: ${personToken.text}`);
       const guestUrl = (await call(server, 'acme', 'POST', `/api/spaces/${hall}/guest-link`, { cookie: owner })).json.guestUrl;
       const guestLink = guestUrl.split('/guest/')[1];
-      const guestJoin = (body) => call(server, 'acme', 'POST', '/api/guest-join', { body: { token: guestLink, name: 'Wanderer', ...body } });
+      const guestJoin = (body) => call(server, 'acme', 'POST', '/api/guest-join', { body: { token: guestLink, name: 'Wanderer', born: '1990-05-01', ...body } });
       const guest = await guestJoin();
       assert.equal(guest.status, 200, guest.text);
       assert.deepEqual([Object.keys(guest.json).sort(), guest.json.guest.name, typeof guest.json.guest.pass], [['guest', 'permissions', 'spaceId', 'spaceName'], 'Wanderer (Guest)', 'string'], 'a guest entering gets their pass and no token');
@@ -1382,7 +1382,7 @@ try {
       }
 
       // The calls cap counts people on a call (at the call service), never people merely in a space, nor an OBS viewer.
-      const passOf = async (link) => (await call(server, 'acme', 'POST', '/api/guest-join', { body: { token: link, name: 'Wanderer' } })).json?.guest?.pass || '';
+      const passOf = async (link) => (await call(server, 'acme', 'POST', '/api/guest-join', { body: { token: link, name: 'Wanderer', born: '1990-05-01' } })).json?.guest?.pass || '';
       const guestCallJoin = async (link, body = {}) => call(server, 'acme', 'POST', '/api/call/join', { body: { guest: link, pass: await passOf(link), ...body } });
       const keepLink = (await call(server, 'acme', 'POST', `/api/spaces/${keep}/guest-link`, { cookie: owner })).json.guestUrl.split('/guest/')[1];
       const OVER = (where) => ({ error: `This environment's plan allows 1 call at once; one is running in ${where}.` });

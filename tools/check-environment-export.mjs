@@ -65,6 +65,7 @@ function seededApp(secrets = strong) {
         calendarFeed: feed(),
         externalCalendars: [{ id: 'cal1', name: 'Work', url: `aesgcm$${hex(24)}`, readAt: null, error: null }],
         // What they agreed to (server/agreements.js): left out of the copy, so everyone is asked again after a restore of it.
+        born: '1990-05-01', // theirs alone: left out of the copy, and never brought back from one
         agreed: [{ doc: 'terms', version: hex(8), at: '2026-01-04T00:00:00.000Z' }],
         // When they marked the welcome note read: left out of the copy, so people in a restored copy see it again.
         welcomeSeen: '2026-01-05T00:00:00.000Z',
@@ -81,7 +82,7 @@ function seededApp(secrets = strong) {
       // A host admin's stand-in, as a zip a person wrote by hand might give it: a password, a link and a factor of its own.
       { key: 'bosskey1', login: 'boss', displayName: 'boss', role: 'admin', hostAdmin: true, passwordHash: `scrypt$${hex(16)}`, linkToken: token(24), mfa, firstPassword: { hash: hex(32), expiresAt: '2099-01-01T00:00:00.000Z' }, createdAt: '2026-01-01T00:00:00.000Z' },
       // A new owner who has not set a first password yet (plan-first-password.md): the hash of a one-time link.
-      { key: 'newowner', login: 'newowner', displayName: 'New', role: 'owner', passwordHash: null, firstPassword: { hash: hex(32), expiresAt: '2099-01-01T00:00:00.000Z' }, createdAt: '2026-01-01T00:00:00.000Z' },
+      { key: 'newowner', login: 'newowner', displayName: 'New', role: 'owner', passwordHash: null, ageClosed: '2026-01-08T00:00:00.000Z', firstPassword: { hash: hex(32), expiresAt: '2099-01-01T00:00:00.000Z' }, createdAt: '2026-01-01T00:00:00.000Z' },
       // A demo person (server/demo-loader.js): the mark is kept in a copy, so a demo load there may give them new passwords.
       { key: 'demoper1', login: 'mia', displayName: 'Mia Alvarez', role: 'member', passwordHash: null, demo: true, createdAt: '2026-01-01T00:00:00.000Z' },
       // An agent account, turned off (plan-agent-access.md): the marks are kept in a copy; its token (tokens.json) is not. A

@@ -4468,6 +4468,26 @@ body:has(> .page-overlay:not([hidden])) > .topbar {
   color-scheme: light;
 }
 
+/* A birth date (public/birth-date.js): the same, and the refusal that takes the form's place. */
+.birth-date input {
+  color-scheme: dark;
+}
+
+:root[data-theme-mode="light"] .birth-date input,
+:root[data-mode-shown="light"]:not([data-theme-mode="dark"]) .birth-date input {
+  color-scheme: light;
+}
+
+.refused {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: var(--weight-medium);
+}
+
+.refused:focus {
+  outline: none;
+}
+
 /* A link in a chat message (plan-chat-links.md): under the text, a box with the picture, the title as the link, the
    description in up to three lines and the site, with Keep or who kept it. Read with the keeper's setting off, one
    line: the site and Keep (.chat-link-plain). The box is the approved card (a hairline, 12px of padding, no edge; its
