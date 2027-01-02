@@ -1,4 +1,4 @@
-// The Service terms section (documentation/plans/plan-weather-part.md, step 2; plan-github-pull.md, step 3): each outside service (weather, GitHub) this server has, its
+// The Service terms section (documentation/plans/plan-weather-part.md, step 2; plan-github-pull.md, step 3; plan-weather-places.md, step 3): each outside service (weather, GitHub, place search) this server has, its
 // credit, a link to its terms, whether the administrator has accepted them, and Accept and Withdraw for the administrator.
 // A service's terms are accepted once for the whole server, so the same section is on the host console (hosted, route
 // /api/host/weather/terms) and on the admin page (a single install, /api/weather/terms). Each page holds the markup
@@ -57,6 +57,7 @@ export function wireServiceTerms(route, where = 'single') {
       head.append(tag);
       li.append(head);
       if (s.credit) li.append(el('p', 'sdk-hint', s.credit));
+      if (s.kind === 'places') li.append(el('p', 'sdk-hint', `For the weather: ${s.name} is sent the words typed for a main place, only when this server does not know it. Searching by hand does not need this.`));
       if (/^https:\/\//.test(s.terms || '')) {
         const p = el('p', 'weather-terms-link');
         const a = el('a', '', `Read ${s.name}'s terms`);
@@ -118,7 +119,7 @@ export function wireServiceTerms(route, where = 'single') {
       const withdraw = el('button', 'btn btn-small btn-danger', 'Withdraw');
       withdraw.type = 'button';
       withdraw.addEventListener('click', async () => {
-        if (!await confirmDialog({ title: `Withdraw ${s.name}'s terms?`, message: `Nothing is asked of ${s.name} for every ${where === 'host' ? 'environment' : 'space'} on this server until the terms are accepted again.`, action: 'Withdraw', kind: 'destructive' })) return;
+        if (!await confirmDialog({ title: `Withdraw ${s.name}'s terms?`, message: s.kind === 'places' ? `The weather stops looking places up with ${s.name}. Searching by hand still works.` : `Nothing is asked of ${s.name} for every ${where === 'host' ? 'environment' : 'space'} on this server until the terms are accepted again.`, action: 'Withdraw', kind: 'destructive' })) return;
         await run('DELETE', undefined, `Withdrew ${s.name}.`);
       });
       box.append(withdraw);

@@ -55,7 +55,11 @@ const issueApp = require('./issue-app');
 const { connectionsView } = require('./connections');
 // The services' terms are one record keyed by adapter id (server/service-terms.js), so no id may name a weather and an issue service.
 for (const p of issueProviders.list()) if (Object.hasOwn(weatherProviders.providers, p.id)) throw new Error(`the service id ${p.id} names both a weather and an issue service`);
+const placeSearches = require('./place-searches');
+for (const p of placeSearches.list()) if (Object.hasOwn(weatherProviders.providers, p.id) || Object.hasOwn(issueProviders.providers, p.id)) throw new Error(`the service id ${p.id} names both a place search and another service`);
 const { weatherSpaceDay } = require('./weather-space');
+const { typedRows: weatherTypedRows, placeDays: weatherPlaceDays } = require('./weather-places');
+const { fold: foldName, CREDIT: TOWNS_CREDIT } = require('./towns');
 const { WeatherCache, weatherDays, wouldAsk: weatherWouldAsk, dayState: weatherDayState, daysBetween: weatherDaysBetween, positionKey: weatherPositionKey } = require('./weather');
 const airportList = require('./airports');
 const { RegionCutJobs, RegionCutError } = require('./region-cut');
@@ -17329,14 +17333,14 @@ function geocodeAccess(req, res, need) {
   if (!ctx.manifest.geocoder) { res.status(404).json({ error: `this ${word('module')} has no place search` }); return null; }
   return ctx;
 }
-// Where this module's search goes now: { name, address, credit } or null when none is chosen.
+// Where this module's search goes now: { name, address, credit, own (the owner typed the address) } or null when none is chosen.
 function geocodeSetup(manifest) {
   const g = manifest.geocoder;
   const values = moduleSettings.values(manifest, 'environment', {});
   const chosen = values[g.provider];
   const known = g.providers[chosen];
-  if (known) return { name: known.name, address: known.address, credit: known.credit, save: g.save ? values[g.save] === true : false };
-  if (chosen === g.custom && typeof values[g.address] === 'string' && /^https?:\/\//i.test(values[g.address])) return { name: 'the search service', address: values[g.address], credit: '', save: g.save ? values[g.save] === true : false };
+  if (known) return { name: known.name, own: false, address: known.address, credit: known.credit, save: g.save ? values[g.save] === true : false };
+  if (chosen === g.custom && typeof values[g.address] === 'string' && /^https?:\/\//i.test(values[g.address])) return { name: 'the search service', own: true, address: values[g.address], credit: '', save: g.save ? values[g.save] === true : false };
   return null;
 }
 // A link someone is adding: the server reads that page's title, description and image. Fetched only while the
@@ -17457,17 +17461,23 @@ app.post('/api/modules/:id/geocode/purge', requireOwner, (req, res) => {
 // A module that declares `weather` in its manifest (the Itinerary) has the weather of its days answered here
 // (documentation/plans/plan-itinerary-weather.md, step 2). Nothing goes out until an owner chooses a service in the Weather
 // module's settings and a person in authority has accepted its terms (weatherSetup). What goes out then, and only then: to the weather service, a position rounded to 2 decimals, a first and a last
-// day (server/weather.js, through a registered adapter); and, only for a trip whose days need its main
-// place and only when a place search is chosen (Maps'), that place's text to the place search, as a search for it would send.
+// day (server/weather.js, through a registered adapter). The places typed in a trip are found in the server's own town list
+// (server/weather-places.js), so they go nowhere. One text may: a trip's main place, when the list does not know it, a day needs
+// it, a place search is chosen (Maps') and, for a public one, its terms are accepted (weatherMainSearch).
 // Never who asks, the space, the environment or anything else of the trip.
 const WEATHER_OFF = { configured: false };
 const WEATHER_MAX_DAYS = 60;
 const WEATHER_MAX_PLACES = 8; // distinct stop places in one answer; days beyond them use the main place
 const WEATHER_MAX_POINTERS = 120; // how many stop pointers one answer looks up
-const MAIN_PLACE_GOOD_MS = 24 * 3600 * 1000;
-const MAIN_PLACE_MISS_MS = 10 * 60 * 1000;
+const MAIN_PLACE_GOOD_MS = 30 * 24 * 3600 * 1000;
+const MAIN_PLACE_MISS_MS = 24 * 3600 * 1000;
+const MAIN_PLACE_FAILED_MS = 10 * 60 * 1000;
 const MAIN_PLACE_MAX = 500;
-const mainPlaces = new Map(); // `${environment slug}\n${module with the search}\n${text, folded}` -> { lat, lon (null: not found), at }. In memory only.
+// `${environment slug}\n${the search's address}\n${text, folded}` -> { place ({ lat, lon, name }, or null: not found), failed, at }. In
+// memory only: never written down, so a restart asks again.
+const mainPlaces = new Map();
+const mainPlaceAsks = new Map(); // the same key -> the ask under way: two at once become one
+const autoAsks = new placeSearches.AutoAsks(); // one a second and 50 a day, for the whole server
 // Where the weather comes from now: { provider (a registered adapter), credit, units }, or null: off. Off is the Weather module
 // not installed or not on in this environment, its service None, a service the server no longer has, or one whose terms no
 // person in authority has accepted (serviceTerms). Nothing is asked of any service while it is null.
@@ -17481,40 +17491,49 @@ function weatherSetup() {
   if (!serviceTerms.accepted(provider)) return null;
   return { provider, credit: provider.credit, units: values.units === 'f' ? 'f' : 'c' };
 }
-// The first stop of each day that is at a place with a position, as this asker may see that place: Map(day -> { lat, lon }).
+// The stops linked to a place with a position, as this asker may see that place: { days: Map(day -> { lat, lon, name, key: null }),
+// the first such stop of each day in `days`; near: every position found, those of other days too, which say where the trip is }.
 // A stop's place is a pointer (to a Maps place); it is looked up as the asker, so a place they may not see gives no position.
 function weatherStopPlaces(ctx, days) {
   const st = ctx.manifest.weather.stops;
-  const out = new Map();
+  const out = { days: new Map(), near: [] };
   if (!st) return out;
   const wanted = new Set(days);
   const stops = [];
   for (const row of withoutHiddenCopies(ctx.who, ctx.manifest, ctx.scopeKey, moduleData.list(ctx.manifest.id, ctx.scopeKey, st.prefix))) {
     const v = row.value;
     const ref = v && typeof v === 'object' ? v[st.place] : null;
-    if (!ref || typeof ref !== 'object' || !wanted.has(v[st.day]) || ctx.hide.includes(st.place)) continue;
+    if (!ref || typeof ref !== 'object' || typeof v[st.day] !== 'string' || !v[st.day] || ctx.hide.includes(st.place)) continue;
     // A place of this space, or one of the environment's: never a pointer into another space.
     if (ref.scope === 'space' ? ref.space !== ctx.spaceId : ref.scope !== 'environment' && ref.scope !== undefined) continue;
     const time = st.time && typeof v[st.time] === 'string' && /^\d{2}:\d{2}$/.test(v[st.time]) ? v[st.time] : '';
     stops.push({ day: v[st.day], time, order: st.order && Number.isFinite(v[st.order]) ? v[st.order] : 0, key: row.key, ref });
   }
-  // By time, then by order; a stop with no time comes after the timed ones.
-  stops.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) || a.order - b.order || (a.key < b.key ? -1 : 1));
-  const seen = new Set();
+  // The days asked for first; by time, then by order; a stop with no time comes after the timed ones.
+  stops.sort((a, b) => (wanted.has(a.day) ? 0 : 1) - (wanted.has(b.day) ? 0 : 1) || (a.day < b.day ? -1 : a.day > b.day ? 1 : 0) || (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time < b.time ? -1 : a.time > b.time ? 1 : 0) || a.order - b.order || (a.key < b.key ? -1 : 1));
+  const done = new Set();
   let looked = 0;
   for (const stop of stops) {
-    if (out.has(stop.day)) continue;
+    if (done.has(stop.day)) continue;
     if (looked >= WEATHER_MAX_POINTERS) break;
     looked += 1;
     const summary = refAnswer(() => resolveRef(ctx.who, { module: stop.ref.module, kind: stop.ref.kind, id: stop.ref.id, scope: stop.ref.scope === 'space' ? 'space' : 'environment', ...(stop.ref.scope === 'space' ? { space: stop.ref.space } : {}) }, ctx.manifest.id));
     const pos = summary && !summary.error && summary.place ? weatherPositionKey(summary.place.lat, summary.place.lng) : null;
     if (!pos) continue;
-    if (!seen.has(pos) && seen.size >= WEATHER_MAX_PLACES) continue;
-    seen.add(pos);
+    done.add(stop.day);
     const [lat, lon] = pos.split(',').map(Number);
-    out.set(stop.day, { lat, lon });
+    out.near.push({ lat, lon });
+    if (wanted.has(stop.day)) out.days.set(stop.day, { lat, lon, key: null, name: typeof summary.title === 'string' ? summary.title.slice(0, 120) : '' });
   }
   return out;
+}
+// Where each of these days is, from the server's own data only (server/weather-places.js placeDays): nothing is asked of anyone.
+// Every field hidden from this asker is left out of what is read.
+function weatherPlacesOf(ctx, days) {
+  const w = ctx.manifest.weather;
+  const linked = weatherStopPlaces(ctx, days);
+  const rows = w.stops && w.words && w.words.length ? weatherTypedRows(w.words, withoutHiddenCopies(ctx.who, ctx.manifest, ctx.scopeKey, moduleData.list(ctx.manifest.id, ctx.scopeKey, w.stops.prefix)), { hide: ctx.hide, stops: w.stops }) : [];
+  return weatherPlaceDays({ days, linked: linked.days, near: linked.near, rows, main: weatherMainText(ctx) });
 }
 // The trip's main place as text, from the module's own stored value: '' when it has none, or when the place field is hidden
 // from this asker (ctx.hide, hiddenFor): the one rule for the module's route and the space's.
@@ -17525,36 +17544,47 @@ function weatherMainText(ctx) {
   const text = stored && stored.value && typeof stored.value === 'object' ? stored.value[mn.place] : '';
   return typeof text === 'string' ? text.replace(/\p{Cc}/gu, ' ').trim().slice(0, 80) : '';
 }
-// Where that text is, by the place search an enabled module has chosen (Maps'): the saved places first, then what was found
-// for the same text a while ago (in memory), then the service. `{ lat, lon }`, null when it is not found or there is no place
-// search, or `{ ask }`, a function that asks the service (the caller counts it against the limit first).
-function weatherMainPlace(text) {
-  if (text.length < 2) return null;
-  const folded = text.toLowerCase();
+// A main place the town list does not know ("Tuscany", "Yellowstone"), by the place search an enabled module has chosen (Maps'): the
+// places saved there under that very name first, then what the service said a while ago (in memory), then the service. A public
+// service (Photon) is asked only once its terms are accepted (server/place-searches.js); an owner's own address needs none.
+// Answers { lat, lon, name, credit }, null when it is not found or may not be asked, { failed: true } when the service could not be
+// asked just now, or false after a 429 was sent (`count`, the asker's own limit).
+async function weatherMainSearch(text, count) {
   for (const { manifest } of modules.enabledAll()) {
     if (!manifest.geocoder) continue;
     const setup = geocodeSetup(manifest);
     if (!setup) continue;
-    const first = folded.split(/[^\p{L}\p{N}]+/u).filter(Boolean)[0] || '';
-    const saved = setup.save && first ? geocodeCache.search(manifest.id, text, null, 5).find((r) => String(r.name || '').toLowerCase().startsWith(first)) : null;
-    if (saved) return { lat: saved.lat, lon: saved.lng };
-    const memo = `${currentEnvironment().slug || ''}\n${manifest.id}\n${folded}`;
+    const name = (p) => [p.name, p.address].filter(Boolean).join(', ').slice(0, 120);
+    const saved = setup.save ? geocodeCache.search(manifest.id, text, null, 5).find((r) => foldName(r.name) === foldName(text.split(',')[0])) : null;
+    if (saved) return { lat: saved.lat, lon: saved.lng, name: name(saved), credit: setup.credit };
+    const memo = `${currentEnvironment().slug || ''}\n${setup.address}\n${text.toLowerCase()}`;
+    const answerOf = (k) => (k.failed ? { failed: true } : k.place && { ...k.place, credit: setup.credit });
     const kept = mainPlaces.get(memo);
-    if (kept && Date.now() - kept.at < (kept.lat === null ? MAIN_PLACE_MISS_MS : MAIN_PLACE_GOOD_MS)) return kept.lat === null ? null : { lat: kept.lat, lon: kept.lon };
-    return {
-      ask: async () => {
-        let best = null;
+    if (kept && Date.now() - kept.at < (kept.failed ? MAIN_PLACE_FAILED_MS : kept.place ? MAIN_PLACE_GOOD_MS : MAIN_PLACE_MISS_MS)) return answerOf(kept);
+    const service = placeSearches.serviceAt(setup.address);
+    if (service ? !serviceTerms.accepted(service) : !setup.own) return null;
+    if (!count()) return false;
+    let asking = mainPlaceAsks.get(memo);
+    if (!asking) {
+      const wait = autoAsks.take();
+      if (wait < 0) return { failed: true };
+      asking = (async () => {
+        const got = { place: null, failed: false, at: 0 };
         try {
-          const found = await askPlaces(setup.address, text, null);
-          if (setup.save) geocodeCache.remember(manifest.id, found);
-          best = found[0] || null;
-        } catch { /* the place search failed: no main place for a while */ }
+          if (wait) await new Promise((r) => { setTimeout(r, wait); });
+          const best = (await askPlaces(setup.address, text, null))[0];
+          if (best) got.place = { lat: best.lat, lon: best.lng, name: name(best) };
+        } catch { got.failed = true; }
+        got.at = Date.now();
         mainPlaces.delete(memo);
         if (mainPlaces.size >= MAIN_PLACE_MAX) mainPlaces.delete(mainPlaces.keys().next().value);
-        mainPlaces.set(memo, { lat: best ? best.lat : null, lon: best ? best.lng : null, at: Date.now() });
-        return best ? { lat: best.lat, lon: best.lng } : null;
-      },
-    };
+        mainPlaces.set(memo, got);
+        mainPlaceAsks.delete(memo);
+        return got;
+      })();
+      mainPlaceAsks.set(memo, asking);
+    }
+    return answerOf(await asking);
   }
   return null;
 }
@@ -17584,15 +17614,23 @@ function weatherSpacePick(who, perms, space) {
   }
   return null;
 }
-// A main place's text found: `{ lat, lon }`, null when not found, or false after a 429 was sent (count() refused).
-async function weatherPlaceAt(text, count) {
-  const found = weatherMainPlace(text);
-  if (found && found.ask) {
-    if (!count()) return false;
-    return found.ask();
-  }
-  return found;
+// The main place of a module's plan, `main` being what the town list said (weatherPlaceDays): { place, others, credit? }, { why, ... }
+// when it is not settled, { failed: true } when the place search could not be asked just now, or false after a 429 was sent.
+async function weatherMainPlace(ctx, main, count) {
+  if (!main) return { why: 'noWords' };
+  if (main.why !== 'notFound') return main;
+  const got = await weatherMainSearch(weatherMainText(ctx), count);
+  if (!got || got.failed) return got === null ? main : got;
+  const { credit, ...place } = got;
+  return { place: { ...place, key: null, from: 'main' }, others: [], credit };
 }
+// The space's place (weatherSpacePick's), found as this asker: as weatherMainPlace. Its own stops and stays help settle a name.
+const weatherPickPlace = (who, pick, spaceId, count) => {
+  const ctx = { who, manifest: pick.manifest, spaceId, scopeKey: `space:${spaceId}`, hide: hiddenFor(who, pick.manifest, spaceId) };
+  return weatherMainPlace(ctx, weatherPlacesOf(ctx, []).main, count);
+};
+// The credit line: the weather service's, the town list's when a town of it is named, and the place search's when it found the place.
+const weatherCredit = (setup, places) => [setup.credit, places.some((p) => p.key && p.key.startsWith('geonames:')) ? TOWNS_CREDIT : '', ...new Set(places.map((p) => p.credit).filter(Boolean))].filter(Boolean).join(' · ');
 // One ask counts once against the limit of the module the place or the days belong to; over it, a 429 is sent and false answered.
 function weatherCounter(res, moduleId, by) {
   let counted = false;
@@ -17620,7 +17658,7 @@ async function weatherFinish(res, setup, answer, inWindow, at, count) {
   await Promise.all([...runs.values()].map(async (r) => {
     const got = await weatherDays(weatherCache, setup.provider, r.lat, r.lon, r.days, { units: setup.units });
     if (got.failed) failed = true;
-    for (const d of r.days) { answer.days[d] = got.days[d]; if (got.days[d].state === 'forecast' || got.days[d].state === 'past') some = true; }
+    for (const d of r.days) { answer.days[d] = { ...answer.days[d], ...got.days[d] }; if (got.days[d].state === 'forecast' || got.days[d].state === 'past') some = true; }
   }));
   if (failed && !some) return void faultAnswer(res.req, res, 502, 'weather is not available right now', SERVER_SAY.weatherDown);
   res.json(answer);
@@ -17689,33 +17727,59 @@ app.get('/api/modules/:id/weather', async (req, res) => {
   const inWindow = asked.days.filter((d) => weatherDayState(d, now) !== 'outOfRange');
   for (const d of asked.days) answer.days[d] = { state: inWindow.includes(d) ? 'noPlace' : 'outOfRange' };
   if (!inWindow.length) return res.json(answer);
-  // Each day's place: its first stop at a place with a position, else the trip's main place, else the space's place (a
-  // module that declares `space`), else none.
-  const at = weatherStopPlaces(ctx, inWindow);
+  // Each day's place: its first stop at a saved place, else the words typed for its stay, its stops and its last journey, else the
+  // trip's main place, else the space's place (a module that declares `space`), else none, with the reason (`why`).
+  const places = weatherPlacesOf(ctx, inWindow);
   const count = weatherCounter(res, ctx.manifest.id, ctx.by);
-  if (inWindow.some((d) => !at.has(d))) {
-    let main = await weatherPlaceAt(weatherMainText(ctx), count);
+  const at = new Map(); // day -> { lat, lon }, rounded
+  const used = []; // what the credit names
+  const positions = new Set();
+  // False when the day's place is one too many; the main place always has room.
+  const put = (day, got, always = false) => {
+    const pos = weatherPositionKey(got.place.lat, got.place.lon);
+    if (!pos || (!always && !positions.has(pos) && positions.size >= WEATHER_MAX_PLACES)) return false;
+    positions.add(pos);
+    const [lat, lon] = pos.split(',').map(Number);
+    at.set(day, { lat, lon });
+    const { name, key, from, row } = got.place;
+    answer.days[day] = { state: 'noPlace', place: { name, key, from, ...(row ? { row } : {}) }, ...(got.others && got.others.length ? { others: got.others } : {}) };
+    used.push({ key, credit: got.credit }, ...(got.others || []));
+    return true;
+  };
+  const ask = (day, { why, which, from, row, others }) => {
+    answer.days[day] = { state: 'noPlace', why, ...(why === 'several' ? { which, from, ...(row ? { row } : {}), others } : {}) };
+    if (why === 'several') used.push(...others);
+  };
+  const toMain = [];
+  for (const d of inWindow) {
+    const got = places.days.get(d);
+    if (got.place ? !put(d, got) : got.needsMain) toMain.push(d); else if (got.why) ask(d, got);
+  }
+  if (toMain.length) {
+    let main = await weatherMainPlace(ctx, places.main, count);
     if (main === false) return;
-    if (!main && ctx.manifest.weather.space) {
+    if (!main.place && main.why === 'noWords' && ctx.manifest.weather.space) {
       const pick = weatherSpacePick(ctx.who, ctx.perms, store.spaceById(ctx.spaceId));
       if (pick) {
-        main = await weatherPlaceAt(pick.text, count);
+        main = await weatherPickPlace(ctx.who, pick, ctx.spaceId, count);
         if (main === false) return;
       }
     }
-    const pos = main ? weatherPositionKey(main.lat, main.lon) : null;
-    if (pos) {
-      const [lat, lon] = pos.split(',').map(Number);
-      for (const d of inWindow) if (!at.has(d)) at.set(d, { lat, lon });
+    for (const d of toMain) {
+      const day = places.days.get(d);
+      if (main.place) put(d, main, true);
+      else if (main.failed) answer.days[d] = { state: 'unavailable' };
+      else if (day.needsMain) ask(d, main.why === 'noWords' && day.words ? { why: 'notFound' } : main); // (a place past the cap has no reason to give)
     }
   }
+  answer.credit = weatherCredit(setup, used);
   await weatherFinish(res, setup, answer, inWindow, at, count);
 });
 // The weather of the space's own place (plan-weather-users.md, step 1): the place is the first enabled module's declared `weather.main`
 // (weatherSpacePick), found as this asker, so someone who may not read that module gets no place and the destination
 // never leaks. With no `from` and `to` the server picks the one day the status line shows (weatherSpaceDay). It counts
 // against the place module's limit; to the weather service go a rounded position and days, to the place search the text only
-// when not saved or remembered: never who asks or which space.
+// as weatherMainSearch allows: never who asks or which space.
 app.get('/api/spaces/:id/weather', async (req, res) => {
   const ctx = factsFor(req, res);
   if (!ctx) return;
@@ -17749,22 +17813,23 @@ app.get('/api/spaces/:id/weather', async (req, res) => {
   for (const d of days) answer.days[d] = { state: inWindow.includes(d) ? 'noPlace' : 'outOfRange' };
   if (!inWindow.length) return res.json(answer);
   const count = weatherCounter(res, pick.manifest.id, who.user.key);
-  const found = await weatherPlaceAt(pick.text, count);
+  const found = await weatherPickPlace(who, pick, space.id, count);
   if (found === false) return;
-  const pos = found ? weatherPositionKey(found.lat, found.lon) : null;
+  const pos = found.place ? weatherPositionKey(found.place.lat, found.place.lon) : null;
   if (!pos) return res.json({ configured: true, credit: setup.credit, units: setup.units, place: null, days: {} });
+  answer.credit = weatherCredit(setup, [{ key: found.place.key, credit: found.credit }]);
   const [lat, lon] = pos.split(',').map(Number);
   await weatherFinish(res, setup, answer, inWindow, new Map(inWindow.map((d) => [d, { lat, lon }])), count);
 });
 // --- who accepts a service's terms ------------------------------------------------------------------------------------------
-// An outside service's terms (a weather service's, an issue service's) are accepted by a person in authority, once for the whole
+// An outside service's terms (a weather service's, an issue service's, a public place search's) are accepted by a person in authority, once for the whole
 // server (server/service-terms.js): on a single install the signed-in `admin`; on a hosted one the host's administrator, on the
 // host console. Never an agent, never software acting alone: the call needs a signed-in administrator's own session, a
 // same-origin write and an explicit `{ accept: true }`. An owner may read which services are accepted (to choose one in the
 // Weather module's settings, or before turning an issue pull on), not accept. The routes keep their weather paths until the
 // Service terms section replaces the Weather terms one (plan-github-pull.md, step 3); they list and take every service.
-const serviceAdapters = () => [...weatherProviders.list().map((adapter) => ({ kind: 'weather', adapter })), ...issueProviders.list().map((adapter) => ({ kind: 'issues', adapter }))];
-const serviceAdapter = (id) => (Object.hasOwn(weatherProviders.providers, id) ? weatherProviders.providers[id] : Object.hasOwn(issueProviders.providers, id) ? issueProviders.providers[id] : null);
+const serviceAdapters = () => [...weatherProviders.list().map((adapter) => ({ kind: 'weather', adapter })), ...issueProviders.list().map((adapter) => ({ kind: 'issues', adapter })), ...placeSearches.list().map((adapter) => ({ kind: 'places', adapter }))];
+const serviceAdapter = (id) => (Object.hasOwn(weatherProviders.providers, id) ? weatherProviders.providers[id] : Object.hasOwn(issueProviders.providers, id) ? issueProviders.providers[id] : Object.hasOwn(placeSearches.providers, id) ? placeSearches.providers[id] : null);
 const isServerAdmin = (req) => { const u = currentUser(req); return Boolean(u && u.role === 'admin' && !u.hostAdmin && !u.agent); };
 const WEATHER_TERMS_HOSTED = 'On a hosted server the host\'s administrator accepts a service\'s terms, on the host console.';
 const WEATHER_TERMS_ADMIN = 'Only the server\'s administrator can accept a service\'s terms.';

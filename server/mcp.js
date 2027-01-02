@@ -130,7 +130,7 @@ const TOOLS = [
   {
     name: 'read_weather',
     title: 'Read the weather',
-    description: 'The weather in a space: { configured, credit, units, days: { "YYYY-MM-DD": { state, code, words, high, low, rain } } }. Without module, at the space\'s own place, as { place: { module, name } | null, day, days } for the one day the status line shows (from and to, both, ask other days; at most 60). With module, the days of that module (one without days has no weather); from and to default to its first and last day. { configured: false } means weather is not configured here. A day beyond the window (13 days ahead, 30 back) or with no place carries only its state. Counts as one read.',
+    description: 'The weather in a space: { configured, credit, units, days: { day: { state, code, words, high, low, rain } } }. Without module: the space\'s own place, { place, day, days }, for the day the status line shows, or from and to (both, at most 60 days). With module: its days, each with place { name, from } (only the town was matched, not the address) and others of that name, or noPlace and why (noWords, notFound, several). A day beyond the window (30 back, 13 ahead) carries only its state. { configured: false } means weather is not configured here. Counts as one read.',
     inputSchema: object({ space: SPACE, module: MODULE, from: WEATHER_DAY, to: WEATHER_DAY }, ['space']),
     annotations: READ_ONLY,
     plan: (a) => (a.module === undefined

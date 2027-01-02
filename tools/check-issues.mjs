@@ -1390,7 +1390,7 @@ await live('the gate: only an owner turns it on, the terms first, only into an e
   assert.deepEqual([terms.status, terms.json.error], [409, 'Test stand-in (not an issue service)\'s terms are not accepted on this server. The administrator accepts them in Manage, Modules, Service terms.']);
   assert.equal(gh.seen.length, 0, 'nothing asked before the terms are accepted');
   const view = ok(await call('GET', '/api/weather/terms', { token: S.admin }), 'the terms list').json;
-  assert.deepEqual(view.services.map((s) => [s.id, s.kind]), [['met-norway', 'weather'], ['github', 'issues'], ['issues-standin', 'issues']]);
+  assert.deepEqual(view.services.map((s) => [s.id, s.kind]), [['met-norway', 'weather'], ['github', 'issues'], ['issues-standin', 'issues'], ['photon', 'places']]);
   assert.equal(view.services.find((s) => s.id === 'github').terms, GITHUB.terms);
   assert.equal((await call('PUT', '/api/weather/terms/issues-standin', { token: S.mia, body: { accept: true } })).status, 403, 'a member does not accept terms');
   ok(await call('PUT', '/api/weather/terms/issues-standin', { token: S.admin, body: { accept: true } }), 'the admin accepts');

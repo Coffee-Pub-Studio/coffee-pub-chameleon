@@ -4,7 +4,7 @@
  * browser against a throwaway seeded server: the Weather module on with the test stand-in service (WEATHER_TEST_STANDIN),
  * its terms accepted by the admin, and a place for the space (the Itinerary's main text found through a stand-in place
  * search), as tools/check-weather.mjs sets it up. No LiveKit. Covers:
- *   - the chip on the strip ("12° Lisbon" for today, "Fri 12° Lisbon" for a later day), drawn from the SDK's own look
+ *   - the chip on the strip ("12° Lisbon, Portugal" for today, "Fri 12° Lisbon, Portugal" for a later day), drawn from the SDK's own look
  *     (window.hostWeather is host.ui.dayWeather's WEATHER_LOOK and dayWeatherFacts, not a copy);
  *   - a press opens the shared menu: the day, the words, the high and low, the chance of rain, the credit, Open Itinerary;
  *   - it is a fact like the others: counted in the three, and the first to give way when the line is crowded;
@@ -90,14 +90,14 @@ try {
   await must('the place search', api('PUT', '/api/modules/maps/settings/environment', { values: { searchProvider: 'custom', search: `http://127.0.0.1:${port80(geo)}/api` } }));
   const putTrip = (value) => must('the trip', api('PUT', `/api/modules/travel/data/${encodeURIComponent('trip:main')}?scope=space&space=${ctx.trip}`, { value }));
   const day = (k) => new Date(Date.parse('2026-10-15T00:00:00Z') + k * 86400000).toISOString().slice(0, 10); // the throwaway clock's day (tools/shots.mjs)
-  const trip = (o) => putTrip({ title: 'Lisbon in autumn', destination: 'Lisbon', start: day(2), end: day(9), notes: '', currency: 'EUR', by: '', v: 2, ...o });
+  const trip = (o) => putTrip({ title: 'Lisbon in autumn', destination: 'Lisbon, Portugal', start: day(2), end: day(9), notes: '', currency: 'EUR', by: '', v: 2, ...o });
   const setService = (service) => must('the service', api('PUT', '/api/modules/weather/settings/environment', { values: { service } }));
   await setService('standin');
   await must('terms', api('PUT', '/api/weather/terms/standin', { accept: true }));
   await trip({});
   const route = (await must('the space route', api('GET', `/api/spaces/${ctx.trip}/weather`))).json;
   assert.equal(route.configured, true, JSON.stringify(route));
-  assert.deepEqual(route.place, { module: 'travel', name: 'Lisbon' });
+  assert.deepEqual(route.place, { module: 'travel', name: 'Lisbon, Portugal' });
   assert.equal(route.day, day(10), "before the main phase, its first day");
   const fact = (id, text, icon = 'circle-info') => ({ id, icon, text });
   const report = (module, facts) => (facts.length ? must(`${module} reports`, api('PUT', `/api/spaces/${ctx.trip}/facts/${module}`, { facts })) : api('DELETE', `/api/spaces/${ctx.trip}/facts/${module}`));
@@ -148,7 +148,7 @@ try {
       assert.equal(list.length, 1, JSON.stringify(list));
       assert.equal(list[0].weather, true);
       assert.equal(list[0].shown, true);
-      assert.match(list[0].text, /^\w{3} 12° Lisbon$/, 'a later day names its weekday');
+      assert.match(list[0].text, /^\w{3} 12° Lisbon, Portugal$/, 'a later day names its weekday');
       assert.match(list[0].icon, /fa-cloud-showers-heavy/, 'the SDK look for rain');
       assert.equal(await tab.eval('window.__wx.calls'), 1, 'asked once when the space loaded');
       assert.equal(await overflow(tab), false);
@@ -181,7 +181,7 @@ try {
     const tab = await open(1280);
     const list = (await chips(tab)).filter((c) => c.weather);
     assert.equal(list.length, 1, JSON.stringify(list));
-    assert.equal(list[0].text, '12° Lisbon');
+    assert.equal(list[0].text, '12° Lisbon, Portugal');
     await tab.close();
     await must('the phases again', api('PATCH', `/api/spaces/${ctx.trip}`, { phases: was }));
   });
@@ -234,9 +234,9 @@ try {
       const row = await tab.eval(`[...document.querySelectorAll('.phase-sheet-fact')].map((e) => e.textContent.replace(/\\s+/g, ' ').trim())`);
       const mine = row.filter((r) => /Weather$/.test(r));
       assert.equal(mine.length, 1, JSON.stringify(row));
-      assert.match(mine[0], /^\w{3} 12° Lisbon · Rain/, mine[0]);
+      assert.match(mine[0], /^\w{3} 12° Lisbon, Portugal · Rain/, mine[0]);
       await keep(tab, `sheet-390-${mode}`);
-      await tab.click('.phase-sheet-fact', '° Lisbon');
+      await tab.click('.phase-sheet-fact', '° Lisbon, Portugal');
       await sleep(600);
       if (process.env.DEBUG_WX) console.error(await tab.eval(`JSON.stringify({ menu: !!document.querySelector('.host-menu'), dlg: !!document.querySelector('dialog[open]'), chip: (() => { const r = document.getElementById('phase-chip').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })() })`));
       await tab.waitFor('.host-menu');

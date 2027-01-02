@@ -18,6 +18,7 @@ const yauzl = require('yauzl');
 const { productName } = require('./product-name');
 const { StoreError } = require('./store');
 const weatherProviders = require('./weather-providers');
+const { KINDS: WEATHER_WORD_KINDS } = require('./weather-places');
 const { word, fill } = require('./words');
 const { DESTINATION_IDS, DESTINATION_PARTS } = require('./destinations');
 const { cleanShape } = require('./layout-shapes');
@@ -1040,6 +1041,10 @@ function cleanGeocoder(raw, settings) {
 // and an `order`, and a `place` pointer to an object whose summary has a position) and `main` (one stored `key` with the
 // main place as text in `place`, and optionally the first and last day in `from` and `to`). Whether weather is on, which
 // service and which units are the Weather module's settings, never the asking module's (plan-weather-part.md, step 1).
+// `words` (plan-weather-places.md): which fields of the same rows hold the words typed for a place, so the server can find the
+// town itself. A list, in the order it is tried: { kind (the row's own `kind`: stay, stop or journey), day, orDay?, until? (the day
+// it ends, not itself counted), code? (an airport code), text: [field, ...] (the first that is known is used), key? (the town a
+// person confirmed, "geonames:<id>") }.
 const WEATHER_FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,29}$/;
 const WEATHER_KEY = /^[a-z][a-zA-Z0-9:_-]{0,59}$/;
 function cleanWeather(raw, scope) {
@@ -1059,10 +1064,22 @@ function cleanWeather(raw, scope) {
   if (!st && !mn && !sp) throw new ModuleError('module.json: weather needs `stops`, `main` or `space`, to say where a day is');
   if (st && (typeof st.prefix !== 'string' || !WEATHER_KEY.test(st.prefix))) throw new ModuleError('module.json: weather stops need a `prefix`, the start of their stored keys');
   if (mn && (typeof mn.key !== 'string' || !WEATHER_KEY.test(mn.key))) throw new ModuleError('module.json: weather main needs a `key`, the stored key it is read from');
+  let words = [];
+  if (raw.words !== undefined && raw.words !== null) {
+    if (!Array.isArray(raw.words) || raw.words.length > WEATHER_WORD_KINDS.length) throw new ModuleError('module.json: weather `words` must be a list of a stay, a stop and a journey');
+    if (raw.words.length && !st) throw new ModuleError('module.json: weather `words` needs `stops`, whose `prefix` its rows are read from');
+    words = raw.words.map((w) => {
+      if (!w || typeof w !== 'object' || !WEATHER_WORD_KINDS.includes(w.kind)) throw new ModuleError('module.json: weather words need a `kind`: stay, stop or journey');
+      if (!Array.isArray(w.text) || !w.text.length || w.text.length > 3) throw new ModuleError('module.json: weather words need `text`, a list of 1 to 3 field names');
+      return { kind: w.kind, day: field(w.day, 'words `day`'), orDay: field(w.orDay, 'words `orDay`', true), until: field(w.until, 'words `until`', true), code: field(w.code, 'words `code`', true), text: w.text.map((t) => field(t, 'words `text`')), key: field(w.key, 'words `key`', true) };
+    });
+    if (new Set(words.map((w) => w.kind)).size !== words.length) throw new ModuleError('module.json: weather words name each `kind` once');
+  }
   return {
     stops: st ? { prefix: st.prefix, day: field(st.day, 'stops `day`'), time: field(st.time, 'stops `time`', true), order: field(st.order, 'stops `order`', true), place: field(st.place, 'stops `place`') } : null,
     main: mn ? { key: mn.key, place: field(mn.place, 'main `place`', true), from: field(mn.from, 'main `from`', true), to: field(mn.to, 'main `to`', true) } : null,
     space: sp,
+    words,
   };
 }
 // A choice setting marked `"adapters": "weather"` (the Weather module's service) is filled from the registered adapters, once

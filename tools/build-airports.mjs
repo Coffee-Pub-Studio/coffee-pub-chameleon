@@ -4,8 +4,9 @@
  * plan-flight-lookup.md, "The airport list"), from mwgg/Airports (github.com/mwgg/Airports, MIT license).
  *
  * The source is pinned to one commit and checked against its sha256, so a rebuild gives the same file until someone
- * moves the pin on purpose. Only airports with an IATA code are kept, keyed by it, each { icao, name, city, country, tz };
- * the source's state, elevation and position are dropped (about 9 MB down to under 1 MB). The source's MIT notice is
+ * moves the pin on purpose. Only airports with an IATA code are kept, keyed by it, each { icao, name, city, country, tz,
+ * lat, lon } (the position to 3 decimals, left out when the source has none); the source's state and elevation are dropped (about
+ * 9 MB down to just over 1 MB). The source's MIT notice is
  * written beside it, as server/airports-LICENSE, with the commit it came from.
  *
  * To rebuild (an airport opened, a code changed): move SOURCE_COMMIT and SOURCE_SHA256 to the new commit, run this,
@@ -56,6 +57,8 @@ if (!/MIT License/.test(license)) {
   process.exit(1);
 }
 
+// 0,0 is how the source writes an airport it has no position for.
+const position = (a) => (Number.isFinite(a.lat) && Number.isFinite(a.lon) && Math.abs(a.lat) <= 90 && Math.abs(a.lon) <= 180 && (a.lat || a.lon) ? { lat: Math.round(a.lat * 1000) / 1000, lon: Math.round(a.lon * 1000) / 1000 } : {});
 const source = JSON.parse(data);
 const out = {};
 let skipped = 0;
@@ -68,7 +71,7 @@ for (const icao of Object.keys(source).sort()) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); zoneOk = !!tz; } catch { zoneOk = false; }
   const name = oneLine(a.name, 120);
   if (!name || out[iata]) { skipped += 1; continue; }
-  out[iata] = { icao: oneLine(a.icao || icao, 4).toUpperCase(), name, city: oneLine(a.city, 80), country: oneLine(a.country, 2).toUpperCase(), tz: zoneOk ? tz : '' };
+  out[iata] = { icao: oneLine(a.icao || icao, 4).toUpperCase(), name, city: oneLine(a.city, 80), country: oneLine(a.country, 2).toUpperCase(), tz: zoneOk ? tz : '', ...position(a) };
 }
 
 // One airport a line, in code order, so a rebuild's change reads as a short diff.

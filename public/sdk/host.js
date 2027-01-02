@@ -2309,12 +2309,17 @@
     return api;
   }
 
-  // host.ui.dayWeather(el, { day, units, credit }) -> { element, set({ day?, units?, credit? }), destroy() }: a day's weather in its header
+  // host.ui.dayWeather(el, { day, units, credit, edit?, onPick? }) -> { element, set({ the same }), destroy() }: a day's weather in its header
   // (plan-itinerary-weather.md, "What a person sees"). `day` is one day of the weather route's answer ({ state, code, words, high, low,
   // rain }), `units` and `credit` the answer's own. Only `forecast` and `past` draw: a quiet button (.sdk-day-weather) appended to `el`
   // (the day's .sdk-day-labels), the icon and "18° / 9°" (on a phone the icon and the high). Any other state, a missing day or a service
-  // that is off draws nothing and takes away what was drawn. A press opens a host.menu.show popover with the words, the high and low, the
+  // that is off draws nothing and takes away what was drawn (but see `edit`). A press opens a host.menu.show popover with the words, the high and low, the
   // chance of rain, "Forecast" or "What it was", and the credit. Temperatures arrive in the chosen unit and are only rounded here.
+  // The place (plan-weather-places.md, "The answer"): the popover says which town the day's weather is for ("For Highland, Lake County,
+  // Indiana"); only its town was matched, so it never says an address is right. `edit`: this person may change the plan. Then a day with
+  // no place draws its short reason in the same button ("Which Highland?", "No place found"). With `onPick({ key, name, row, from, day })` too,
+  // the towns of the same name are offered under "Not this one?" or as the answer to "Which?", for a day whose place came from one of
+  // the module's rows (`row`, its stored key): the module keeps the key with that row and asks for the weather again.
   const WEATHER_LOOK = {
     clear: { icon: 'sun', words: 'Clear sky' },
     partly: { icon: 'cloud-sun', words: 'Partly cloudy' },
@@ -2344,29 +2349,53 @@
   }
   // A temperature as text: a real minus sign (U+2212) below zero, not a hyphen. The one place the weather prints a number.
   function degreeText(n) { return n < 0 ? `−${-n}` : String(n); }
+  // Why a day has no weather, for a person who can do something about it: { text, hint }, or null when nothing is said.
+  function dayWeatherWhy(day) {
+    if (!day || typeof day !== 'object' || day.state !== 'noPlace') return null;
+    if (day.why === 'several') {
+      const which = typeof day.which === 'string' && day.which.trim() ? day.which.trim().slice(0, 40) : '';
+      return { text: which ? `Which ${which}?` : 'Which place?', hint: 'More than one place has this name. Add the state or country.' };
+    }
+    if (day.why === 'notFound') return { text: 'No place found', hint: 'Add the town, and its state or country, to see the weather.' };
+    if (day.why === 'noWords') return { text: 'No place yet', hint: 'Add a town to this day to see the weather.' };
+    return null;
+  }
   let dayWeatherSeq = 0;
   function createDayWeather(el, o, deps) {
     if (!el || el.nodeType !== 1) throw new Error('host.ui.dayWeather needs an element');
     const doc = el.ownerDocument;
     const menuId = `sdk-day-weather-${++dayWeatherSeq}`;
-    let state = { day: null, units: 'c', credit: '' };
+    let state = { day: null, units: 'c', credit: '', edit: false, onPick: null };
     let btn = null;
     let facts = null;
+    let why = null; // drawn in place of the facts
     let drawn = '';
     const make = (tag, cls, text) => { const e = doc.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+    // The towns of the same name, each a pick, when this person may pick and the module has a row to keep it with.
+    const picks = () => {
+      const day = state.day || {};
+      const from = day.place || day;
+      if (!state.edit || typeof state.onPick !== 'function' || typeof from.row !== 'string' || !Array.isArray(day.others)) return [];
+      return day.others.filter((t) => t && typeof t.key === 'string' && typeof t.name === 'string').slice(0, 5)
+        .map((t) => ({ label: t.name, icon: 'location-dot', onClick: () => { try { state.onPick({ key: t.key, name: t.name, row: from.row, from: from.from, day }); } catch (err) { console.error(err); } } }));
+    };
     const open = () => {
-      if (!btn || !facts) return;
+      if (!btn || (!facts && !why)) return;
       const f = facts;
-      const credit = typeof state.credit === 'string' ? state.credit.trim().slice(0, 120) : '';
-      const items = [
+      const credit = typeof state.credit === 'string' ? state.credit.trim().slice(0, 240) : '';
+      const others = picks();
+      const items = why ? [{ heading: why.text }, ...(others.length ? others : [{ label: why.hint, icon: 'circle-info', onClick: () => {} }])] : [
         { heading: f.lead },
         { label: f.words, icon: f.icon, hint: `High ${f.high}°${f.unit}, low ${f.low}°${f.unit}`, ariaLabel: `${f.words}, high ${f.high}, low ${f.low}`, onClick: () => {} },
       ];
-      if (f.rain !== null) items.push({ label: `${f.rain}% chance of rain`, icon: 'droplet', ariaLabel: `${f.rain} percent chance of rain`, onClick: () => {} });
+      if (f && f.rain !== null) items.push({ label: `${f.rain}% chance of rain`, icon: 'droplet', ariaLabel: `${f.rain} percent chance of rain`, onClick: () => {} });
+      const place = f && state.day.place && typeof state.day.place.name === 'string' ? state.day.place.name.trim().slice(0, 120) : '';
+      if (place) items.push({ label: `For ${place}`, icon: 'location-dot', onClick: () => {} });
+      if (f && others.length) items.push({ separator: true }, { heading: 'Not this one?' }, ...others);
       if (credit) items.push({ separator: true }, { heading: credit });
       const mine = btn;
       mine.setAttribute('aria-expanded', 'true');
-      deps.menu({ id: menuId, anchor: mine, items, className: 'sdk-day-weather-pop', maxWidth: 280,
+      deps.menu({ id: menuId, anchor: mine, items, className: `sdk-day-weather-pop${why && others.length ? ' is-pick' : ''}`, maxWidth: 280,
         onClose: () => {
           mine.setAttribute('aria-expanded', 'false');
           const a = (deps.root && deps.root.activeElement) || doc.activeElement;
@@ -2375,8 +2404,9 @@
     };
     const draw = () => {
       facts = dayWeatherFacts(state.day, state.units);
-      if (!facts) { if (btn) btn.remove(); btn = null; drawn = ''; return; }
-      const key = JSON.stringify(facts);
+      why = !facts && state.edit ? dayWeatherWhy(state.day) : null;
+      if (!facts && !why) { if (btn) btn.remove(); btn = null; drawn = ''; return; }
+      const key = JSON.stringify(facts || why);
       if (btn && btn.isConnected && key === drawn) return;
       drawn = key;
       if (!btn) {
@@ -2386,13 +2416,21 @@
         btn.setAttribute('aria-expanded', 'false');
         btn.addEventListener('click', open);
       }
-      btn.dataset.state = facts.state;
-      btn.setAttribute('aria-label', facts.said);
-      btn.dataset.tip = facts.said;
+      const said = facts ? facts.said : `No weather: ${why.text}`;
+      btn.dataset.state = facts ? facts.state : 'why';
+      btn.setAttribute('aria-label', said);
+      btn.dataset.tip = said;
       const ic = make('span', 'ic');
       ic.setAttribute('aria-hidden', 'true');
-      const want = facts.icon;
-      deps.icon(want).then((svg) => { if (svg && facts && facts.icon === want) ic.innerHTML = svg; });
+      const want = facts ? facts.icon : 'location-dot';
+      deps.icon(want).then((svg) => { if (svg && (facts ? facts.icon === want : why)) ic.innerHTML = svg; });
+      if (why) {
+        const text = make('span', 'sdk-day-weather-why', why.text);
+        text.setAttribute('aria-hidden', 'true');
+        btn.replaceChildren(ic, text);
+        if (btn.parentNode !== el) el.append(btn);
+        return;
+      }
       const lowPart = make('span', 'sdk-day-weather-low', ` / ${facts.low}°`);
       lowPart.setAttribute('aria-hidden', 'true');
       const highPart = make('span', 'sdk-day-weather-high', `${facts.high}°`);
@@ -2408,6 +2446,8 @@
           day: 'day' in n ? n.day : state.day,
           units: 'units' in n ? n.units : state.units,
           credit: 'credit' in n ? n.credit : state.credit,
+          edit: 'edit' in n ? n.edit === true : state.edit,
+          onPick: 'onPick' in n ? n.onPick : state.onPick,
         };
         draw();
       },
@@ -7168,7 +7208,7 @@
       burndown: (el, o) => createBurndown(el, o),
       // A small bar and the words "2 of 4": progress(el, { done, total, label?, words?(done, total) }) -> { set({ done, total }), destroy() }.
       progress: (el, o) => createProgress(el, o),
-      // A day's weather in its header (plan-itinerary-weather.md): dayWeather(el, { day, units, credit }) -> { element, set({ day?, units?,
+      // A day's weather in its header (plan-itinerary-weather.md): dayWeather(el, { day, units, credit, edit?, onPick? }) -> { element, set({ day?, units?,
       // credit? }), destroy() }. `el` is the day's label row (.sdk-day-labels); `day` is answer.days[date] from the module's weather route
       // ({ state, code, words, high, low, rain }), `units` and `credit` the answer's. Only `forecast` and `past` draw; anything else draws
       // nothing. A press (or Enter or Space) opens the popover. See createDayWeather above.

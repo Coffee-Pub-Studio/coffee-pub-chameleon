@@ -1,6 +1,6 @@
 // The airport list (documentation/plans/plan-flight-lookup.md, "The airport list"): every airport with an IATA code, from
 // server/airports.json (built by tools/build-airports.mjs from mwgg/Airports, MIT; the notice is server/airports-LICENSE),
-// each with its ICAO code, name, city, country and Olson time zone. Read once, on first use, and never written.
+// each with its ICAO code, name, city, country, Olson time zone and position. Read once, on first use, and never written.
 //
 // It also turns a local clock time at an airport into a moment and back, with Intl.DateTimeFormat and no added package, so
 // a flight's time in the air can be worked out from its two local times, or its arrival from its departure and flight time.
@@ -19,13 +19,13 @@ function load() {
   byIcao = new Map();
   for (const [code, a] of Object.entries(raw)) {
     if (!/^[A-Z]{3}$/.test(code) || !a || typeof a !== 'object') continue;
-    const rec = Object.freeze({ code, icao: String(a.icao || ''), name: String(a.name || ''), city: String(a.city || ''), country: String(a.country || ''), tz: String(a.tz || '') });
+    const rec = Object.freeze({ code, icao: String(a.icao || ''), name: String(a.name || ''), city: String(a.city || ''), country: String(a.country || ''), tz: String(a.tz || ''), ...(Number.isFinite(a.lat) && Number.isFinite(a.lon) ? { lat: a.lat, lon: a.lon } : {}) });
     byIata.set(code, rec);
     if (/^[A-Z0-9]{4}$/.test(rec.icao) && !byIcao.has(rec.icao)) byIcao.set(rec.icao, rec);
   }
 }
 
-// An airport by its IATA code (MDW) or ICAO code (KMDW), any case: { code, icao, name, city, country, tz }, or null.
+// An airport by its IATA code (MDW) or ICAO code (KMDW), any case: { code, icao, name, city, country, tz, lat?, lon? }, or null.
 function airport(code) {
   if (typeof code !== 'string' || code.length > 8) return null;
   const c = code.trim().toUpperCase();

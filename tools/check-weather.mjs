@@ -624,11 +624,11 @@ await test('the declaration: only where a day is; the service and units are not 
   const good = { stops: { prefix: 'plan:', day: 'date', time: 'time', order: 'order', place: 'placeRef' }, main: { key: 'trip:main', place: 'destination', from: 'start', to: 'end' } };
   const scope = ['environment', 'space'];
   assert.equal(cleanWeather(undefined, scope), null, 'none by default');
-  assert.deepEqual(cleanWeather(good, scope), { ...good, space: false });
-  assert.deepEqual(cleanWeather({ main: { key: 'trip:main' } }, scope), { stops: null, main: { key: 'trip:main', place: '', from: '', to: '' }, space: false });
+  assert.deepEqual(cleanWeather(good, scope), { ...good, space: false, words: [] });
+  assert.deepEqual(cleanWeather({ main: { key: 'trip:main' } }, scope), { stops: null, main: { key: 'trip:main', place: '', from: '', to: '' }, space: false, words: [] });
   // `space: true`: "my days use the space's place" (plan-weather-users.md); alone it is enough, and it is only ever true.
-  assert.deepEqual(cleanWeather({ space: true }, scope), { stops: null, main: null, space: true });
-  assert.deepEqual(cleanWeather({ ...good, space: true }, scope), { ...good, space: true });
+  assert.deepEqual(cleanWeather({ space: true }, scope), { stops: null, main: null, space: true, words: [] });
+  assert.deepEqual(cleanWeather({ ...good, space: true }, scope), { ...good, space: true, words: [] });
   const bad = (raw, re, sc = scope) => assert.throws(() => cleanWeather(raw, sc), (err) => err instanceof ModuleError && re.test(err.message), JSON.stringify(raw).slice(0, 80));
   bad({ ...good, provider: 'p' }, /the Weather module's settings/);
   bad({ ...good, units: 'u' }, /the Weather module's settings/);
@@ -637,6 +637,16 @@ await test('the declaration: only where a day is; the service and units are not 
   bad({ space: 'yes' }, /`space` must be true/);
   bad({ space: true, provider: 'p' }, /the Weather module's settings/);
   bad({ space: true }, /"space" scope/, ['environment']);
+  // `words` (plan-weather-places.md): which fields hold the words typed for a place.
+  const stay = { kind: 'stay', day: 'date', until: 'checkOut', text: ['address', 'place'], key: 'placeKey' };
+  const read = cleanWeather({ ...good, words: [stay] }, scope);
+  assert.deepEqual(read.words, [{ ...stay, orDay: '', code: '' }]);
+  bad({ ...good, stops: undefined, words: [stay] }, /`words` needs `stops`/);
+  bad({ ...good, words: 'x' }, /must be a list/);
+  bad({ ...good, words: [{ ...stay, kind: 'title' }] }, /stay, stop or journey/);
+  bad({ ...good, words: [stay, stay] }, /once/);
+  bad({ ...good, words: [{ ...stay, text: [] }] }, /1 to 3 field names/);
+  bad({ ...good, words: [{ ...stay, text: ['a b'] }] }, /field name/);
   bad({ ...good, stops: { prefix: 'plan:', day: 'date' } }, /stops `place` must be a field name/);
   bad({ ...good, stops: { ...good.stops, day: '__proto__' } }, /field name/);
   bad({ ...good, main: { key: '../x' } }, /main needs a `key`/);
@@ -697,7 +707,9 @@ await test('the space route\'s gate is read from the code, and each part of it m
       /moduleSpaceRefusal\(entry, who, space\)/.test(pick), // the module on here, the asker in the space
       /!moduleCan\(manifest, perms, 'read'\)/.test(pick), // allowed to read the module the place comes from
       /hide: hiddenFor\(who, manifest, space\.id\)/.test(pick) && /ctx\.hide\.includes\(mn\.place\)/.test(fnOf(text, 'function weatherMainText(')), // a field hidden from them is not their place
-      /weatherMainText\(ctx\)/.test(fnOf(text, "app.get('/api/modules/:id/weather'")) && /ctx\.hide\.includes\(st\.place\)/.test(fnOf(text, 'function weatherStopPlaces(')), // the module route's main place and stops' places, by the same rule
+      /weatherPlacesOf\(ctx, inWindow\)/.test(fnOf(text, "app.get('/api/modules/:id/weather'")) && /hide: ctx\.hide/.test(fnOf(text, 'function weatherPlacesOf(')) && /weatherMainText\(ctx\)/.test(fnOf(text, 'function weatherPlacesOf(')) && /ctx\.hide\.includes\(st\.place\)/.test(fnOf(text, 'function weatherStopPlaces(')), // the module route's main place and stops' places, by the same rule
+      /hide: hiddenFor\(who, pick\.manifest, spaceId\)/.test(fnOf(text.replace('const weatherPickPlace = ', 'function weatherPickPlace').replace('.main, count);\n};', '.main, count);\n}\n'), 'function weatherPickPlace')),
+      /if \(service \? !serviceTerms\.accepted\(service\) : !setup\.own\) return null;/.test(fnOf(text, 'async function weatherMainSearch(')), // nothing typed to a public service before its terms are accepted
       /overLimit\(moduleId, by, 'weather'\)/.test(fnOf(text, 'function weatherCounter(')) && /weatherCounter\(res, pick\.manifest\.id, who\.user\.key\)/.test(route), // counted on the place's module
     ].every(Boolean);
   };
@@ -709,6 +721,9 @@ await test('the space route\'s gate is read from the code, and each part of it m
     ['the hidden fields', (t) => t.replace(' || ctx.hide.includes(mn.place)', '')],
     ['the hidden fields, from the space route', (t) => t.replace('hide: hiddenFor(who, manifest, space.id)', 'hide: []')],
     ['the hidden stop places', (t) => t.replace(' || ctx.hide.includes(st.place)', '')],
+    ['the hidden typed words', (t) => t.replace('hide: ctx.hide', 'hide: []')],
+    ['the hidden fields, of the space route\'s place', (t) => t.replace('hide: hiddenFor(who, pick.manifest, spaceId)', 'hide: []')],
+    ['the terms of a public place search', (t) => t.replace('!serviceTerms.accepted(service) : ', 'false : ')],
     ['the place module\'s limit', (t) => t.replace('weatherCounter(res, pick.manifest.id, who.user.key)', 'weatherCounter(res, "other", who.user.key)')],
   ]) {
     // Cut only in the weather code: from the weather section on (the first match elsewhere must not stand in for it).
@@ -736,15 +751,23 @@ const geo = http.createServer((req, res) => {
   const features = /faro/i.test(q) ? [{ geometry: { type: 'Point', coordinates: [-7.930445, 37.019355] }, properties: { name: 'Faro', country: 'Portugal', osm_type: 'R', osm_id: 5400891 } }] : /lisbon/i.test(q) ? [{ geometry: { type: 'Point', coordinates: [-9.139337, 38.722252] }, properties: { name: 'Lisbon', country: 'Portugal', osm_type: 'R', osm_id: 5400890 } }] : [];
   json({ features })(req, res);
 });
+// A public place search, whose terms an administrator must accept before it is asked by itself (server/place-searches.js).
+const pubSeen = [];
+let pubFails = false;
+const pub = http.createServer((req, res) => {
+  pubSeen.push({ url: req.url, headers: req.headers });
+  if (pubFails) { res.writeHead(500); return res.end(); }
+  json({ features: /tuscany/i.test(req.url) ? [{ geometry: { type: 'Point', coordinates: [11.25, 43.77] }, properties: { name: 'Tuscany', country: 'Italy', osm_type: 'R', osm_id: 41977 } }] : [] })(req, res);
+});
 const lk = http.createServer((req, res) => { req.resume(); req.on('end', () => json({ participants: [] })(req, res)); });
-for (const sv of [wx, geo, lk]) await new Promise((r) => sv.listen(0, '127.0.0.1', r));
+for (const sv of [wx, geo, pub, lk]) await new Promise((r) => sv.listen(0, '127.0.0.1', r));
 const WX = `http://127.0.0.1:${wx.address().port}/v1/forecast`;
 const GEO = `http://127.0.0.1:${geo.address().port}/api`;
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'weather-route-'));
 plainData(dataDir); // an environment with no template yet (a fresh install must name one), as these checks always started
 const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
   cwd: ROOT,
-  env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', WEATHER_TEST_STANDIN: WX, LIVEKIT_API_URL: `http://127.0.0.1:${lk.address().port}` },
+  env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: '0', DATA_DIR: dataDir, LIVEKIT_API_KEY: 'devkey', LIVEKIT_API_SECRET: 'devsecretdevsecret', ADMIN_PASSWORD: 'testpass1234', AGENT_TOKENS: 'true', WEATHER_TEST_STANDIN: WX, PLACE_SEARCH_TEST_STANDIN: `127.0.0.1:${pub.address().port}`, LIVEKIT_API_URL: `http://127.0.0.1:${lk.address().port}` },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let serverOut = '';
@@ -807,7 +830,7 @@ await live('the route: a trip, its places and the settings', async () => {
   ok(await put('maps', S.trip, 'place:porto', { title: 'Livraria Lello', category: 'sights', address: 'R. das Carmelitas 144, Porto', point: { lat: 41.146938, lng: -8.614865 }, notes: 'Secret note', owners: [], by: keys.mia }), 'a place in Porto');
   ok(await put('maps', S.trip, 'place:sintra', { title: 'Pena Palace', category: 'sights', address: 'Sintra', point: { lat: 38.787586, lng: -9.390595 }, notes: '', owners: [], by: keys.mia }), 'a place in Sintra');
   ok(await put('maps', S.trip, 'place:nowhere', { title: 'Somewhere', category: 'other', address: '', notes: '', owners: [], by: keys.mia }), 'a place with no position');
-  ok(await put('travel', S.trip, 'trip:main', { title: 'Our Portugal trip', destination: 'Lisbon', start: plus(1), end: plus(3), notes: 'Private words', currency: 'EUR', by: keys.mia, v: 2 }), 'the trip');
+  ok(await put('travel', S.trip, 'trip:main', { title: 'Our Portugal trip', destination: 'Lisbon, Portugal', start: plus(1), end: plus(3), notes: 'Private words', currency: 'EUR', by: keys.mia, v: 2 }), 'the trip');
   const ref = (id) => ({ module: 'maps', kind: 'place', id, scope: 'space', space: S.trip });
   const stop = (id, o) => put('travel', S.trip, `plan:${id}`, { kind: 'stop', title: `Stop ${id}`, category: 'do', place: 'A name a person typed', address: '', notes: '', order: 1000, owners: [], by: keys.mia, ...o });
   ok(await stop('a', { date: plus(1), time: '15:00', placeRef: ref('sintra') }), 'a stop in Sintra, later');
@@ -848,7 +871,7 @@ await live('the switch: the Weather module on, a service chosen, its terms accep
   // Who may accept: only the signed-in administrator, with the explicit flag. Never a member, an agent or a missing flag.
   const terms = (m, who, body) => call(m, '/api/weather/terms/standin', { token: who, body });
   const view = ok(await call('GET', '/api/weather/terms', { token: S.admin }), 'the admin reads the terms').json;
-  assert.deepEqual([view.mayAccept, view.services.map((x) => [x.id, x.accepted]), view.services.find((x) => x.id === 'met-norway').terms], [true, [['met-norway', false], ['standin', false], ['github', false]], 'https://api.met.no/doc/TermsOfService']);
+  assert.deepEqual([view.mayAccept, view.services.map((x) => [x.id, x.accepted]), view.services.find((x) => x.id === 'met-norway').terms], [true, [['met-norway', false], ['standin', false], ['github', false], ['photon', false], ['places-standin', false]], 'https://api.met.no/doc/TermsOfService']);
   assert.equal((await call('GET', '/api/weather/terms', { token: S.mia })).status, 403, 'a member does not read them');
   assert.equal((await terms('PUT', S.mia, { accept: true })).status, 403, 'a member cannot accept');
   assert.ok([401, 403].includes((await terms('PUT', S.agent, { accept: true })).status), 'an agent cannot accept');
@@ -888,13 +911,15 @@ await live('a trip\'s days: the first stop at a saved place, else the main place
   const r = ok(await weatherOf(S.trip, { token: S.mia }), 'the weather of the trip\'s own days');
   assert.equal(r.json.configured, true);
   assert.equal(r.json.units, 'c');
-  assert.equal(r.json.credit, '');
+  assert.equal(r.json.credit, 'Town names: GeoNames, CC BY 4.0');
   assert.deepEqual(Object.keys(r.json.days), [plus(1), plus(2), plus(3)], 'the trip\'s first to last day');
-  for (const d of Object.values(r.json.days)) assert.deepEqual(d, { state: 'forecast', code: 'rain', words: 'Rain', high: 12, low: 5, rain: 40 });
+  const wet = { state: 'forecast', code: 'rain', words: 'Rain', high: 12, low: 5, rain: 40 };
+  const lisbon = { ...wet, place: { name: 'Lisbon, Portugal', key: 'geonames:2267057', from: 'main' } };
+  assert.deepEqual(r.json.days, { [plus(1)]: { ...wet, place: { name: 'Livraria Lello', key: null, from: 'linked' } }, [plus(2)]: lisbon, [plus(3)]: lisbon }, 'each day with the place it is for');
   // What the weather service received: Porto for day 1 (the earliest stop with a position), the main place for days 2 and 3.
   const sent = wxSeen.map((x) => params(x)).sort((a, b) => a.lat.localeCompare(b.lat));
   assert.deepEqual(sent, [
-    { lat: '38.72', lon: '-9.14', from: plus(2), to: plus(3) },
+    { lat: '38.73', lon: '-9.15', from: plus(2), to: plus(3) },
     { lat: '41.15', lon: '-8.61', from: plus(1), to: plus(1) },
   ], 'exactly a rounded position and the days');
   for (const x of wxSeen) {
@@ -905,10 +930,8 @@ await live('a trip\'s days: the first stop at a saved place, else the main place
     assert.ok(!/Portugal|Lisbon|Lello|Pena|Sintra|mia|Stop|typed|Private|Secret note/i.test(decodeURIComponent(x.url)), 'no name, text or person in the ask');
     assert.ok(!decodeURIComponent(x.url).includes(S.trip), 'no space in the ask');
   }
-  // What the place search received: the main place's text, once, and nothing else of the trip.
-  assert.equal(geoSeen.length, 1, 'one search for the main place');
-  assert.deepEqual(params(geoSeen[0]), { q: 'Lisbon', limit: '10' });
-  assert.equal(geoSeen[0].headers.cookie, undefined);
+  // The main place is in the server's own town list: the place search is not asked.
+  assert.equal(geoSeen.length, 0, 'a town the list knows is not searched for');
   // Asked again: all kept, nothing sent to either.
   wxSeen.length = 0; geoSeen.length = 0;
   const again = ok(await weatherOf(S.trip, { token: S.lena }), 'asked again');
@@ -951,10 +974,10 @@ await live('the range: 30 days back to 13 ahead, at most 60 days, real days', as
 });
 
 await live('no place: a trip with no stop at a place and no main place that is found', async () => {
-  ok(await put('travel', S.other, 'trip:main', { title: 'A walk', destination: 'Atlantis', start: plus(1), end: plus(2), notes: '', currency: 'EUR', by: '', v: 2 }), 'a trip to nowhere known');
+  ok(await put('travel', S.other, 'trip:main', { title: 'A walk', destination: 'Qwertyburgh', start: plus(1), end: plus(2), notes: '', currency: 'EUR', by: '', v: 2 }), 'a trip to nowhere known');
   wxSeen.length = 0; geoSeen.length = 0;
   const r = ok(await weatherOf(S.other, { token: S.otto }), 'its weather').json;
-  assert.deepEqual(r.days, { [plus(1)]: { state: 'noPlace' }, [plus(2)]: { state: 'noPlace' } });
+  assert.deepEqual(r.days, { [plus(1)]: { state: 'noPlace', why: 'notFound' }, [plus(2)]: { state: 'noPlace', why: 'notFound' } });
   assert.equal(wxSeen.length, 0, 'no place: the weather service is not asked');
   assert.equal(geoSeen.length, 1);
   await weatherOf(S.other, { token: S.otto });
@@ -988,7 +1011,7 @@ await live('who may read: the module\'s view permission, the space', async () =>
   ok(await call('PATCH', '/api/roles/member', { token: S.admin, body: { 'module.maps.view': false } }), 'members may no longer see Maps');
   wxSeen.length = 0;
   ok(await weatherOf(S.trip, { token: S.mia }, `&from=${plus(1)}&to=${plus(1)}`), 'a member without Maps');
-  assert.ok(wxSeen.every((x) => params(x).lat === '38.72'), 'only the main place is asked for, never the hidden place');
+  assert.ok(wxSeen.every((x) => params(x).lat === '38.73'), 'only the main place is asked for, never the hidden place');
   ok(await call('PATCH', '/api/roles/member', { token: S.admin, body: { 'module.maps.view': true } }), 'members may again');
   // A closed space: a member is refused, and nothing is asked.
   ok(await call('PATCH', `/api/spaces/${S.trip}`, { token: S.admin, body: { closed: true } }), 'the space is closed');
@@ -1080,7 +1103,7 @@ await live('an agent reads the weather through the gate, and through read_weathe
 // The space's own weather (plan-weather-users.md, step 1): GET /api/spaces/:id/weather, the place the first declaring module's
 // `weather.main` gives, and the module route's `space` fallback.
 const spaceW = (space, who, q = '') => call('GET', `/api/spaces/${space}/weather${q}`, who);
-const TRIP = () => ({ title: 'Our Portugal trip', destination: 'Lisbon', start: plus(1), end: plus(3), notes: 'Private words', currency: 'EUR', by: '', v: 2 });
+const TRIP = () => ({ title: 'Our Portugal trip', destination: 'Lisbon, Portugal', start: plus(1), end: plus(3), notes: 'Private words', currency: 'EUR', by: '', v: 2 });
 
 await live('the space\'s weather: the place, the day, what goes out', async () => {
   // A space whose place nothing has kept yet (Faro), so that what goes out is seen.
@@ -1088,14 +1111,14 @@ await live('the space\'s weather: the place, the day, what goes out', async () =
   S.faro = ok(await call('POST', '/api/spaces', { token: S.admin, body: { name: 'Algarve', members: [miaKey] } }), 'the Algarve space').json.space.id;
   ok(await call('PATCH', `/api/spaces/${S.faro}`, { token: S.admin, body: { members: [miaKey], entry: 'guests' } }), 'it takes mia');
   ok(await call('PATCH', '/api/modules/travel', { token: S.admin, body: { enabled: true, allSpaces: true } }), 'the Itinerary is on everywhere');
-  ok(await put('travel', S.faro, 'trip:main', { ...TRIP(), destination: 'Faro, a very long name of a town in the south' }), 'a trip to Faro');
+  ok(await put('travel', S.faro, 'trip:main', { ...TRIP(), destination: 'Farolandia, a very long name of a place' }), 'a trip to Faro');
   wxSeen.length = 0; geoSeen.length = 0;
   const r = ok(await spaceW(S.faro, { token: S.mia }), 'the space\'s weather');
   // No phases: the trip's own dates, and today is before them: its first day. The name is cut to 24 characters.
-  assert.deepEqual(r.json, { configured: true, credit: '', units: 'c', place: { module: 'travel', name: 'Faro, a very long name o' }, day: plus(1), days: { [plus(1)]: { state: 'forecast', code: 'rain', words: 'Rain', high: 12, low: 5, rain: 40 } } });
+  assert.deepEqual(r.json, { configured: true, credit: '', units: 'c', place: { module: 'travel', name: 'Farolandia, a very long ' }, day: plus(1), days: { [plus(1)]: { state: 'forecast', code: 'rain', words: 'Rain', high: 12, low: 5, rain: 40 } } });
   assert.equal(r.json.place.name.length, 24);
   assert.deepEqual(wxSeen.map(params), [{ lat: '37.02', lon: '-7.93', from: plus(1), to: plus(1) }], 'a rounded position and the day, nothing else');
-  assert.deepEqual(geoSeen.map(params), [{ q: 'Faro, a very long name of a town in the south', limit: '10' }], 'the text alone goes to the place search');
+  assert.deepEqual(geoSeen.map(params), [{ q: 'Farolandia, a very long name of a place', limit: '10' }], 'the text alone goes to the place search');
   for (const x of [...wxSeen, ...geoSeen]) {
     assert.equal(x.headers.cookie, undefined);
     assert.equal(x.headers.authorization, undefined);
@@ -1103,7 +1126,7 @@ await live('the space\'s weather: the place, the day, what goes out', async () =
   for (const x of wxSeen) assert.ok(!/Faro|Algarve|mia|Private/i.test(decodeURIComponent(x.url)) && !decodeURIComponent(x.url).includes(S.faro), 'no name, person or space in the ask');
   assert.ok(!r.text.includes(SECRET), 'the service\'s address is not answered');
   // The place of S.trip (Lisbon), as kept.
-  assert.equal(ok(await spaceW(S.trip, { token: S.mia }), 'the trip\'s place').json.place.name, 'Lisbon');
+  assert.equal(ok(await spaceW(S.trip, { token: S.mia }), 'the trip\'s place').json.place.name, 'Lisbon, Portugal');
   // Kept: asked again, nothing sent.
   wxSeen.length = 0; geoSeen.length = 0;
   assert.deepEqual(ok(await spaceW(S.faro, { token: S.mia }), 'again').json, r.json);
@@ -1113,7 +1136,7 @@ await live('the space\'s weather: the place, the day, what goes out', async () =
   const g = ok(await spaceW(S.trip, { token: S.mia }, `?from=${plus(2)}&to=${plus(3)}`), 'days given').json;
   assert.deepEqual(Object.keys(g.days), [plus(2), plus(3)]);
   assert.equal(g.day, undefined);
-  assert.deepEqual(g.place, { module: 'travel', name: 'Lisbon' });
+  assert.deepEqual(g.place, { module: 'travel', name: 'Lisbon, Portugal' });
   const far = ok(await spaceW(S.trip, { token: S.mia }, `?from=${plus(40)}&to=${plus(41)}`), 'far').json;
   assert.deepEqual(far.days, { [plus(40)]: { state: 'outOfRange' }, [plus(41)]: { state: 'outOfRange' } });
   for (const [q, re] of [[`?from=${plus(1)}`, /both the first and the last day/], [`?to=${plus(1)}`, /both the first and the last day/], [`?from=${plus(0)}&to=${plus(60)}`, /at most 60 days/], [`?from=${plus(3)}&to=${plus(1)}`, /must not be after/], ['?from=2026-02-30&to=2026-03-01', /YYYY-MM-DD/], [`?from=${plus(1)}&to=tomorrow`, /YYYY-MM-DD/]]) {
@@ -1133,7 +1156,7 @@ await live('the space\'s day by the trip\'s dates, live: during, after, none', a
   ok(await put('travel', S.trip, 'trip:main', { ...TRIP(), start: plus(-9), end: plus(-3) }), 'a trip that is over');
   wxSeen.length = 0;
   r = await day();
-  assert.deepEqual([r.configured, r.place, r.day, r.days], [true, { module: 'travel', name: 'Lisbon' }, undefined, {}], 'after: no day, the place still');
+  assert.deepEqual([r.configured, r.place, r.day, r.days], [true, { module: 'travel', name: 'Lisbon, Portugal' }, undefined, {}], 'after: no day, the place still');
   assert.equal(wxSeen.length, 0);
   ok(await put('travel', S.trip, 'trip:main', { ...TRIP(), start: '', end: '' }), 'a trip with no dates');
   r = await day();
@@ -1161,7 +1184,7 @@ await live('the space\'s weather: who may ask, and who gets a place', async () =
   assert.ok(!/Lisbon/.test(blind.text), 'the destination is not in the answer');
   assert.equal(wxSeen.length + geoSeen.length, 0);
   ok(await call('PATCH', '/api/roles/member', { token: S.admin, body: { 'module.travel.view': true } }), 'members may again');
-  assert.equal(ok(await spaceW(S.trip, { token: S.mia }), 'a member who may').json.place.name, 'Lisbon');
+  assert.equal(ok(await spaceW(S.trip, { token: S.mia }), 'a member who may').json.place.name, 'Lisbon, Portugal');
   // A closed space: refused like the facts route's.
   ok(await call('PATCH', `/api/spaces/${S.trip}`, { token: S.admin, body: { closed: true } }), 'the space is closed');
   assert.equal((await spaceW(S.trip, { token: S.mia })).status, 403);
@@ -1185,10 +1208,108 @@ await live('the space\'s weather: off, no terms, no place, a text not found', as
   const bare = ok(await call('POST', '/api/spaces', { token: S.admin, body: { name: 'Bare', members: [] } }), 'a space with no trip').json.space.id;
   const bareWho = { token: S.admin };
   assert.deepEqual(ok(await spaceW(bare, bareWho), 'no place').json, { configured: true, credit: '', units: 'c', place: null, days: {} });
-  // A text the place search does not find (S.other: Atlantis): no place.
+  // A text the place search does not find (S.other: Qwertyburgh): no place.
   const lost = ok(await spaceW(S.other, { token: S.otto }), 'a place not found').json;
   assert.deepEqual(lost, { configured: true, credit: '', units: 'c', place: null, days: {} });
   assert.equal(wxSeen.length, 0, 'the weather service is not asked for it');
+});
+
+// The places typed in a plan (plan-weather-places.md): a module that declares `words`, in a space of its own.
+await live('typed places: the trip of issue 2386, the clue, the ask, what is said and that nothing goes out', async () => {
+  const { zipFiles } = require('../server/module-build.js');
+  const W5 = [
+    { kind: 'stay', day: 'date', until: 'checkOut', text: ['address', 'place'], key: 'placeKey' },
+    { kind: 'stop', day: 'date', text: ['address', 'place'], key: 'placeKey' },
+    { kind: 'journey', day: 'arrives', orDay: 'date', code: 'toCode', text: ['to'], key: 'placeKey' },
+  ];
+  const manifest = { id: 'wxwords', name: 'wxwords', version: '1.0.0', scope: ['space'], surfaces: { canvas: { entry: 'page.html', width: 300, height: 300 } }, guards: { hidden: ['address'] }, weather: { stops: { prefix: 'plan:', day: 'date', time: 'time', order: 'order', place: 'placeRef' }, main: { key: 'trip:main', place: 'dest', from: 'from', to: 'to' }, words: W5 } };
+  const up = await fetch(`${base}/api/modules`, { method: 'POST', headers: { 'content-type': 'application/zip', authorization: `Bearer ${S.admin}` }, body: zipFiles([['module.json', Buffer.from(JSON.stringify(manifest))], ['page.html', Buffer.from('<!doctype html><body></body>')]]) });
+  assert.ok(up.status === 201 || up.status === 200, `wxwords installs: ${up.status} ${up.ok ? '' : await up.text()}`);
+  ok(await call('PATCH', '/api/modules/wxwords', { token: S.admin, body: { enabled: true, allSpaces: true } }), 'wxwords turns on');
+  ok(await call('PATCH', '/api/roles/guest', { token: S.admin, body: { 'module.wxwords.view': true } }), 'guests may see it');
+  const sp = ok(await call('POST', '/api/spaces', { token: S.admin, body: { name: 'Family visit', members: [] } }), 'a space').json.space.id;
+  ok(await call('PATCH', `/api/spaces/${sp}`, { token: S.admin, body: { entry: 'guests' } }), 'it takes guests');
+  const row = (id, v) => put('wxwords', sp, `plan:${id}`, { title: "Aunt Flo's 60th", notes: 'Secret note', ...v });
+  const main = (dest) => put('wxwords', sp, 'trip:main', { dest, from: plus(1), to: plus(4) });
+  const read = async (who = { token: S.admin }, extra = '') => ok(await call('GET', `/api/modules/wxwords/weather?scope=space&space=${sp}&from=${plus(1)}&to=${plus(4)}${extra}`, who), 'the weather').json;
+  const searches = () => geoSeen.length + pubSeen.length;
+  const A = 'geonames:4921402'; // Highland, Lake County (near Chicago)
+  const B = 'geonames:4258909'; // Highland, Vanderburgh County (beside Evansville)
+  geoSeen.length = 0; pubSeen.length = 0; wxSeen.length = 0;
+  ok(await main(''), 'no main place');
+  ok(await row('stay', { kind: 'stay', date: plus(1), checkOut: plus(4), place: 'Highland, Indiana' }), 'the stay');
+  // No clue: the days of the stay ask, the day it ends has no words.
+  let d = (await read()).days;
+  assert.deepEqual(d[plus(1)], { state: 'noPlace', why: 'several', which: 'Highland', from: 'stay', row: 'plan:stay', others: [{ key: A, name: 'Highland, Lake County, Indiana' }, { key: B, name: 'Highland, Vanderburgh County, Indiana' }] });
+  assert.deepEqual([d[plus(2)].why, d[plus(3)].why], ['several', 'several']);
+  assert.deepEqual(d[plus(4)], { state: 'noPlace', why: 'noWords' }, 'the day of check-out is not the stay\'s');
+  assert.equal(wxSeen.length, 0, 'no weather is asked for a place nobody settled');
+  // The flight into ORD settles it; the flight home gives the last day its airport.
+  ok(await row('out', { kind: 'journey', date: plus(1), arrives: `${plus(1)}T15:25`, from: 'San Francisco', to: 'Chicago', fromCode: 'SFO', toCode: 'ORD' }), 'the flight out');
+  let all = await read();
+  d = all.days;
+  assert.deepEqual(d[plus(1)].place, { name: 'Highland, Lake County, Indiana', key: A, from: 'stay', row: 'plan:stay' });
+  assert.deepEqual(d[plus(1)].others, [{ key: B, name: 'Highland, Vanderburgh County, Indiana' }], 'the other one, to correct with');
+  assert.equal(d[plus(1)].state, 'forecast');
+  assert.match(all.credit, /Town names: GeoNames, CC BY 4\.0/);
+  ok(await row('back', { kind: 'journey', date: plus(4), to: 'San Francisco', toCode: 'SFO' }), 'the flight home');
+  d = (await read()).days;
+  assert.deepEqual(d[plus(4)].place, { name: 'San Francisco International Airport', key: 'airport:SFO', from: 'journey', row: 'plan:back' });
+  assert.deepEqual(wxSeen.map((x) => `${params(x).lat},${params(x).lon}`).sort(), ['37.62,-122.37', '41.55,-87.45'], 'only rounded positions go out');
+  // A confirmed town wins over the clue; the days shown do not change which town it is.
+  ok(await row('stay', { kind: 'stay', date: plus(1), checkOut: plus(4), place: 'Highland, Indiana', placeKey: B }), 'the other one is confirmed');
+  d = (await read()).days;
+  assert.equal(d[plus(2)].place.key, B);
+  assert.deepEqual(d[plus(2)].others.map((o) => o.key), [A]);
+  // A private address: its town is found here and nothing typed is sent, not even with a main place nobody knows.
+  ok(await row('stay', { kind: 'stay', date: plus(1), checkOut: plus(4), place: "Mum's", address: '14 Elm Road, Leeds LS1 4AB, UK' }), 'a private address');
+  d = (await read()).days;
+  assert.deepEqual(d[plus(2)].place, { name: 'Leeds, England, United Kingdom', key: 'geonames:2644688', from: 'stay', row: 'plan:stay' }, 'only the town is named, never the address');
+  // A guest, from whom `address` is hidden: it is not read and not answered, and the day goes on to the next words.
+  const link = ok(await call('POST', `/api/spaces/${sp}/guest-link`, { token: S.admin, body: {} }), 'a guest link').json.space.guestToken;
+  const g = await read({}, `&guest=${encodeURIComponent(link)}`);
+  assert.ok(!/Leeds|Elm|2644688/.test(JSON.stringify(g)), 'nothing of a hidden field');
+  assert.equal(g.days[plus(2)].why, 'notFound', "\"Mum's\" is no town");
+  // Words nobody knows, and no main place: not found, and still nothing sent.
+  ok(await row('stay', { kind: 'stay', date: plus(1), checkOut: plus(4), place: 'The blue cabin' }), 'no town in it');
+  assert.equal((await read()).days[plus(2)].why, 'notFound');
+  assert.equal(searches(), 0, 'no place search was asked for anything typed');
+  for (const x of wxSeen) assert.ok(!/highland|leeds|elm|mum|flo|secret|ORD|SFO/i.test(decodeURIComponent(x.url)), 'no typed word in an ask for weather');
+  assert.ok(!/Leeds|Highland|Elm Road/.test(serverOut), 'nor in the server\'s output');
+
+  // The main place, when the list does not know it. A public service only after its terms are accepted.
+  ok(await main('Tuscany'), 'a main place the list does not know');
+  const maps = (values) => call('PUT', '/api/modules/maps/settings/environment', { token: S.admin, body: { values } });
+  const PUB = `http://127.0.0.1:${pub.address().port}/api`;
+  const terms = (m) => call(m, '/api/weather/terms/places-standin', { token: S.admin, ...(m === 'PUT' ? { body: { accept: true } } : {}) });
+  ok(await maps({ searchProvider: 'photon' }), 'Photon is chosen');
+  assert.equal((await read()).days[plus(2)].why, 'notFound', 'Photon, its terms not accepted');
+  ok(await maps({ searchProvider: 'custom', search: PUB }), 'a public service typed as one\'s own');
+  assert.equal((await read()).days[plus(2)].why, 'notFound', 'not accepted');
+  assert.equal(searches(), 0, 'nothing goes to a public service before its terms are accepted');
+  const byHand = ok(await call('GET', `/api/modules/maps/geocode?scope=space&space=${S.trip}&q=Tuscany`, { token: S.admin }), 'a search by hand').json;
+  assert.equal(byHand.results.length, 1, 'searching by hand in Maps is unchanged');
+  ok(await terms('PUT'), 'accepted');
+  pubSeen.length = 0;
+  const two = await Promise.all([read(), read()]);
+  assert.deepEqual(two[0].days[plus(2)].place, { name: 'Tuscany, Italy', key: null, from: 'main' });
+  assert.deepEqual(pubSeen.map(params), [{ q: 'Tuscany', limit: '10' }], 'the main place\'s words alone, once for two at once');
+  await read();
+  assert.equal(pubSeen.length, 1, 'remembered');
+  // A failed ask is not "not found", and is not repeated at once.
+  ok(await main('Tuscany hills'), 'another');
+  pubFails = true; pubSeen.length = 0;
+  assert.equal((await read()).days[plus(2)].state, 'unavailable');
+  pubFails = false;
+  assert.equal((await read()).days[plus(2)].state, 'unavailable', 'not asked again for 10 minutes');
+  assert.equal(pubSeen.length, 1);
+  ok(await terms('DELETE'), 'withdrawn');
+  ok(await main('Tuscany coast'), 'a third');
+  assert.equal((await read()).days[plus(2)].why, 'notFound');
+  assert.equal(pubSeen.length, 1, 'nothing after the terms are withdrawn');
+  ok(await maps({ searchProvider: 'custom', search: GEO }), 'the own address again');
+  assert.ok(!fs.readdirSync(dataDir, { recursive: true }).filter((n) => /geocode\.json$/.test(n)).some((n) => /Tuscany hills|"q"/.test(fs.readFileSync(path.join(dataDir, n), 'utf8'))), 'what was asked is not written down');
+  ok(await call('PATCH', '/api/modules/wxwords', { token: S.admin, body: { enabled: false } }), 'wxwords off');
 });
 
 await live('two modules declare a place: the first in order that may be read and has a text; and the module route\'s `space`', async () => {
@@ -1203,19 +1324,19 @@ await live('two modules declare a place: the first in order that may be read and
   await upload('wxalt', { main: { key: 'trip:main', place: 'dest', from: 'from', to: 'to' } });
   await upload('wxspace', { space: true });
   // Both have a text: the first in order (the Itinerary, installed first) is the place.
-  ok(await put('wxalt', S.trip, 'trip:main', { dest: 'Lisbon', from: plus(5), to: plus(6) }), 'the second module\'s place');
+  ok(await put('wxalt', S.trip, 'trip:main', { dest: 'Lisbon, Portugal', from: plus(5), to: plus(6) }), 'the second module\'s place');
   assert.equal(ok(await spaceW(S.trip, { token: S.mia }), 'the first').json.place.module, 'travel');
   // The first has no text here: the second.
   ok(await put('travel', S.trip, 'trip:main', { ...TRIP(), destination: '' }), 'the Itinerary without a destination');
   const second = ok(await spaceW(S.trip, { token: S.mia }), 'the second').json;
-  assert.deepEqual([second.place, second.day, Object.keys(second.days)], [{ module: 'wxalt', name: 'Lisbon' }, plus(5), [plus(5)]], 'the second module\'s place and its first day');
+  assert.deepEqual([second.place, second.day, Object.keys(second.days)], [{ module: 'wxalt', name: 'Lisbon, Portugal' }, plus(5), [plus(5)]], 'the second module\'s place and its first day');
   ok(await put('travel', S.trip, 'trip:main', TRIP()), 'the Itinerary again');
   // A module that says `space: true` takes the space's place for its days, which default to the place module's own.
   wxSeen.length = 0;
   const viaModule = ok(await call('GET', `/api/modules/wxspace/weather?scope=space&space=${S.trip}`, { token: S.mia }), 'a module with only `space`').json;
   assert.deepEqual(Object.keys(viaModule.days), [plus(1), plus(2), plus(3)], 'the place module\'s first to last day');
   assert.ok(Object.values(viaModule.days).every((d) => d.state === 'forecast'));
-  assert.ok(wxSeen.every((x) => params(x).lat === '38.72'), 'at the space\'s place');
+  assert.ok(wxSeen.every((x) => params(x).lat === '38.73'), 'at the space\'s place');
   // As the asker: a member who may not read the Itinerary here does not get its place; the next module's (wxalt's) serves.
   ok(await call('PATCH', '/api/roles/member', { token: S.admin, body: { 'module.travel.view': false } }), 'members may no longer see the trip');
   const blind = ok(await call('GET', `/api/modules/wxspace/weather?scope=space&space=${S.trip}&from=${plus(1)}&to=${plus(2)}`, { token: S.mia }), 'blind').json;
@@ -1236,7 +1357,7 @@ await live('a place field hidden from a person: the module route gives them no p
   assert.ok(up.status === 201 || up.status === 200, `wxhide installs: ${up.status}`);
   ok(await call('PATCH', '/api/modules/wxhide', { token: S.admin, body: { enabled: true, allSpaces: true } }), 'wxhide turns on');
   ok(await call('PATCH', '/api/roles/guest', { token: S.admin, body: { 'module.wxhide.view': true } }), 'guests may see it');
-  ok(await put('wxhide', S.trip, 'trip:main', { dest: 'Lisbon', from: plus(1), to: plus(2) }), 'its place');
+  ok(await put('wxhide', S.trip, 'trip:main', { dest: 'Lisbon, Portugal', from: plus(1), to: plus(2) }), 'its place');
   const link = ok(await call('POST', `/api/spaces/${S.trip}/guest-link`, { token: S.admin, body: {} }), 'a guest link').json.space.guestToken;
   const q = `?scope=space&space=${S.trip}&guest=${encodeURIComponent(link)}`;
   const asked = (who, extra = '') => call('GET', `/api/modules/wxhide/weather${who.guest ? q : `?scope=space&space=${S.trip}`}${extra}`, who.guest ? {} : who);
@@ -1253,7 +1374,7 @@ await live('a place field hidden from a person: the module route gives them no p
   ok(await put('wxhide', S.trip, 'trip:main', { dest: '', from: plus(1), to: plus(2) }), 'no place');
   assert.deepEqual(ok(await asked({ guest: true }), 'a guest, no place').json, guest, 'the same answer as when there is no place');
   // Opened to guests by the owner, they get it.
-  ok(await put('wxhide', S.trip, 'trip:main', { dest: 'Lisbon', from: plus(1), to: plus(2) }), 'its place again');
+  ok(await put('wxhide', S.trip, 'trip:main', { dest: 'Lisbon, Portugal', from: plus(1), to: plus(2) }), 'its place again');
   ok(await call('PATCH', `/api/spaces/${S.trip}`, { token: S.admin, body: { guestsSeeHidden: true } }), 'guests may see hidden fields');
   assert.deepEqual(Object.values(ok(await asked({ guest: true }), 'an opened guest').json.days).map((d) => d.state), ['forecast', 'forecast']);
   ok(await call('PATCH', `/api/spaces/${S.trip}`, { token: S.admin, body: { guestsSeeHidden: false } }), 'closed again');
@@ -1328,7 +1449,6 @@ await live('a failing service: 502 with nothing kept, the kept days otherwise; t
   const some = ok(await weatherOf(S.trip, { token: S.lena }, `&from=${plus(3)}&to=${plus(9)}`), 'some days kept').json;
   assert.equal(some.days[plus(3)].state, 'forecast');
   assert.equal(some.days[plus(9)].state, 'unavailable');
-  assert.deepEqual(some.days[plus(9)], { state: 'unavailable' });
   // An answer wholly from what is kept is not counted: 40 of them pass. An ask of the service is: 30 a minute a person.
   for (let i = 0; i < 40; i += 1) assert.equal((await weatherOf(S.trip, { token: S.lena }, `&from=${plus(1)}&to=${plus(3)}`)).status, 200, `kept answer ${i + 1}`);
   ok(await call('POST', '/api/users', { token: S.admin, body: { login: 'nora', displayName: 'nora', role: 'member', password: 'memberpass1234' } }), 'nora is made', 201);
@@ -1435,6 +1555,6 @@ await live('a hosted server: the host console accepts and withdraws a service\'s
 });
 
 await stop();
-for (const sv of [wx, geo, lk]) sv.close();
+for (const sv of [wx, geo, pub, lk]) sv.close();
 server.close();
 console.log(`check-weather: OK (${n} groups)`);
