@@ -57,6 +57,17 @@ const STATE = `(() => { const c = window.shotsCall; const on = Boolean(document.
 
 // Joining from the page: the call's title bar wider than a phone, the conference's own Join the call on one (its Call is in the bar's More).
 const JOIN = "(document.getElementById('join-call') || document.getElementById('no-call-join'))";
+// Pressed as a person can: a phone whose Conference is not showing opens it first (the bar's More > Call). Its Join the call is
+// in the page all along, and a press on it hidden asks the server and then stops, the Conference being closed.
+async function pressJoin(tab, size) {
+  const shows = `Boolean(document.getElementById('no-call-join')?.checkVisibility())`;
+  if (size <= 640 && !await tab.eval(shows)) {
+    await tab.click('#subnav-more'); await sleep(400);
+    await tab.click('.sdk-bottom-sheet-tile', 'Call');
+    await waitForPage(tab, shows, { what: 'the Conference with its Join the call' });
+  }
+  await tab.eval(`(${JOIN}.click(), 0)`);
+}
 const JOIN_SEEN = "(document.getElementById('join-call') || document.getElementById('subnav-more'))?.getClientRects().length > 0";
 
 async function pageOn(browser, S, { size, mode = 'light', as = 'admin', space = '{trip}', call = true, barred = '', mic = 'on' }) {
@@ -115,7 +126,7 @@ function hands(tab, S, size, label) {
       await h.enter(S.ctx.trip);
       await waitForPage(tab, `${inSpace} && sessionStorage.getItem('app.space') === ${JSON.stringify(S.ctx.trip)} && ${JOIN_SEEN}`, { what: `${label}: back in the first space` });
       await sleep(500);
-      await tab.eval(`(${JOIN}.click(), 0)`);
+      await pressJoin(tab, size);
       await waitForPage(tab, `${STATE}.on && ${STATE}.mic === 'on'`, { what: `${label}: on the first call again` });
       h.home = (await h.state()).call;
     },
@@ -233,7 +244,7 @@ async function run(browser, S, size) {
     });
     await guard('Starting a call while Away on another: Stay Away, a refusal, Hang up and start here', async () => {
       await ask('Start a call there', 'before the hang-up question'); await h.press('Go and be Away'); await h.elsewhere(other, 'before the hang-up question');
-      const start = () => tab.eval(`(${JOIN}.click(), 0)`);
+      const start = () => pressJoin(tab, size);
       const reads = JSON.stringify([`Hang up the call in ${S.tripName}?`, "You're Away on it, and you can be on only one call. The others there are told you left.", ['Stay Away', 'Hang up and start here'], 'Stay Away']);
       await start(); const q = await h.asking('hang up'); h.check(seen(q) === reads, `it reads ${seen(q)}, wanted ${reads}`); await h.shot(`hangup-${size}-light`);
       await h.press('Stay Away'); await h.gone('Stay Away'); await sleep(500); h.away(await h.state(), 'after Stay Away');
@@ -413,7 +424,7 @@ async function run(browser, S, size) {
         await tab.mouse('mousePressed', 2, 2); await tab.mouse('mouseReleased', 2, 2);
         await S.api('PATCH', `/api/spaces/${other}`, { call: { joinOnEntry: false } });
         await h.enter(other); await waitForPage(tab, `document.body.classList.contains('in-space') && sessionStorage.getItem('app.space') === '${other}'`, { what: 'the other space' }); await sleep(1500);
-        await tab.eval(`(${JOIN}.click(), 0)`);
+        await pressJoin(tab, size);
         const q = await h.asking('on another device');
         h.check(seen(q) === JSON.stringify([`Hang up the call in ${S.tripName}?`, "You're on it on another device, and you can be on only one call.", ['Cancel', 'Hang up and start here'], 'Cancel']), `it reads ${seen(q)}`);
         await h.press('Hang up and start here'); await waitForPage(tab, `${STATE}.on`, { what: 'the call here' });
@@ -427,7 +438,7 @@ async function run(browser, S, size) {
         await slept.eval(`(window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })), 0)`); // its live stream closes; the call goes on
         tab = await pageOn(browser, S, { size, space: other, call: false });
         const h = hands(tab, S, size, 'slept');
-        if (!(await h.state()).on) await tab.eval(`(${JOIN}.click(), 0)`);
+        if (!(await h.state()).on) await pressJoin(tab, size);
         await waitForPage(tab, `${STATE}.on || ${STATE}.asking`, { what: 'the call on the second device' });
         if ((await h.state()).asking) await h.press('Hang up and start here');
         await waitForPage(tab, `${STATE}.on`, { what: 'the call on the second device' }); await sleep(500);

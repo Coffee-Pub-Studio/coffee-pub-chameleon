@@ -254,7 +254,7 @@ try {
           assert.equal(d.template, true, 'the Template choice');
           assert.ok(d.people.length >= 2 && !d.people.includes('Helper'), `the people they may add, never an agent: ${d.people}`);
           assert.ok(!d.people.includes('Farah Stranger'), `nor a stranger: ${d.people}`);
-          assert.equal(d.yours, "You'll be its moderator.");
+          assert.equal(d.yours, "You'll be its trip leader.");
           assert.equal(d.ok, 'Add');
           assert.equal(await noOverflow(tab), true, 'the form fits the screen');
           if (width < 640) {

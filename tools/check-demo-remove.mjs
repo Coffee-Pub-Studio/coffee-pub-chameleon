@@ -161,7 +161,7 @@ try {
   assert.equal(goneB.status, 200, goneB.text);
   assert.deepEqual(goneB.json.people.map((p) => p.login), ['mia']);
   const why = Object.fromEntries(goneB.json.kept.map((k) => [k.login, k.why]));
-  assert.equal(why.lee, 'The demo person "lee" is a moderator of "Real B", a real trip, so they were left alone.');
+  assert.equal(why.lee, 'The demo person "lee" is a trip leader of "Real B", a real trip, so they were left alone.');
   assert.equal(why.sam, 'The demo person "sam" is in "Real B", a real trip, so they were left alone.');
   assert.ok((await spacesOf('beta')).some((s) => s.name === 'Real B'), 'the real space stays');
   // Only an unmarked space with the demo's name: the demo is not there.

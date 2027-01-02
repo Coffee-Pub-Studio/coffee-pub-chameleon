@@ -771,14 +771,14 @@ async function main() {
     expect(await waitText(tab, '[data-agent="off"]', 'Turn off') && (await connectionOf(tab)).state === 'Disconnected', 'Turn on did not turn it on');
     expect((await call('admin', 'GET', `/api/users/${agent.key}`)).json.user.off === false, 'Turn on did not turn the agent on on the server');
 
-    // Set up, People (before the delete): whose agent it is, no moderator tick, and Take off.
+    // Set up, People (before the delete): whose agent it is, no role to pick, and Take off.
     {
       const t = await open(1280, 'dark', 'admin');
       await go(t, `/?setup=${encodeURIComponent(space.id)}#members`);
       await t.waitFor(`#setup-agents [data-agent="${agent.key}"]`);
-      const m = await t.eval(`(() => { const row = document.querySelector('#setup-agents [data-agent="${agent.key}"]'); return { label: row.querySelector('strong').textContent, among: Boolean(document.querySelector('[data-member="${agent.key}"]')), moderator: /moderator/i.test(document.querySelector('#setup-members').textContent + row.textContent), ticks: row.querySelectorAll('input').length }; })()`);
+      const m = await t.eval(`(() => { const row = document.querySelector('#setup-agents [data-agent="${agent.key}"]'); return { label: row.querySelector('strong').textContent, among: Boolean(document.querySelector('[data-member="${agent.key}"]')), role: /moderator|member|visitor/i.test(row.textContent) || Boolean(document.querySelector('[data-role-of="${agent.key}"]')), ticks: row.querySelectorAll('input, select, .mf-switch-btn').length }; })()`);
       expect(m.label === "Claude (admin's agent)", `the agent's line reads "${m.label}"`);
-      expect(!m.among && !m.moderator && m.ticks === 0, 'the agent is among the members, or has a moderator tick');
+      expect(!m.among && !m.role && m.ticks === 0, 'the agent is among the members, or has a role to pick');
       await t.click(`#setup-agents [data-agent="${agent.key}"] button`);
       await t.waitFor('dialog[open] [data-ok]');
       await t.click('dialog[open] [data-ok]');

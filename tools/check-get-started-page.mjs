@@ -468,6 +468,12 @@ async function main() {
       await press(tab, '[data-gs-row="email"] .sdk-open');
       const frame = (expr) => `(() => { const f = document.getElementById('page-overlay-frame'); const d = f.contentDocument; const w = f.contentWindow; const $ = (id) => d && d.getElementById(id); return ${expr}; })()`;
       expect(await until(tab, frame(`!!$('mail-gmail') && $('mail-gmail').offsetParent !== null`), 'Sign in with Google'), 'no Sign in with Google in Manage over Home');
+      // Manage opens its address again once the page has drawn: that must not read the form again over what is being typed.
+      const named = await tab.eval(frame(`$('mail-sender').value`));
+      await tab.eval(frame(`($('mail-sender').value = 'Typed early', true)`));
+      await sleep(1500);
+      expect(await tab.eval(frame(`$('mail-sender').value`)) === 'Typed early', 'the email form was read again over what was typed');
+      await tab.eval(frame(`($('mail-sender').value = ${JSON.stringify(named)}, true)`));
       // Google's page is outside: the new tab is recorded, not opened.
       await tab.eval(frame(`(w.open = (...a) => { window.__opened = a; return { opener: 'page' }; }, true)`));
       await tab.eval(frame(`($('mail-gmail').click(), true)`));
