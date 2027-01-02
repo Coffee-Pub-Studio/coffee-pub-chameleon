@@ -20,7 +20,7 @@
  *     the keyboard on the button, gives the canvas the width, and wins at both widths, after a reload and in another space
  *   - the phone drawer (plan-left-nav-layout.md, step 6): at 390px the menu button names the space and opens the same nav,
  *     your places first and focused, then the project's card (no switcher), Leave in it (not the tab bar), never folded and never writing the fold key; a workspace
- *     picked there is shown, written once as the last layout (a reload keeps it), the tab bar is moduleRows() for it, and the
+ *     picked there is shown, written once as the last layout (a reload keeps it), the tab bar stays the space's own (phoneBarRows, GitHub #2362), and the
  *     drawer closes with the keyboard on the menu button; Escape closes it
  *   - no module rows in the left nav (Thomas, 2026-12-04), wide, folded and in the drawer, with the Workspace shown and with a
  *     one-module workspace (the Calendar) shown: the nav lists the project's card, the workspaces and the foot (fold, plus, Set up or Leave) only
@@ -553,10 +553,10 @@ try {
     assert.equal(await tab.eval(`document.activeElement?.id`), 'nav-toggle', 'the keyboard is back on the menu button');
     assert.equal((await puts(tab)) - before, 1, 'one write for the pick');
     assert.equal((await layoutsAs('mia')).last, 'calendar', 'written as the last layout');
-    const list = await tab.eval(`(() => { const l = window.hostModules.navList(); return l; })()`);
-    assert.equal(list.locked, true, 'the Calendar\'s workspace is locked');
-    assert.deepEqual(await tabBar(), moduleRows(list).map((r) => r.id), 'the tab bar is moduleRows() for it');
-    assert.ok((await tabBar()).includes('dest:calendar') && !(await tabBar()).includes('travel'), `its modules, not the Workspace's (${(await tabBar()).join(', ')})`);
+    const was = await tabBar();
+    assert.deepEqual(was, await tab.eval(`window.hostModules.phoneRows().map((r) => r.id)`), 'the tab bar is phoneRows(): the one module list, the space\'s own four first');
+    assert.deepEqual(was.slice(0, 4), ['travel', 'dest:calendar', 'maps', 'budget'], 'Travel\'s four, the Calendar\'s workspace shown: the bar is the space\'s, not the workspace\'s');
+    assert.deepEqual([...was].sort(), moduleRows(await tab.eval(`window.hostModules.navList()`)).map((r) => r.id).sort(), 'and every tool of the space is in it or in its More');
     // No module rows in the drawer, the Calendar (one module) shown, nor with the Workspace shown.
     await tab.click('#nav-toggle');
     await sleep(500);

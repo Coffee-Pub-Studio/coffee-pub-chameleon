@@ -19,7 +19,7 @@ import { dragResize } from '/drag-resize.js';
 import { mountHostMenu, openHostMenu, hostMenuOpen, refreshHostMenu } from '/host-menu.js';
 import { fileWindowCount, closeAllFiles, openFile } from '/file-viewer.js';
 import { nav } from '/nav-bar.js';
-import { moduleRows } from '/primary-nav.js';
+import { moduleRows, phoneBarRows } from '/primary-nav.js';
 import { whatOpens, readAliased, firstVisitShape } from '/opens-with.js';
 import { layoutOf, placeLayout, placeShape, areaMayHold, leftOutNote, partOfNote, groupColumns, splitHeights, dragShares, evenShares, cleanShares, stackRefusal, STACK, STACK_ID } from '/layouts.js';
 import { shapeById } from '/layout-shapes.js';
@@ -113,9 +113,9 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // element, drawn as the menu's last row. `frameParams()`: what a composite's page is handed besides its space (the same
 // handoff a page over the call gets: from=space and the space's name), so a link inside it that leads on to
 // another page keeps its way back.
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null, onModule = null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null, onModule = null, phoneBar = () => null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
-  // a tab per module, Chat first; the conference is not a tab there (the call is the bar's pinned call item, space.js).
+  // a tab per module, the space's own four first (`phoneBar()`: its template's `phone.bar`), the rest in its More (nav-bar.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
   // (host-menu.js) under an editable workspace tab's caret (space.js).
   const menu = document.getElementById('modules-menu');
@@ -3160,14 +3160,15 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
   // A switch shows or hides the module, the same for every one; the conference's owner hears it through onChange.
   // On a narrow canvas one docked module shows at a time (syncView): a switch on a module that is open but hidden
   // behind another shows it (it reads off until then), so seeing the conference never means switching it off, which
-  // hangs up. On a phone a tab switches the view; it never closes a module (so it never hangs up the call).
+  // hangs up. On a phone a tab switches the view; it never closes a module (so it never hangs up the call). One the workspace
+  // shown does not hold opens as a link's does, and is not kept in a locked one.
   function flipShown(id, { tab = false } = {}) {
     const builtin = builtins.has(id);
     const m = builtin ? null : available.find((x) => x.id === id);
     if (!builtin && !m) return;
     const open = () => { if (builtin) return api_openBuiltin(id); personOpens(m); return openModule(m); };
     const close = () => (builtin ? closeBuiltin(id) : closeModule(id));
-    if (tab && isNarrow()) { if (opened.has(id)) setView(id); else if (!locked) open(); return; }
+    if (tab && isNarrow()) { if (opened.has(id)) setView(id); else open(); return; }
     if (opened.has(id) && hiddenByView(id)) setView(id);
     else if (locked) return; // a locked workspace's modules are neither added nor closed here
     else if (opened.has(id)) close();
@@ -3266,19 +3267,21 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (menuOpen()) refreshHostMenu();
   }
 
-  // What the phone's tab bar lists: moduleRows()'s inputs from here (public/primary-nav.js). The built-in
-  // modules only where they are the canvas's (not the always-on column's); `current` is the view shown on a narrow canvas.
+  // What the phone's tab bar lists: moduleRows()'s inputs from here (public/primary-nav.js). The built-in modules only where
+  // they are the canvas's (not the always-on column's), the call among them; `current` is the view shown on a narrow canvas.
+  // Every tool of the space is listed whatever workspace is shown: a phone's bar is the space's, the same in all of them.
   function navList() {
     return {
       builtin: columnMode() ? [] : [...builtins.values()].map((def) => ({ id: def.id, name: def.name, icon: def.icon, order: def.order, allowed: !def.allowed || def.allowed() })),
       modules: offered().map((m) => ({ id: m.id, name: m.name, icon: m.icon })),
       open: [...opened.keys()],
-      call: !spaceId, // an aside: the call and its chat, nothing else
       current: isNarrow() && !covered ? view : null,
-      locked,
       unread: Object.fromEntries([...builtins.keys()].map((id) => [id, builtinUnread[id] || 0]).concat(offered().map((m) => [m.id, unreadOf(m.id)]))),
     };
   }
+
+  // The phone's tabs in order: in a space its own four first (phoneBarRows); in an aside the call and its chat.
+  const phoneRows = () => (spaceId ? phoneBarRows(moduleRows(navList()), phoneBar(), (id) => COMPOSITE_MAINS[id] || id) : moduleRows(navList()));
 
   // The phone's tabs, and the open menu drawn again.
   function update() {
@@ -3288,11 +3291,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     if (canvasEmpty) canvasEmpty.hidden = onCanvas();
     for (const a of areas.values()) a.menu?.redraw(); // an empty area's chooser lists only what is not open
     if (!inline()) { refreshMenu(); return; }
-    // The phone's tab bar (the Tab bar family, system.css): a tab per module, in moduleRows()'s order
-    // (primary-nav.js, from navList): the chat first; the conference is not a tab (the call is
-    // the bar's pinned call item, space.js); a locked workspace's tabs are the modules open in it (a tab never adds one,
-    // plan-shared-workspaces.md, "Phones"). So the tabs are the workspace shown's: picking another (the phone drawer,
-    // plan-left-nav-layout.md decision 8) shows it, and they follow. The current tab is the view being shown.
+    // The phone's tab bar (the Tab bar family, system.css): a tab per module, in phoneRows()'s order: the space's own four
+    // (GitHub #2362), then the rest, which nav-bar.js puts in More. They are the space's, whatever workspace is shown. The
+    // current tab is the view being shown.
     const tab = (data, icon, name, current, n, named = null) => {
       const b = menu.ownerDocument.createElement('button');
       b.type = 'button';
@@ -3302,16 +3303,17 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       if (current) b.setAttribute('aria-current', 'page');
       // The icon in its 24 by 24 box, the count at the box's corner; a tab with a count says so in its name.
       const at = named?.n || 0; // for me by name: the count in its place
+      if (at) b.dataset.named = named.words; // More says it too while the tab is in it (nav-bar.js)
       if (n || at) b.setAttribute('aria-label', [name, n ? `${n} new` : '', at ? named.words : ''].filter(Boolean).join(', '));
       b.innerHTML = `<span class="sdk-tabbar-glyph"><i class="fa-solid fa-${escapeHtml(icon)} fa-fw" aria-hidden="true"></i>${n || at ? `<span class="sdk-badge-micro" aria-hidden="true">${at ? '@' : ''}${(at || n) > 9 ? '9+' : at || n}</span>` : ''}</span><span class="sdk-tabbar-label">${escapeHtml(name)}</span>`;
       menu.appendChild(b);
     };
     menu.innerHTML = '';
-    for (const r of moduleRows(navList())) tab(r.kind === 'builtin' ? { builtin: r.id } : { module: r.id }, r.icon, r.label, r.open && (!isNarrow() || r.current), r.unread, r.kind === 'builtin' ? builtinNamed[r.id] : null);
-    // The tabs are new: the bar folds again (nav-bar.js, plan-phone-space-bar.md), so the tabs that do not fit and
-    // their unread counts go into its "...", and the view being shown keeps its tab. On the next frame, before a paint.
-    nav.draw('secondary');
+    for (const r of phoneRows()) tab(r.kind === 'builtin' ? { builtin: r.id } : { module: r.id }, r.icon, r.label, r.open && (!isNarrow() || r.current), r.unread, r.kind === 'builtin' ? builtinNamed[r.id] : null);
+    // The tabs are new: the bar folds again (nav-bar.js), so the ones after the fourth and their unread counts go into its
+    // More. On the next frame, before a paint.
     onTabs?.();
+    nav.draw('secondary');
   }
 
   // A resize keeps floating modules on screen, in whichever window the call is in. The same path runs when the canvas
@@ -3627,8 +3629,9 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     builtinMode: (id) => opened.get(id)?.mode || null,
     // The view being shown on a narrow canvas (a phone: the chat, a module or the conference), or null wider.
     shownView: () => (isNarrow() ? view : null),
-    // What the phone's tab bar lists: navList() above (the page's checks read it to hold the tab bar against moduleRows()).
+    // What the phone's tab bar lists, and in what order (the page's checks read them to hold the tab bar against phoneBarRows()).
     navList,
+    phoneRows,
     // A notification's toast asks the call to open the module on the canvas.
     handleNotification(n) {
       if (n.scope !== 'space' || n.spaceId !== spaceId) return false;

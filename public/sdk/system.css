@@ -8423,37 +8423,39 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 }
 /* choices:end */
 
-/* ================= Phone tab bar: icon over label (design system step 31) =================
+/* ================= Phone tab bar: a floating bar, icon over label (design system step 31; GitHub #2362) =================
    The space bar on a phone (640px and below, the bar's own window): space.js gives the bar .sdk-tabbar, canvas.js draws a module's
    tab (.sdk-tabbar-tab: .sdk-tabbar-glyph, the 24 by 24 icon box, then .sdk-tabbar-label) and nav-bar.js makes every tool shown
-   in the bar a tab too (Join, Online, Rejoin call, the "..." and Leave: their icon is the box, their short word the label).
-   Source: public/design-system/proposed-tabbar.css, without the .ds-proposed prefix, with the colour roles.
-   Bar     --tabbar-h (54px, style.css) plus the home indicator's inset; the bar surface, one hairline on top, 4px of padding, the tabs
-           4px apart. Tab: flex 1, at least 56px (--tabbar-min; TAB_MIN in nav-bar.js), a 20px icon in a 24 by 24 box over an 11px
-           label, 4px apart, a 45px target. Rest: the bar text 25% toward the bar; hover 10%, pressed 16%; current: the selected
-           fill with the label and icon in the accent mix (weight stays 500, so no tab changes width). Focus: 2px inside the tab.
+   in the bar a tab too (More; an aside's Back and Leave: their icon is the box, their short word the label).
+   Bar     --tabbar-h (60px, style.css), fully rounded, a panel with a hairline and a soft shadow, the page's colour around it: 12px at
+           the sides (or the phone's own side inset), and under it the home indicator's or Android's own inset, at least 8px. It takes
+           its place in the page's column (nothing scrolls under it). 4px of padding, the tabs 4px apart.
+   Tab     flex 1, at least 56px (--tabbar-min; TAB_MIN in nav-bar.js), a 20px icon in a 24 by 24 box over an 11px label, 4px apart, a
+           50px target. Rest: the muted text; hover 10%, pressed 16%; current: a soft pill (the neutral wash) with the label and icon in the
+           text colour (weight stays 500, so no tab changes width). Focus: 2px inside the tab.
    Count   the Chips micro count (.sdk-badge-micro) anchored to the icon box's top right corner (4px above it, 6px past its right
            edge), the same on every tab: inside the box on a module's tab, measured from the tab's middle on a tool's (the box is
            centred), so both land on the same pixel. 9+ at most (the Chips family).
-   Join    the phone icon in the ok status colour pulled toward the bar text; Leave's words and icon the readable red; Online while
-           on the call its icon in the same ok colour (the readable red while the microphone is live), as the call's own mark.
-   The order (the module tabs, the "...", then the pinned call item: Join, then Online, Rejoin call and Leave) and the fold (the
-   tabs that do not fit go into the "...", which opens the shared menu above the bar) are the page's: style.css and nav-bar.js. */
+   Call    its phone in the ok status colour while others are on a call (data-role="join") or I am (.in-call), the readable red while my
+           microphone is live; More carries the same while the Call is in it. Leave's words and icon the readable red.
+   What the bar holds (the space's own four, then More; an aside's Call, Chat, Back and Leave) is the page's: canvas.js and nav-bar.js.
+   More opens the bottom sheet (.sdk-bottom-sheet-tiles, the phone block). */
 /* tabbar:start */
 :root {
   --tabbar-min: 56px; /* TAB_MIN in nav-bar.js */
   --tabbar-icon: var(--icon-20);
   --tabbar-gap: var(--space-1); /* between the icon and the label, and between two tabs */
   --tabbar-box: var(--icon-24);
-  --tabbar-pad-top: 5px; /* a label's ink sits high in its line: the extra pixel above centres the icon and label in the tab */
-  --tabbar-pad-bottom: 2px; /* with the 1px edges, the 20px icon, the 4px gap and the 12px label: 45px, the bar less its padding and rule */
+  --tabbar-pad-top: 7px; /* a label's ink sits high in its line: the extra pixel above centres the icon and label in the tab */
+  --tabbar-pad-bottom: 5px; /* with the 1px edges, the 20px icon, the 4px gap and the 12px label: 50px, the bar less its padding and edges */
   --tabbar-label-h: 12px;
   --tabbar-badge-top: -4px;
   --tabbar-badge-right: -6px;
-  --tabbar-fg: color-mix(in srgb, var(--text-bar) 75%, var(--surface-bar-top));
-  --tabbar-now: color-mix(in srgb, var(--ink-chosen) 55%, var(--text-bar));
-  --tabbar-leave: color-mix(in srgb, var(--status-danger-fill) 70%, var(--text-bar));
-  --tabbar-join: color-mix(in srgb, var(--status-ok-fill) 70%, var(--text-bar)); /* the ok colour, toward the text, so the icon reaches 3 to 1 in both modes */
+  --tabbar-fg: var(--text-muted);
+  --tabbar-now: var(--text-primary);
+  --tabbar-pill: color-mix(in srgb, var(--ink-neutral) 12%, transparent);
+  --tabbar-leave: var(--status-danger-text);
+  --tabbar-join: var(--status-ok-text);
 }
 
 /* ---- the bar ---- */
@@ -8469,16 +8471,22 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   gap: var(--tabbar-gap);
   flex: none;
   box-sizing: border-box;
-  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+  height: var(--tabbar-h);
   min-height: 0;
   min-width: 0;
-  margin: 0;
-  padding: var(--space-1) var(--space-1) calc(var(--space-1) + env(safe-area-inset-bottom, 0px));
-  border: 0;
-  border-top: 1px solid var(--edge-hairline);
-  background: var(--surface-bar-top);
-  color: var(--text-bar);
+  margin: var(--space-1) max(var(--space-3), env(safe-area-inset-right, 0px)) max(var(--space-2), env(safe-area-inset-bottom, 0px)) max(var(--space-3), env(safe-area-inset-left, 0px));
+  padding: var(--space-1);
+  border: 1px solid var(--edge-hairline);
+  border-radius: var(--radius-round);
+  background: var(--surface-panel);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-2);
   overflow: visible;
+}
+
+/* An iPhone's own home indicator is thin and low in its inset, so the bar sits 8px into it, as the phone's own bars do. */
+@supports (-webkit-touch-callout: none) {
+  .sdk-tabbar { margin-bottom: max(var(--space-2), calc(env(safe-area-inset-bottom, 0px) - var(--space-2))); }
 }
 
 /* ---- the tab ---- */
@@ -8499,7 +8507,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   margin: 0;
   padding: var(--tabbar-pad-top) 0 var(--tabbar-pad-bottom);
   border: 1px solid transparent;
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-round);
   background: transparent;
   color: var(--tab-fg);
   font: inherit;
@@ -8519,7 +8527,7 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
   transition: background var(--motion-fast), color var(--motion-fast);
 }
 .sdk-tabbar .sdk-tabbar-tab[hidden] { display: none; }
-/* A tab is its own 45px target: no small button's grown hit area. */
+/* A tab is its own 50px target: no small button's grown hit area. */
 .sdk-tabbar .sdk-tabbar-tab::after { content: none; }
 
 /* The icon box: 24 by 24 on every tab, the 20px glyph centred in it; its 2px above and below overlap the tab's padding, so the icon
@@ -8542,24 +8550,24 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
 .sdk-tabbar .sdk-tabbar-tab > .sdk-tabbar-label { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* States: a fill each; no edge, no underline. */
-.sdk-tabbar .sdk-tabbar-tab:hover { border-color: transparent; background: color-mix(in srgb, var(--text-bar) 10%, transparent); color: var(--text-bar); }
-.sdk-tabbar .sdk-tabbar-tab:active { background: color-mix(in srgb, var(--text-bar) 16%, transparent); color: var(--text-bar); }
-.sdk-tabbar .sdk-tabbar-tab:focus-visible { outline: 2px solid var(--tab-focus, var(--focus-ring)); outline-offset: -2px; }
+.sdk-tabbar .sdk-tabbar-tab:hover { border-color: transparent; background: color-mix(in srgb, var(--ink-neutral) 10%, transparent); color: var(--text-primary); }
+.sdk-tabbar .sdk-tabbar-tab:active { background: color-mix(in srgb, var(--ink-neutral) 16%, transparent); color: var(--text-primary); }
+.sdk-tabbar .sdk-tabbar-tab:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 
-/* Current: the neutral selected fill; the label and the icon in the accent mix. */
-.sdk-tabbar .sdk-tabbar-tab:is([aria-current="page"], .on, [aria-expanded="true"]) { --tab-focus: var(--tabbar-now); background: var(--fill-selected); color: var(--tabbar-now); }
-.sdk-tabbar .sdk-tabbar-tab:is([aria-current="page"], .on, [aria-expanded="true"]):hover { background: color-mix(in srgb, var(--fill-chosen) 38%, transparent); }
-.sdk-tabbar .sdk-tabbar-tab:is([aria-current="page"], .on, [aria-expanded="true"]):active { background: color-mix(in srgb, var(--fill-chosen) 46%, transparent); }
+/* Current: a soft neutral pill; the label and the icon in the text colour. */
+.sdk-tabbar .sdk-tabbar-tab:is([aria-current="page"], .on, [aria-expanded="true"]) { background: var(--tabbar-pill); color: var(--tabbar-now); }
+.sdk-tabbar .sdk-tabbar-tab:is([aria-current="page"], .on, [aria-expanded="true"]):hover { background: color-mix(in srgb, var(--ink-neutral) 18%, transparent); }
+.sdk-tabbar .sdk-tabbar-tab:is([aria-current="page"], .on, [aria-expanded="true"]):active { background: color-mix(in srgb, var(--ink-neutral) 24%, transparent); }
 .sdk-tabbar .sdk-tabbar-tab:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: default; pointer-events: none; }
 
-/* The call: Join's phone in the ok colour; Leave the readable red; Online on the call in the ok colour, red while the mic is live. */
+/* The call: its phone in the ok colour while others or I are on it, red while my microphone is live; Leave the readable red. */
 .sdk-tabbar .sdk-tabbar-tab[data-role="join"] { --tab-glyph: var(--tabbar-join); }
 .sdk-tabbar .sdk-tabbar-tab[data-role="leave"] { --tab-fg: var(--tabbar-leave); }
 .sdk-tabbar .sdk-tabbar-tab.in-call { --tab-glyph: var(--tabbar-join); }
 .sdk-tabbar .sdk-tabbar-tab.in-call[data-mic="live"] { --tab-glyph: var(--tabbar-leave); }
 
 /* The count: the Chips micro count (.sdk-badge-micro, its look is the Chips block's), placed at the icon box's top right corner,
-   the same on every tab. Shown in a tab even where a page hides it otherwise (Online's count wider than a phone). */
+   the same on every tab. */
 .sdk-tabbar .sdk-tabbar-tab .sdk-badge-micro { display: inline-flex; left: auto; }
 .sdk-tabbar .sdk-tabbar-tab .sdk-badge-micro:empty { display: none; }
 .sdk-tabbar .sdk-tabbar-glyph > .sdk-badge-micro { top: var(--tabbar-badge-top); right: var(--tabbar-badge-right); }
@@ -8591,6 +8599,10 @@ progress.sdk-progress::-moz-progress-bar { background: var(--pg-fill); border-ra
                  Cancel (.sdk-bottom-sheet-foot) pinned at the foot with the safe area under it. A tap outside, a swipe down and Cancel all
                  close it; Cancel stays (decision 19). It stops under the top bar (decision 20); .sdk-bottom-sheet-long puts a hairline
                  under the title and over the foot for a list that scrolls. A question is .sdk-bottom-sheet-text with two buttons in the foot.
+                 The page opens one with public/bottom-sheet.js (openBottomSheet). .sdk-bottom-sheet-tiles is a list of tools as tiles, four
+                 across: .sdk-bottom-sheet-tile, a 24px icon (.sdk-bottom-sheet-glyph, with the Chips micro count at its corner) over its
+                 name (.sdk-bottom-sheet-tile-label, two lines at most), at least 64px high; the one shown is aria-current, the call's icon is
+                 data-call="on" (the ok colour) or "live" (the readable red). Under a Menus family heading (.sdk-menu-heading).
    Colours are roles, radii --radius-* tokens, insets env(safe-area-inset-*, 0px) (decision 14). No coloured edge (design-theme rule 8). */
 /* phone:start */
 :root {
@@ -8684,6 +8696,43 @@ dialog.sdk-bottom-sheet:not([open]) { display: none; }
   list-style: none;
 }
 .sdk-bottom-sheet-list > .sdk-menu-item { font-size: var(--text-16); }
+.sdk-bottom-sheet-list > :is(.sdk-menu-heading, .sdk-menu-sep) { flex: none; }
+.sdk-bottom-sheet-list > .sdk-menu-heading:not(:first-child) { margin-top: var(--space-2); }
+
+/* What leads a row that may be a space's mark (28px): one width, so the names line up. */
+.sdk-bottom-sheet-list > .sdk-menu-item > .sdk-bottom-sheet-mark { display: inline-flex; flex: none; justify-content: center; width: 28px; }
+
+/* Tools as tiles, four across. */
+.sdk-bottom-sheet-tiles { display: grid; flex: none; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-1); }
+.sdk-bottom-sheet-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 64px;
+  margin: 0;
+  padding: var(--space-2) var(--space-0);
+  border: 1px solid transparent;
+  border-radius: var(--radius-medium);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--text-12);
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.sdk-bottom-sheet-tile:hover { background: var(--menu-hover); }
+.sdk-bottom-sheet-tile:active { background: var(--menu-press); }
+.sdk-bottom-sheet-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.sdk-bottom-sheet-tile[aria-current="page"] { background: var(--tabbar-pill); }
+.sdk-bottom-sheet-glyph { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; font-size: var(--icon-20); }
+.sdk-bottom-sheet-glyph > .sdk-badge-micro { top: -4px; right: -8px; }
+.sdk-bottom-sheet-tile[data-call="on"] > .sdk-bottom-sheet-glyph { color: var(--status-ok-text); }
+.sdk-bottom-sheet-tile[data-call="live"] > .sdk-bottom-sheet-glyph { color: var(--status-danger-text); }
+.sdk-bottom-sheet-tile-label { display: -webkit-box; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sdk-bottom-sheet-text { flex: none; margin: 0; padding: 0 var(--space-3) var(--space-2); color: var(--text-muted); }
 .sdk-bottom-sheet-foot {
   display: flex;

@@ -237,7 +237,7 @@ try {
 
   // Joining on entry (a stand-in call: no microphone is ever asked for; getUserMedia is counted).
   const gum = `window.__gum = 0; try { const md = navigator.mediaDevices; if (md) md.getUserMedia = async () => { window.__gum++; throw new DOMException('none here', 'NotFoundError'); }; } catch (e) {}`;
-  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), noticed: !!document.querySelector('.sdk-toast [data-toast-action="join"]'), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), tapBtn: (() => { const b = ['join-call', 'call-start'].map((id) => document.getElementById(id)).find((x) => x && x.getClientRects().length); return b ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
+  const inCall = (tab) => tab.eval(`(() => ({ gum: window.__gum, on: document.getElementById('hangup').classList.contains('danger'), micOff: document.getElementById('mic').classList.contains('off'), asked: /won't turn on sound or your microphone until you tap/.test(document.body.textContent), noticed: !!document.querySelector('.sdk-toast [data-toast-action="join"]'), toastBtn: (() => { const b = document.querySelector('.sdk-toast [data-toast-action="join"]'); return b ? b.textContent.trim() : ''; })(), toastFirst: (() => { const t = document.querySelector('.sdk-toast'); const f = t && t.querySelector('button'); return f ? f.dataset.toastAction || '' : ''; })(), tapBtn: (() => { const b = ['join-call', 'call-start', 'no-call-join'].map((id) => document.getElementById(id)).find((x) => x && x.getClientRects().length); return b ? b.textContent.replace(/\\s+/g, ' ').trim() : ''; })() }))()`);
   // Where a button is on screen, it and the line under it say it; the notice is only for where none is (the column folded).
   await test('joining on entry where the browser needs a tap: Join call shows with the why under it, no notice, one tap joins with no microphone asked for', async () => {
     for (const width of [1280, 390]) {
@@ -250,7 +250,7 @@ try {
       assert.equal(s.noticed, false, `no notice beside the button at ${width}: ${JSON.stringify(s)}`);
       assert.equal(s.asked, true, 'the line under the button says why: ' + JSON.stringify(s));
       assert.equal(s.gum, 0);
-      await tab.click(width === 1280 ? '#call-start' : '#join-call'); // a Gaming space opens on the Conference: its large button; a phone's tab
+      await tab.click(width === 1280 ? '#call-start' : '#no-call-join'); // a Gaming space opens on the Conference: its large button; a phone's own
       await sleep(1500);
       s = await inCall(tab);
       assert.equal(s.on, true, `in the call after the tap: ${JSON.stringify(s)}`);

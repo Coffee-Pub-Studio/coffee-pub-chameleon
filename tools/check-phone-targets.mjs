@@ -113,7 +113,7 @@ SCREENS.push({ id: 'a workspace picked from the Dashboard at 390', as: 'mia', ur
 // The Conference is the call on a phone (plan-workspaces.md, step 7): picked from the drawer while the chat shows, and by
 // Continue on the Dashboard, the call shows and not the chat.
 const PICK_CONFERENCE = [{ click: '#nav-toggle' }, { wait: '#space-nav-card-menu' }, { sleep: 600 }, { click: '#layout-tabs > [data-layout-tab="conference"]' }, { sleep: 900 }];
-const TO_CHAT = [{ click: '.sdk-tabbar-tab', text: 'Chat' }, { sleep: 600 }];
+const TO_CHAT = [{ click: '#subnav-more' }, { sleep: 400 }, { click: '.sdk-bottom-sheet-tile', text: 'Chat' }, { sleep: 600 }]; // not one of Travel's four: in More
 const AT_390 = { as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 390, call: true, specs: [] };
 SCREENS.push({ id: 'the Conference picked over the chat at 390', ...AT_390, steps: [{ sleep: 800 }, ...TO_CHAT, ...PICK_CONFERENCE] });
 SCREENS.push({ id: 'the left rail beside the Dashboard, a touch screen at 1000', as: 'mia', url: '/#join={trip}', wait: '#space-dashboard .sdk-dash-fold-head', space: true, width: 1000, rail: true, steps: [{ sleep: 800 }], specs: [] });
