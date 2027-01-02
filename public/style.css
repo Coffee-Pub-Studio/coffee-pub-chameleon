@@ -7018,8 +7018,9 @@ body.chat-window {
 }
 
 /* Get started (public/get-started.js, GitHub #2270 and #2298): the shared panel with the picture at its head (the title and the steps bar
-   beside it, under it where there is no room) and a joined list of rows, or two lists side by side for an owner. A done or skipped row is
-   one quiet line. The card and each list measure themselves, so the left nav's width does not matter. */
+   beside it, under it where there is no room) and its groups one under another, each a joined list of rows at the card's width, read down
+   one column and then the next: two columns where each has 360px, else one. A done or skipped row is one quiet line. The card and each row
+   measure themselves, so the left nav's width does not matter. */
 .sdk-panel.get-started {
   position: relative;
   display: block;
@@ -7091,18 +7092,6 @@ body.chat-window {
   padding: var(--pad-panel);
 }
 
-.get-started-groups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-  align-items: start;
-  gap: var(--space-3);
-}
-
-/* The groups stand beside each other: no space above the second as in a list of groups. */
-.get-started-groups > .sdk-list-group + .sdk-list-group {
-  margin-top: 0;
-}
-
 .get-started .sdk-group-head {
   min-height: 26px;
   padding-bottom: var(--space-2);
@@ -7112,12 +7101,39 @@ body.chat-window {
   text-transform: none;
 }
 
+/* Each group's list is read down one column and then the next. Two columns where each has 360px (the card less its padding), each as tall
+   as its own rows, so a Start row stretches nothing beside it; a group of one row takes the whole width. */
 .get-started .sdk-list {
-  container: get-started-list / inline-size;
+  position: relative;
+  display: block;
 }
 
+@container get-started (min-width: 756px) {
+  .get-started .sdk-list:has(> li + li) {
+    columns: 2;
+    column-gap: 0;
+  }
+
+  /* The line between them, over the rows: a column rule is painted under them. */
+  .get-started .sdk-list:has(> li + li)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: 50%;
+    z-index: 1;
+    width: 1px;
+    background: var(--edge-hairline);
+  }
+}
+
+/* The line above a row is a shadow, not a border: at the head of either column it falls outside the box and is cut, so none doubles. */
 .get-started .sdk-list > li {
+  container: get-started-list / inline-size;
+  break-inside: avoid;
+  position: relative; /* its line paints over the row above */
   overflow: hidden; /* a row that folds is cut at its own edge */
+  border-top: 0;
+  box-shadow: 0 -1px 0 var(--edge-hairline);
 }
 
 .get-started .sdk-row {
@@ -7147,6 +7163,11 @@ body.chat-window {
 
 .get-started .sdk-row-meta .btn-quiet {
   --btn-pad-x: var(--space-2);
+}
+
+/* Undo stands beside "Skipped" and adds no height to the quiet line. */
+.get-started .sdk-row[data-state="skipped"] .btn-quiet {
+  margin-block: calc(-1 * var(--space-1));
 }
 
 .get-started .sdk-row-meta > :is(.btn-primary, i) {
@@ -7217,7 +7238,7 @@ body.chat-window {
   }
 }
 
-/* A narrow list: Skip gets a line of its own, under the words, so a title is never squeezed. */
+/* A narrow row (a narrow card or column): Skip gets a line of its own, under the words, so a title is never squeezed. */
 @container get-started-list (max-width: 430px) {
   .sdk-row[data-state="open"]:has(.btn-quiet) {
     flex-wrap: wrap;
