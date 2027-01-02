@@ -209,16 +209,16 @@ else {
 
         // The bar floats: everything shown runs to the end of the screen behind it, with no status line, and its last line, the composer
         // and whatever stands on a module's foot are clear of it.
-        const foot = (end) => p.tab.eval(`(() => { const bar = document.getElementById('subnav').getBoundingClientRect().top; const out = { bar, work: Math.round(document.getElementById('work').getBoundingClientRect().bottom), status: [...document.querySelectorAll('.mf-status')].filter((e) => e.getClientRects().length).length, room: null, foot: [] };
+        const foot = (end) => p.tab.eval(`(() => { const bar = document.getElementById('subnav').getBoundingClientRect().top; const out = { bar, work: Math.round(document.getElementById('work').getBoundingClientRect().bottom), status: [...document.querySelectorAll('.mf-status')].filter((e) => e.getClientRects().length).length, gap: null, foot: [] };
           const walk = (r, dy) => { for (const e of r.querySelectorAll('*')) { if (!e.getClientRects().length && e.tagName !== 'IFRAME') continue;
-            if (${end} && e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 200 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = 1e6; const last = [...e.querySelectorAll('button, p, span, article, h2, h3')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().height); if (last.length) out.room = Math.round(bar - dy - Math.max(...last.map((x) => x.getBoundingClientRect().bottom))); }
+            if (${end} && e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 200 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = 1e6; const last = [...e.querySelectorAll('button, p, span, article, h2, h3')].filter((x) => x.getClientRects().length && x.getBoundingClientRect().height); if (last.length) out.gap = Math.round(bar - dy - Math.max(...last.map((x) => x.getBoundingClientRect().bottom))); }
             if (e.hasAttribute('data-foot-test')) out.foot.push(Math.round(bar - dy - e.getBoundingClientRect().bottom));
             if (e.shadowRoot) walk(e.shadowRoot, dy); if (e.tagName === 'IFRAME' && e.contentDocument && e.getClientRects().length) walk(e.contentDocument, dy + e.getBoundingClientRect().top); } };
           walk(document, 0); return out; })()`);
         for (const name of ['Calendar', 'Maps', 'Budget', 'Itinerary']) {
           await p.go(name);
           const f = await foot(true);
-          expect(f.work === 844 && f.status === 0 && f.room !== null && f.room >= 0, `${name}: to the end of the screen behind the bar, its last line clear of it`, f);
+          expect(f.work === 844 && f.status === 0 && f.gap !== null && f.gap >= 0, `${name}: to the end of the screen behind the bar, its last line clear of it`, f);
         }
         await p.go('Budget');
         await p.tab.eval(`(() => { const slot = document.querySelector('.module[data-module="budget"] .module-holder').shadowRoot.querySelector('.sdk-slot'); slot.insertAdjacentHTML('beforeend', '<footer data-foot-test style="flex:none;height:40px">A bar on the foot</footer><div data-foot-test style="position:absolute;right:8px;bottom:8px;width:40px;height:40px"></div>'); return 0; })()`);

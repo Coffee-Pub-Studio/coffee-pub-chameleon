@@ -489,7 +489,7 @@ test('the phone\'s tab bar is drawn: fitBar() folds on a phone too, every tab on
   assert.match(css, /body\.in-space \.subnav\.sdk-tabbar \{\n\s*display: flex;/, 'the space bar is a row of tabs on a phone');
   assert.match(css, /body\.in-space \.sdk-tabbar #subnav-more \{\n\s*order: 1;[\s\S]*?body\.in-space \.sdk-tabbar #rejoin-call \{\n\s*order: 2;[\s\S]*?body\.in-space \.sdk-tabbar #leave-space \{\n\s*order: 3;/, 'the module tabs, More, then an aside\'s Back, and Leave at the right end');
   assert.match(look, /\.sdk-tabbar \{[^}]*margin: [^;]*var\(--tabbar-under\)[^;]*;[^}]*border-radius: var\(--radius-round\);/, 'the bar floats: rounded, clear of the phone\'s own insets');
-  assert.match(look, /--tabbar-under: max\(var\(--space-2\), env\(safe-area-inset-bottom, 0px\)\);/, 'its room under it is the phone\'s own inset, at least 8px');
+  assert.match(look, /--tabbar-under: max\(var\(--space-2\), env\(safe-area-inset-bottom, 0px\)\);/, 'its gap under it is the phone\'s own inset, at least 8px');
   assert.match(css, /\.subnav \.sdk-tabbar-label \{\n\s*display: none;/, 'their short words only in the tab bar');
   assert.match(css, /body\.in-space\.popout \.subnav \{\n\s*flex: 0 0 100%;\n\s*min-width: 0;/, 'a narrow pop-out\'s bar is its own row, never wider than the window');
   assert.match(css, /body\.in-space\.popout \.subnav > \.nav-left,\n\s*body\.in-space\.popout \.subnav > \.nav-right \{\n\s*margin: 0;\n\s*padding: 0;/, 'the header\'s zone padding and edge margins (.topbar .nav-left, .nav-right) are not the pop-out tab bar\'s');
