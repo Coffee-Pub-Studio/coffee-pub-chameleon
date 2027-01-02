@@ -1,7 +1,7 @@
 // The call page: players see and hear each other.
 import { Room, RoomEvent, Track, createLocalTracks } from '/lib/livekit-client.esm.mjs';
 import { callAddressProblem, callConnectProblem } from '/call-errors.js';
-import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk, waitingMentions, seeMentions, pickSpace, showAllSpaces } from '/brand.js';
+import { loadBranding, api, noticeToast, showNote, actionToast, undoToast, renderTopbar, setTopbarLocation, setPresentSpace, setInSpace, setMenuNote, noticesWaiting, openNoticesFrom, closeNavMenu, openSwitcher as openSpaceSwitcher, openDestination, destinationsNow, refreshNotices, iconClasses, spaceCrumbIcon, hasOwnerRights, word, envWord, verb, applyWords, followTheme, getIcons, setSpaceLook, clearSpaceLook, openAsk, waitingMentions, seeMentions, pickSpace, showAllSpaces } from '/brand.js';
 import { anchorSegments, layoutTabs, layoutIconChoices, pageOpens, isHere, asidePlaceholder, mayMakeSpace, readOpenAddress } from '/primary-nav.js';
 import { createSpaceNav, menuCaretHtml } from '/space-nav.js';
 import { menuMoreHtml } from '/space-card.js';
@@ -32,6 +32,8 @@ import { initToday, refreshToday, markSpaceSeen, markSpaceLeft, paceStatus, late
 import { createSpaceDashboard } from '/space-dashboard.js';
 import { nav } from '/nav-bar.js';
 import { openPhoneMore } from '/phone-more.js';
+import { createPhoneBars } from '/phone-bars.js';
+import { createPhoneDock } from '/phone-dock.js';
 import { keepArranged } from '/chat-list.js';
 import { EVERYONE, createMentionPicker, highlightMentions, namedIn, waitingWords } from '/mentions.js';
 import { editOffer, quoteButton, createChatAbout, createLatest, jumpTo } from '/chat-about.js';
@@ -179,7 +181,10 @@ function placeSubnav() {
   else document.body.appendChild(subnav);
   if (popped) nav.draw('primary'); // the header's phone menu follows that window too
   syncSpaceNav(); // the left nav: drawn wider than a phone only
+  syncPhoneRows();
 }
+// Set further down with the phone's one top row; nothing to draw before that.
+let syncPhoneRows = () => {};
 // Set further down, once Join the call and Online exist (the column section); nothing to place before that.
 let placeColumnTools = () => {};
 // Set further down with the status strip (the phase chip's section); nothing to place before that.
@@ -1735,9 +1740,11 @@ const canvas = createCanvas({
   // A composite's page (the Calendar and Map tabs' too) gets the handoff a page over the call gets, and its links home
   // stay in this page (overlayParams, below).
   frameParams: () => (guestMode ? new URLSearchParams() : overlayParams()),
-  onTabs: () => { paintCallTab(); readChatInSight(); }, // the phone's tabs are new: the Call says whether I am on it, and Chat shown is read
+  onTabs: () => { paintCallTab(); readChatInSight(); syncPhoneRows(); }, // the phone's tabs are new: the Call says whether I am on it, and Chat shown is read
   phoneBar: () => (Array.isArray(spaceLook?.look.phone?.bar) ? spaceLook.look.phone.bar : null), // the space's own four, its template's
   onModule: () => noteLooked(),
+  onPhoneScroll: (el, r) => phoneBars.report(el, r),
+  onPhoneTools: () => syncPhoneRows(),
   // A module made for a bigger screen, reached on a phone (plan-phone-app.md, step 4): its own page over the space, which shows the
   // host's card (module.js) with its link, never the module squeezed; Back closes it onto the space.
   onBiggerScreen: (m, ref) => {
@@ -2163,19 +2170,70 @@ paintCallTab = () => {
 function openMore(opener, { tabs, tools }) {
   const here = currentSpace?.id;
   whoHere.refresh();
+  const row = oneRowMore(opener);
   openPhoneMore({
+    module: row.module || null,
     opener,
     title: spaceName,
     tabs: tabs.map((t) => (t.key === 'builtin:conference' ? { ...t, people: liveOthersOnCall().length } : t)),
     who: whoHere.count ? { count: whoHere.count, title: whoHere.title(), list: () => whoHere.listNow() } : null,
     spaces: spaceDrawerShown() && leftColumn ? leftColumn.spaces().filter((s) => s.id !== here) : null,
-    actions: tools,
+    actions: [...(row.actions || []), ...tools],
     words: { otherSpaces: `Other ${word('space', { many: true })}`, allSpaces: `All ${word('space', { many: true })}` },
     onSpace: (id) => pickSpace(id),
     onAllSpaces: () => showAllSpaces(),
   });
 }
-nav.setPhoneMore({ four: () => Boolean(currentSpace) && !inAside(), open: openMore });
+nav.setPhoneMore({ four: () => Boolean(currentSpace) && !inAside(), open: openMore, waiting: () => (oneRowNow() ? noticesWaiting() : 0) });
+document.addEventListener('app:unread', () => { if (oneRowNow()) nav.draw('secondary'); }); // the notices' count is on More there
+
+// --- the phone's one top row (GitHub #2362) ---
+// A module that asks for it (host.screen.oneRow) has one row over it on a phone: the menu button with the space's name and the phase in
+// small words, and Search. Its title, tools and status line are not drawn (style.css, .phone-one-row): its views and its "+" are the
+// buttons over the bar (phone-dock.js) and the rest is in More, with what left the top bar. Only its own view on this page's canvas:
+// not under the Dashboard, a page over the space or Set up, and not where the top row has no menu button with the name (a guest).
+const overlayFrame = $('page-overlay-frame');
+const phoneDock = createPhoneDock(subnav);
+const phoneBars = createPhoneBars({ top: topbarEl, area: spaceBodyEl, foot: subnav, over: phoneDock.el, wanted: (el) => oneRowNow()?.el === el });
+function oneRowNow() {
+  if (!spaceDrawerShown() || settingUp || dashShown || !overlayFrame.hidden || topbarEl.ownerDocument !== document || !document.body.classList.contains('in-space')) return null;
+  const m = canvas.shownModule();
+  return m?.oneRow && m.el.getClientRects().length ? m : null;
+}
+new ResizeObserver(() => syncPhoneRows()).observe(canvasEl); // its size goes when the Dashboard or Home is shown in its place, and comes back
+new MutationObserver(() => syncPhoneRows()).observe(overlayFrame, { attributeFilter: ['hidden'] });
+// The phase in a few words: "Pre-Trip, 3 of 5"; side by side, the chip's own ("Phases, 12 of 30 done").
+function phaseNote() {
+  if (statusStrip.hidden) return '';
+  const words = (c) => phaseChip.querySelector(c).textContent.trim();
+  return [words('.sdk-strip-sentence'), words('.sdk-strip-of').replace(/^Phase (?=\d)/, '')].filter(Boolean).join(', ');
+}
+syncPhoneRows = () => {
+  const m = oneRowNow();
+  if (!m) phoneBars.show({ now: true });
+  const was = document.body.classList.contains('phone-one-row');
+  document.body.classList.toggle('phone-one-row', Boolean(m));
+  setMenuNote(m ? phaseNote() : '');
+  phoneDock.draw(m ? m.frame.tools() : null, { find: () => m.frame.openFinding() });
+  if (was !== Boolean(m)) nav.draw('secondary'); // More's count holds the notices only then
+};
+// What left the screen, for More: the module's status line, and with one top row its own actions first, then the phases, the notices, and light or dark.
+function oneRowMore(opener) {
+  const m = oneRowNow();
+  if (!m) { const at = canvas.shownModule(); return at?.el.getClientRects().length ? { module: { title: at.name, note: at.frame.statusWords(), items: [] } } : {}; }
+  const t = m.frame.tools();
+  const count = noticesWaiting();
+  const light = topbarEl.querySelector('#theme-mode-button');
+  return {
+    module: { title: m.name, note: [t.note, m.frame.statusWords()].filter(Boolean).join(' · '), items: t.items },
+    actions: [
+      ...(phaseNote() ? [{ icon: 'timeline', label: 'Phases', hint: phaseNote(), pick: () => openPhaseSheetFrom(opener) }] : []),
+      { icon: 'bell', label: 'Notifications', hint: count ? `${count} new` : '', pick: () => openNoticesFrom(opener) },
+      ...(light ? [{ icon: light.querySelector('i').classList.contains('fa-sun') ? 'sun' : 'moon', label: light.getAttribute('aria-label'), pick: () => light.click() }] : []),
+    ],
+  };
+}
+// --- end the phone's one top row ---
 // With the workspaces in the left nav (their faces say who is where) Who is here is back in the top bar all the same
 // (plan-left-nav-layout.md, decision 1, which changes plan-workspaces.md decision 47); a phone has it in More.
 const whoHereTopWanted = () => Boolean(currentSpace) && !viewingHome && entered && !phoneWidth();
@@ -3389,6 +3447,7 @@ function writeLabel(label, pace = null) {
   phaseChip.querySelector('.sdk-strip-of').textContent = label.of;
   phaseChip.querySelector('.sdk-strip-sentence').textContent = label.name;
   paintPace(phaseChip.querySelector('.sdk-strip-pace'), pace);
+  syncPhoneRows(); // the phone's one top row says it too
 }
 // A pace's status label (.sdk-status with its tone, words always beside it), or hidden when there is none.
 function paintPace(el, pace) {

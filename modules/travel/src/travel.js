@@ -32,6 +32,7 @@
   /*__LIB__*/
 
   const canEdit = host.can('edit');
+  host.screen.oneRow(); // on a phone: one top row, View and Add over the bar, the bars away while the trip is scrolled (GitHub #2362)
   const plan = createPlan(host);
   // A linked object changed or was deleted: ask again, so the plan shows the current one without a reload.
   if (host.objects && host.objects.onChange) host.objects.onChange(() => { plan.refreshSummaries().catch(() => {}); });

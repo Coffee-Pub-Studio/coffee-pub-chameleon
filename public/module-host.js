@@ -589,6 +589,7 @@ document.addEventListener('app:theme', () => {
 // The screen changed (a resize, a turn, a mouse plugged in, the app installed): every module hears the SDK's 'screen' event with
 // the five facts of host.screen, read from this page by the SDK's own rule (window.hostScreen, public/sdk/host.js). One watch for
 // the page, started with the first module mounted.
+const footOf = (el) => parseFloat(getComputedStyle(el).getPropertyValue('--phone-foot')) || 0;
 const screenNow = () => (window.hostScreen ? window.hostScreen.read() : null);
 let screenWatched = false;
 function watchScreenOnce() {
@@ -1742,7 +1743,7 @@ function cleanShareWords(w) {
 // window); the calls answer true. Wherever a module is drawn the host draws its bands; only a destination's part (no
 // header, toolbar, add or status given) answers false. `module.content` is the manifest's ("flush" or nothing). Returns
 // { destroy, send, deliver }. The module hears the same names the server uses (plan-names step 5c).
-export function mountModule({ module, frame = null, container = null, scope = 'environment', spaceId = null, guestToken = null, entry, onTitle, onResize, chrome = null, onOpenRef = null, onOpenPage = null, onOpenModule = null, onChatAsk = null, onChatAttach = null, keyed = null, destination = null, onAdd = null, onStatus = null, onHeader = null, onToolbarItems = null, lift = true, onLift = null, liftUp = null, onChanges = null }) {
+export function mountModule({ module, frame = null, container = null, scope = 'environment', spaceId = null, guestToken = null, entry, onTitle, onResize, chrome = null, onOpenRef = null, onOpenPage = null, onOpenModule = null, onChatAsk = null, onChatAttach = null, keyed = null, destination = null, onAdd = null, onStatus = null, onHeader = null, onToolbarItems = null, lift = true, onLift = null, liftUp = null, onChanges = null, onPhoneScroll = null, onOneRow = null }) {
   const base = `/api/modules/${encodeURIComponent(module.id)}`;
   let contextInfo = null;
   // A keyed page (public/keyed.js): the module's page about one person, opened with the access key and no
@@ -2048,6 +2049,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
         // Facts about the environment (host.environment): the picture map, { file, minZoom, maxZoom, tileType }, or null.
         environment: (toldFacts = environmentFacts(contextInfo)),
         theme: readTheme(),
+        foot: footNow(), // how much of its foot a phone's bar takes; a frame does not inherit --phone-foot, so it is told (watchFoot in host.js)
         // host.screen: the top page's width class and input (public/sdk/host.js screenFacts, the one rule); each change after it is
         // the 'screen' event. A frame cannot read the top page, so it is told.
         screen: screenNow(),
@@ -3124,6 +3126,18 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       if (onResize) onResize(size || {});
       return true;
     },
+    // One top row on a phone (host.screen.oneRow): the page draws the module's bands as its own buttons (space.js, syncPhoneRows).
+    async 'phone.oneRow'({ on }) {
+      if (!onOneRow) return false;
+      onOneRow(on === true);
+      return true;
+    },
+    // That module's scrolling, for the page's bars to step aside (public/phone-bars.js).
+    async 'bars.scroll'({ way, y, rest }) {
+      if (!onPhoneScroll || !['down', 'up', 'top', 'stay'].includes(way) || !(y >= 0) || !(rest >= 0)) return false;
+      onPhoneScroll({ way, y: Number(y), rest: Number(rest) });
+      return true;
+    },
     // An editor window (host.ui.editor) in a sandboxed frame: the <dialog>'s top layer is the frame's own, so the SDK
     // asks for the frame itself to be lifted over the canvas while the editor is open, and put back when it closes.
     // Answers { lifted: true, phone } when lifted, else false: a module in the page needs nothing (its dialog is in the
@@ -3233,6 +3247,8 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
   mounted.add(mine);
   watchScreenOnce();
   const inPage = { module: module.id, el: mine.frame };
+  let footWatch = null;
+  const footNow = () => (mine.frame?.isConnected ? footOf(mine.frame) : 0);
   thisPage.open.add(inPage);
   // A destination's part hears the page's state on each change (the hello carried it as it was then).
   const leaveDestination = destination ? destination.hub.join(destination.part, (state) => deliver('destination', state)) : () => {};
@@ -3389,6 +3405,9 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
       },
     });
     guard.run();
+    let told = null;
+    footWatch = new ResizeObserver(() => { const px = footNow(); if (px !== told) send('foot', (told = px)); });
+    footWatch.observe(frame);
   } else {
     // The page's start: a file the server refuses for an old version starts the module again once with the current one, quietly;
     // any other failure is a note with Try again (and Reload after a second failure), never the address or the status.
@@ -3479,6 +3498,7 @@ export function mountModule({ module, frame = null, container = null, scope = 'e
     lift: (open, size) => (!pageMode ? liftFrame(Boolean(open), size) : false),
     destroy() {
       if (!pageMode) releaseLift();
+      footWatch?.disconnect();
       dropSheets();
       printOwnEnd();
       if (!pageMode) hostWin.removeEventListener('message', onMessage);

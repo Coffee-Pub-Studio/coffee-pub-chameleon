@@ -258,6 +258,11 @@ body.dest-no-webgl:not(.dest-has-tabs) .dest-side {
 }
 
 @media (max-width: 640px) {
+  /* The parts' tabs keep the foot clear themselves. */
+  .dest-has-tabs .dest-body {
+    --phone-foot: 0px;
+  }
+
   .dest-side {
     flex: 1;
   }
@@ -266,9 +271,10 @@ body.dest-no-webgl:not(.dest-has-tabs) .dest-side {
     display: flex;
     flex: none;
     align-items: stretch;
-    min-height: calc(var(--tabbar-h, 54px) + env(safe-area-inset-bottom));
+    --dest-tabs-under: max(env(safe-area-inset-bottom, 0px), var(--phone-foot, 0px)); /* on the Workspace the phone's bar floats over the foot */
+    min-height: calc(var(--tabbar-h, 54px) + var(--dest-tabs-under));
     box-sizing: border-box;
-    padding: 0 4px env(safe-area-inset-bottom);
+    padding: 0 4px var(--dest-tabs-under);
     background: var(--header-bg);
     border-top: 1px solid var(--border);
   }

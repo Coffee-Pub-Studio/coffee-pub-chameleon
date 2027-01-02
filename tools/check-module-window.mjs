@@ -34,6 +34,8 @@ const problems = [];
 for (const file of files) {
   const lines = fs.readFileSync(file, 'utf8').split('\n');
   lines.forEach((line, i) => {
+    // The one horizontal ellipsis: the phone bar's More tab, icon over label, as the approved bar draws it (GitHub #2362; the Tab bar family).
+    if (path.relative(root, file) === path.join('public', 'nav-bar.js') && /id: 'subnav-more'.*icon: 'ellipsis'/.test(line)) return;
     for (const { re, why } of WRONG) if (re.test(line)) problems.push(`${path.relative(root, file)}:${i + 1}: ${why}`);
     // A "..." trigger in markup must be the shared button (.sdk-icon-btn with btn-quiet and btn-small), or in a title bar the
     // module frame's own (.mf-icon-btn.mf-titlebar-btn, the band the Chat and the call share with every module). The call's
@@ -189,7 +191,7 @@ for (const id of EDITOR_MIGRATED) {
       for (const [name, token] of [['small', '--dlg-w-small'], ['large', '--dlg-w-browse']]) {
         if (!new RegExp(`iframe\\.module-editor-lifted\\.module-editor-lifted-${name}\\s*\\{\\s*--lift-w: var\\(${token}\\);\\s*\\}`).test(lift[0])) problems.push(`public/style.css: iframe.module-editor-lifted.module-editor-lifted-${name} must set --lift-w: var(${token})`);
       }
-      for (const need of ['.module-editor-backdrop', 'position: fixed', 'z-index: var(--z-dialog)', '@media (max-width: 640px)', 'height: 100dvh', 'prefers-reduced-motion', 'var(--scrim)', 'var(--shadow-3)']) {
+      for (const need of ['.module-editor-backdrop', 'position: fixed', 'z-index: var(--z-dialog)', '@media (max-width: 640px)', 'height: var(--screen-h)', 'prefers-reduced-motion', 'var(--scrim)', 'var(--shadow-3)']) {
         if (!lift[0].includes(need)) problems.push(`public/style.css: the lifted frame's rules must include "${need}"`);
       }
       if (/inset\s*:\s*0/.test(lift[0])) problems.push('public/style.css: the lifted frame must not use inset: 0 (top: 0 with height: 100dvh on a phone; see architecture-canvas.md)');

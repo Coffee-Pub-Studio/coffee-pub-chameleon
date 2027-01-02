@@ -140,7 +140,8 @@ test('chat-visibility beside chat-delete: made public, drawn by its time and cou
   const add = fnBody(space, 'function addEntry(entry, own = false) {');
   assert.match(add, /const el = messageEl\(entry, own\);\n\s*const last = placeMessage\(el\);/, 'placed by its time');
   assert.match(add, /chatInput\.arrived\(el, \{ own \}\);/, 'and marks the other view');
-  assert.match(add, /if \(!canvas\.builtinOpen\('chat'\) && !own && entry\.visibility !== 'private'\) \{\n\s*unread \+= 1;/, 'unread counts public messages from others');
+  assert.match(add, /if \(!own && entry\.visibility !== 'private' && !chatInSight\(\)\) \{\n\s*unread \+= 1;/, 'unread counts public messages from others');
+  assert.match(fnBody(space, 'function chatInSight() {'), /if \(!canvas\.builtinOpen\('chat'\) \|\| /, 'while the chat is closed, or open where the person does not see it');
   // placeMessage: before the first message that is later, else last.
   const place = fnBody(space, 'function placeMessage(el) {');
   assert.match(place, /\.find\(\(m\) => Number\(m\.dataset\.at\) > at\)/);
@@ -1138,7 +1139,7 @@ test('on a phone the shell follows the visual viewport, its top as well as its h
   assert.match(sync, /setProperty\('--app-top', `\$\{vv\?\.offsetTop \|\| 0\}px`\)/, 'the visible top (offsetTop)');
   assert.match(sync, /removeProperty\('--app-top'\)/, 'wider than a phone the top is not kept');
   assert.match(read('public/space.js'), /visualViewport\?\.addEventListener\('scroll', syncViewportHeight\)/, 'a pan is a scroll of the visual viewport, not a resize');
-  assert.match(css, /@media \(max-width: 640px\) \{\n  body\.in-space \{[^}]*top: var\(--app-top, 0px\);/, 'the phone shell sits at the visible top');
+  assert.match(css, /@media \(max-width: 640px\) \{\n(?:  \/\*[^*]*\*\/\n  html:has\(body\.in-space\) \{[^}]*\}\n\n)?  body\.in-space \{[^}]*top: var\(--app-top, 0px\);/, 'the phone shell sits at the visible top');
 });
 
 test('opened from the home screen, a visible height short by the status bar is not a keyboard: no band under the tab bar (#2363)', () => {

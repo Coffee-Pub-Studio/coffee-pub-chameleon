@@ -113,7 +113,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
 // element, drawn as the menu's last row. `frameParams()`: what a composite's page is handed besides its space (the same
 // handoff a page over the call gets: from=space and the space's name), so a link inside it that leads on to
 // another page keeps its way back.
-export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null, onModule = null, phoneBar = () => null } = {}) {
+export function createCanvas({ guestToken = null, guest = Boolean(guestToken), onChatAsk = null, onChatAttach = null, onNote = null, onMenu = null, noteEl = null, frameParams = null, onTabs = null, onPopBlocked = null, onOpening = null, onBiggerScreen = null, onModule = null, onPhoneScroll = null, onPhoneTools = null, phoneBar = () => null } = {}) {
   // The phone's tab bar (#modules-menu, `sdk-tabbar-tabs` while the window is a phone's width: space.js's placeSubnav):
   // a tab per module, the space's own four first (`phoneBar()`: its template's `phone.bar`), the rest in its More (nav-bar.js).
   // Wider than a phone the tab menu (openMenu, below) is the one place to show and hide modules: the page's shared menu
@@ -1761,6 +1761,7 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
       flush: true,
       content: holderEl,
       onAction: (e) => opened.get(m.id)?.mount?.bandEvent?.(e),
+      onTools: () => { if (opened.has(m.id)) onPhoneTools?.(); },
     });
     frame.el.dataset.moduleFrame = m.id;
     return frame;
@@ -1916,6 +1917,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
         if (snapping(m.id)) { const g = snapGrid(); settleSnap(m.id, mod.el, snapCell(g, b)); remember(m.id, { layout: 'user' }); return; }
         remember(m.id, { box: place(mod.el, b), layout: 'user' });
       },
+      onOneRow: (on) => { if (opened.get(m.id)?.mount !== mount) return; if (on) mod.frame.el.dataset.oneRow = ''; else delete mod.frame.el.dataset.oneRow; onPhoneTools?.(); },
+      onPhoneScroll: (r) => { const now = opened.get(m.id); if (now?.mount === mount && now.mode === 'dock') onPhoneScroll?.(now.frame.el, r); },
       // A sandboxed frame lifted over the canvas for its editor window (module-host.js, editor.lift) sits in its own
       // floating box's layer when floating: that box comes to the front so no other floating module draws over it.
       onLift: (open) => {
@@ -3629,6 +3632,8 @@ export function createCanvas({ guestToken = null, guest = Boolean(guestToken), o
     builtinMode: (id) => opened.get(id)?.mode || null,
     // The view being shown on a narrow canvas (a phone: the chat, a module or the conference), or null wider.
     shownView: () => (isNarrow() ? view : null),
+    // The module shown there: its frame's element, its name and frame, and whether it asks for one top row (host.screen.oneRow); else null.
+    shownModule: () => { const mod = isNarrow() ? opened.get(view) : null; return mod?.kind === 'module' && mod.mode === 'dock' && mod.frame ? { el: mod.frame.el, name: mod.m.name, frame: mod.frame, oneRow: mod.frame.el.dataset.oneRow !== undefined } : null; },
     // What the phone's tab bar lists, and in what order (the page's checks read them to hold the tab bar against phoneBarRows()).
     navList,
     phoneRows,

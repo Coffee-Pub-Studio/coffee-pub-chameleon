@@ -5923,6 +5923,13 @@ html.has-background .panel.login {
   display: none;
 }
 
+/* A phone's bar floats over the foot: the composer and the call's toolbar stand above it, their own surface running on behind it. */
+.canvas.narrow .chat-bar,
+.canvas.narrow .video-bar,
+.canvas.narrow > #canvas-empty {
+  padding-bottom: var(--phone-foot, 0px);
+}
+
 /* Something dragged over the chat, to send as a picture */
 .chat.drop .mod-content,
 .chat.drop .chat-bar {
@@ -6270,6 +6277,11 @@ iframe.module-editor-cover + .module-editor-close {
 }
 
 @media (max-width: 640px) {
+  /* Over the phone's bar: nothing takes its foot. */
+  .module-editor-lifted {
+    --phone-foot: 0px;
+  }
+
   iframe.module-editor-lifted {
     top: 0;
     left: 0;
@@ -6532,8 +6544,9 @@ body.chat-window {
    header, the canvas, and the space bar as a tab bar fixed to the bottom, one thumb away. Its look is the
    Tab bar family's (public/sdk/system.css, tabbar block: space.js gives the bar .sdk-tabbar); here is where it
    sits and the order of its tabs: the space's own four (canvas.js, its template's `phone.bar`) and More, which holds the
-   rest; in an aside Call, Chat, Back and Leave. It floats: a rounded bar with the page's colour around it, in the page's
-   column, so nothing is ever under it. The call toolbar sits directly above it.
+   rest; in an aside Call, Chat, Back and Leave. It floats over the page: whatever is shown runs to the end of the screen
+   behind it, and --phone-foot, how much of the foot it takes, is the room each of them keeps clear there: a module's through
+   the SDK (host.js, watchFoot), the Dashboard, the chat and the call here. The call toolbar sits directly above it.
    The page is pinned to the visible screen with position: fixed rather than a measured
    height, so a browser's own bottom bar (Chrome on an iPhone) can never cover the toolbar. */
 @media (max-width: 640px) {
@@ -6571,8 +6584,65 @@ body.chat-window {
     z-index: 20;
   }
 
+  body.in-space > .subnav.sdk-tabbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+  }
+
+  /* The bar with its margins. Not in a popped-out window, where it is the header's second row. */
+  body.in-space:has(> .subnav.sdk-tabbar) {
+    --tabbar-foot: calc(var(--tabbar-h) + var(--space-1) + var(--tabbar-under));
+    --phone-foot: var(--tabbar-foot);
+  }
+
+  /* A module's own status line, and the chat's while it has nothing to say, are not drawn: More says the module's. */
+  body.in-space > .space-body :is(.mf-docked > .mf-status, .chat-status:not(:has(.error, #chat-conn-text:not(:empty), #chat-note:not(:empty)))) {
+    display: none;
+  }
+
   body.in-space .subnav.sdk-tabbar {
     display: flex; /* the space bar's grid (two zones) is a row of tabs here */
+  }
+
+  /* One top row (GitHub #2362; space.js syncPhoneRows), while the module shown asks for it (host.screen.oneRow): the menu button with the
+     space's name and the phase in small words under it, and Search. The logo, light or dark, the bell and the phases' line leave the bar
+     (More has them), and the module's title, tools and status line are not drawn: its views and its "+" are the buttons over the tab bar
+     (.sdk-phone-dock), the rest is in More. Its tools' row comes back with Find and filter (.is-finding). */
+  body.in-space.phone-one-row > .topbar > :is(.nav-left, .sdk-strip),
+  body.in-space.phone-one-row > .topbar :is(.nav-bell, .nav-theme-mode),
+  body.in-space.phone-one-row .mf[data-one-row] > .mf-titlebar,
+  body.in-space.phone-one-row .mf[data-one-row]:not(.is-finding) > :is(.mf-toolbar, .mf-status) {
+    display: none;
+  }
+
+  body.in-space.phone-one-row > .topbar {
+    flex-wrap: nowrap;
+    border-bottom-color: transparent;
+    background: var(--bg);
+  }
+
+  body.in-space.phone-one-row > .topbar > .nav-toggle-named {
+    height: 52px;
+    gap: var(--space-3);
+  }
+
+  /* The View and Add buttons stand over the bar: their height and the gap under them. */
+  body.in-space.phone-one-row .mf[data-one-row] {
+    --phone-foot: calc(var(--tabbar-foot) + 52px + var(--space-2));
+  }
+
+  /* The bars away while that module is read (phone-bars.js measures, sets these and slides them): the top row up to a thin line,
+     the tab bar and the buttons over it off the foot. */
+  body.in-space.bars-away > .topbar {
+    position: relative; /* not sticky, which would hold it on the screen */
+    margin-top: calc(-1 * var(--bars-up));
+    border-bottom-color: var(--edge-hairline);
+  }
+
+  body.in-space.bars-away > .subnav.sdk-tabbar {
+    transform: translateY(var(--bars-slide));
   }
 
   /* Every tab is a child of the bar: the zones, the chooser and its list hold none of their own, so the tabs share the
@@ -11586,6 +11656,33 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
     white-space: nowrap;
     color: var(--header-text);
   }
+
+  /* The name over the small words under it (setMenuNav's `note`). */
+  .topbar > .nav-toggle-named > .nav-toggle-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .nav-toggle-words > .nav-toggle-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--header-text);
+    font-size: var(--text-18);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-title);
+  }
+
+  .nav-toggle-words > .nav-toggle-note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-size: var(--text-12);
+    line-height: var(--leading-title);
+  }
 }
 /* space-nav:end */
 
@@ -11641,7 +11738,7 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
 
 @media (max-width: 640px) {
   .space-dashboard {
-    padding: var(--space-4) max(var(--space-3), env(safe-area-inset-right, 0px)) var(--space-6) max(var(--space-3), env(safe-area-inset-left, 0px)); /* the foot's inset is the tab bar's */
+    padding: var(--space-4) max(var(--space-3), env(safe-area-inset-right, 0px)) calc(var(--space-6) + var(--phone-foot, 0px)) max(var(--space-3), env(safe-area-inset-left, 0px)); /* the foot's inset is the tab bar's */
   }
 }
 
