@@ -14,7 +14,7 @@ import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 import { profileEntries, seesUpdates, mayMakeSpace, hostConsoleUrl, switcherEntries, switchPick, bellState, destinationTools, spaceStatusWords } from '/primary-nav.js';
 
 // The words a person reads for each level and role (public/words.js), for every page that already imports from here.
-export { word, envWord, words, fill, applyWords, setWords, setSpaceLook, clearSpaceLook, hasSpaceLook, verb, verbs, setVerbs } from '/words.js';
+export { word, envWord, words, fill, applyWords, setWords, wordsFrom, setSpaceLook, clearSpaceLook, hasSpaceLook, verb, verbs, setVerbs } from '/words.js';
 // Light and dark (GitHub #62): the mode showing now, and a popped-out window following this page's look.
 export { themeMode, followTheme } from '/theme-mode.js';
 export { pickThemeMode };

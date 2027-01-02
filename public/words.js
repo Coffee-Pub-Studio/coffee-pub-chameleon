@@ -220,6 +220,18 @@ export function word(key, { many = false, cap = false, a = false } = {}) {
   return cap ? capital(text) : text;
 }
 
+// word() for a space the page is not in, from the `look.words` the server sent for it (GET /api/spaces/:id/look): the same call and
+// the same answer as word() would give inside it. Nothing is kept and the page's own words stay as they are.
+export function wordsFrom(set) {
+  const own = resolve(set);
+  return (key, { many = false, cap = false, a = false } = {}) => {
+    const w = own[key];
+    if (!w) throw new Error(`There is no word called ${key}.`);
+    const text = a ? w.a : many ? w.many : w.one;
+    return cap ? capital(text) : text;
+  };
+}
+
 // Fixed text with its level and role words as placeholders in their default form, each replaced by this environment's
 // word in the same form: {space}, {spaces}, {Space}, {Spaces}, {a space}, {A space} ({an aside}: either article reads the
 // word's own). A verb's key ({enter}) reads the verb. Anything else in braces is left as it is.

@@ -199,6 +199,44 @@ try {
     assert.deepEqual(mods, ['module.calendar.view', 'module.documents.view', 'module.openpad.view', 'module.polls.view', 'module.todo.view', 'module.travel.view', 'module.vault.download', 'module.vault.view', 'module.whiteboard.view'], 'and only what a module reads with, and downloading from the Vault; the Assistant is closed');
   });
 
+  // Configuration's People, New people join as and Join as, and a person's page, all send to these three routes. Only an owner and the
+  // admin may: the pages hide the switches from everyone else, and this is what holds when a request is made by hand.
+  await test('1. nobody but an owner and the admin sets a level, by any route the pages use', async () => {
+    const levelsNow = async () => Object.fromEntries(await Promise.all(['mona', 'mia', 'vera'].map(async (w) => [w, ok(await as(admin)('GET', `/api/users/${key[w]}`), w).user.spaces[B].level])));
+    const spaceNow = async () => { const s = ok(await as(admin)('GET', `/api/spaces/${B}`), 'B').space; return [s.joinAs, [...s.members].sort()]; };
+    assert.deepEqual(await levelsNow(), { mona: 'moderator', mia: 'member', vera: 'visitor' });
+    const added = ok(await as(admin)('POST', '/api/users', { login: 'nina', displayName: 'nina', role: 'member', password: 'memberpass1234' }), 'nina').user.key;
+    const asker = await signIn('nina');
+    ok(await as(admin)('PATCH', `/api/spaces/${B}`, { requestAccess: true }), 'B may be asked for');
+    ok(await as(asker)('POST', `/api/spaces/${B}/request`), 'nina asks');
+    const [request] = ok(await as(admin)('GET', `/api/spaces/${B}/access-requests`), 'who waits').requests;
+    assert.equal(request.kind, 'account');
+    const before = await spaceNow();
+    for (const who of ['mona', 'mia', 'vera', null]) { // the space's moderator, a member, a visitor, and nobody signed in
+      const send = as(who ? T[who] : undefined);
+      const refused = who ? [403] : [401, 403];
+      const no = async (method, url, body) => { const r = await send(method, url, body); assert.ok(refused.includes(r.status), `${who} ${method} ${url} ${JSON.stringify(body)}: ${r.status} ${r.text.slice(0, 160)}`); };
+      for (const whose of ['mona', 'mia', 'vera']) for (const value of ['moderator', 'member', 'visitor']) await no('PATCH', `/api/users/${key[whose]}/spaces/${B}`, { level: value });
+      await no('PATCH', `/api/users/${key.mia}/spaces/${B}`, { level: 'moderator', flags: {} });
+      for (const value of ['member', 'visitor']) await no('PATCH', `/api/spaces/${B}`, { joinAs: value });
+      await no('PATCH', `/api/spaces/${B}`, { members: [...before[1], added], levels: { [added]: 'moderator' } });
+      await no('GET', `/api/spaces/${B}/access-requests`);
+      await no('POST', `/api/spaces/${B}/access-requests/${request.id}`, { decision: 'approve', level: 'member' });
+    }
+    // A person's own preferences are theirs to change; a level sent along is never taken.
+    await as(T.vera)('PATCH', `/api/me/spaces/${B}`, { level: 'moderator', useDefaultImages: true });
+    assert.deepEqual([await levelsNow(), await spaceNow()], [{ mona: 'moderator', mia: 'member', vera: 'visitor' }, before], 'nothing changed');
+    // And an owner (not only the admin) may, by each.
+    const olive = as(T.olive);
+    ok(await olive('PATCH', `/api/users/${key.mia}/spaces/${B}`, { level: 'visitor' }), 'an owner sets a level');
+    ok(await olive('PATCH', `/api/users/${key.mia}/spaces/${B}`, { level: 'member' }), 'and puts it back');
+    ok(await olive('PATCH', `/api/spaces/${B}`, { joinAs: 'visitor' }), 'and what new people join as');
+    ok(await olive('POST', `/api/spaces/${B}/access-requests/${request.id}`, { decision: 'approve', level: 'member' }), 'and approves at a level');
+    assert.equal(ok(await as(admin)('GET', `/api/users/${added}`), 'nina').user.spaces[B].level, 'member', 'the level picked, not the usual one');
+    ok(await olive('PATCH', `/api/spaces/${B}`, { joinAs: 'member', requestAccess: false }), 'as it was');
+    ok(await as(admin)('DELETE', `/api/users/${added}`), 'nina goes');
+  });
+
   await test('1. host.people() gives each person\'s level in the space (the page host\'s own code, over the real presence answer)', async () => {
     const host = fs.readFileSync(path.join(ROOT, 'public', 'module-host.js'), 'utf8');
     const found = /\n {4}async people\(\) \{\n([\s\S]*?)\n {4}\},\n/.exec(host);

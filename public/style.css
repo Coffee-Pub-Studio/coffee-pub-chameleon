@@ -6399,6 +6399,8 @@ body.chat-window {
 .setup-waiting-who { flex: 1 1 10rem; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
 .setup-waiting-who .hint { margin: 0; }
 .setup-waiting-actions { display: flex; gap: 8px; }
+/* Join as takes a line of its own, and the buttons the one under it. */
+.setup-waiting-row > .setup-waiting-join { flex: 1 1 100%; margin: 0; }
 
 /* The whole card enters the space (GitHub #225): its one link's cover (.sdk-open); the hover fill and the focus outline are the card's (system.css). */
 .space-choice:has(> .space-choice-main .sdk-open) {
@@ -10373,6 +10375,22 @@ body.in-space .subnav > .nav-left:has(> .sdk-strip:not([hidden])) {
   border-radius: var(--radius-round);
   object-fit: cover;
   background: var(--bg-card);
+}
+
+/* The person's role, under their name: past the switch and the face, and a step in. It wraps when the words are long. */
+.setup-member-role {
+  padding: 0 var(--space-2) var(--space-2) calc(var(--space-9) * 2 + var(--space-1));
+}
+
+.setup-member-role > .mf-switch {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--field-h);
+  max-width: 100%;
+}
+
+.setup-member-role[hidden] {
+  display: none;
 }
 
 /* The invite and the guest link: actions, at once. The address takes its own line. */

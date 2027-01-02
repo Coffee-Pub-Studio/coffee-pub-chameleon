@@ -7,11 +7,12 @@ import { pickBackground } from '/background-picker.js';
 import '/slot-paste.js'; // paste a picture into any image slot
 import { confirmDialog } from '/confirm.js';
 import { copyOrShow } from '/prompt.js';
-import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, showWhoami, hasOwnerRights, isAdminAccount, roleLabel, word, applyWords, environmentName, maskPassword, spaceIconId, noticeToast } from '/brand.js';
+import { loadBranding, api, wireOverlayBack, renderTopbar, renderPageBar, showWhoami, hasOwnerRights, isAdminAccount, roleLabel, word, wordsFrom, applyWords, environmentName, maskPassword, spaceIconId, noticeToast } from '/brand.js';
 import { formatHotkey, comboFromEvent } from '/hotkeys.js';
 import { goToOutsidePage } from '/outside-page.js';
 import { mountEnrolment, mountDisable } from '/mfa-enrol.js';
-import { createSettingsPlace, pickSegment } from '/settings-place.js';
+import { createSettingsPlace, segmentedHtml, pickSegment } from '/settings-place.js';
+import { levelChoices, levelSays } from '/space-levels.js';
 import { PLACES_KEY, placeOn, readPlaceChoice } from '/space-nav.js';
 import { mountAgentPage, agentRow, worksText } from '/agent-page.js';
 import { mountAgentAdd, connectFirst } from '/agent-add.js';
@@ -30,6 +31,7 @@ let mfaBypass = false; // the server's admin lockout bypass applies to the signe
 let github = null;
 let githubApp = { on: false, why: '' };
 let spacesById = new Map(); // every space, for the per-space sections below
+const spaceWords = new Map(); // a space's id: word() in that space's own words, which its template may change (loadSpaceWords)
 // Your own Calendars tab's addresses, from GET /api/me/calendars (plan-space-calendars.md, section 4): { switches, reasons,
 // module, everything: { allowed, reason, on, made, readAt }, spaces: [{ id, name, icon, address: { ... } }], external }.
 let feed = null;
@@ -76,7 +78,7 @@ function imgUrl(slot) {
 async function reload() {
   if (editingKey) {
     user = (await api('GET', `/api/users/${editingKey}`)).user;
-    // An agent has no profile of its own (no password, link, two-step or moderator tick): its page is in Manage.
+    // An agent has no profile of its own (no password, link, two-step or role in a space): its page is in Manage.
     if (user.agent === true) { location.replace(`/admin#agent/${encodeURIComponent(user.key)}`); await new Promise(() => {}); }
   } else {
     const res = await api('GET', '/api/me');
@@ -262,15 +264,7 @@ function fillSpaceSection(section, space, spaceImages) {
   section.querySelector('[data-action="space-remove"]').hidden = !editing && spaceImages.joined?.by !== 'self';
 
   // Only an owner or the admin sets any of this, same as the images themselves.
-  for (const box of section.querySelectorAll('[data-level]')) {
-    box.checked = spaceImages.level === box.dataset.level;
-    box.disabled = !editing || hasOwnerRights(user);
-  }
-  section.querySelector('[data-permissions-hint]').textContent = hasOwnerRights(user)
-    ? `${user.hostAdmin ? 'The host admin' : isAdminAccount(user) ? 'The admin' : word('owner', { many: true, cap: true })} can do all of this in every ${word('space')}.`
-    : editing
-      ? `The ${word('moderator')} role's rights, in ${space.name} only.`
-      : `Set in Manage; the ${word('moderator')} role's rights here only.`;
+  fillLevel(section, space, spaceImages.level);
   const useDefault = spaceImages.useDefaultImages !== false;
   const useBox = section.querySelector('[data-use-default]');
   useBox.checked = useDefault;
@@ -295,6 +289,37 @@ function fillSpaceSection(section, space, spaceImages) {
   }
 }
 
+// The person's role in one space: a switch of the three levels in that space's own words, once those are read. An owner and the
+// admin can do everything everywhere, so they have a line and no switch; on your own profile it only shows which one you have.
+function fillLevel(section, space, level) {
+  const slot = section.querySelector('[data-level-slot]');
+  const label = section.querySelector('[data-level-label]');
+  const hint = section.querySelector('[data-level-hint]');
+  if (hasOwnerRights(user)) {
+    slot.replaceChildren();
+    hint.textContent = `${user.hostAdmin ? 'The host admin' : isAdminAccount(user) ? 'The admin' : word('owner', { many: true, cap: true })} can do everything in every ${word('space')}.`;
+    return;
+  }
+  const own = spaceWords.get(space.id);
+  if (!own) { hint.textContent = ''; return; }
+  label.id = `space-level-label-${space.id}`;
+  if (!slot.firstElementChild) {
+    slot.innerHTML = segmentedHtml({ id: `space-level-${space.id}`, labelledBy: label.id, choices: levelChoices(own), value: level });
+    if (!editingKey) for (const b of slot.querySelectorAll('button')) b.disabled = true;
+  }
+  pickSegment(slot.firstElementChild, level);
+  hint.textContent = `${levelSays(own, level)}${editingKey ? '' : ` Only ${word('owner', { many: true })} can change your role.`}`;
+}
+// Each space's own words. One that can't be read (closed for set up) reads the environment's.
+async function loadSpaceWords() {
+  const ids = Object.keys(user.spaces || {}).filter((id) => spacesById.has(id) && !spaceWords.has(id));
+  await Promise.all(ids.map(async (id) => {
+    const look = await api('GET', `/api/spaces/${encodeURIComponent(id)}/look`).then((r) => r.look, () => null);
+    spaceWords.set(id, look ? wordsFrom(look.words) : word);
+  }));
+  renderSpaceSections();
+}
+
 function renderSpaceSections() {
   const userSpaces = user.spaces || {};
   const keep = new Set(Object.keys(userSpaces));
@@ -314,10 +339,8 @@ function renderSpaceSections() {
 
 $('space-sections').addEventListener('change', (event) => {
   const changedId = event.target.closest('.space-section')?.dataset.space;
-  if (changedId && ((editingKey && event.target.dataset.level) || event.target.hasAttribute('data-use-default'))) {
-    const patch = event.target.dataset.level
-      ? { level: event.target.checked ? event.target.dataset.level : 'member' }
-      : { useDefaultImages: event.target.checked };
+  if (changedId && event.target.hasAttribute('data-use-default')) {
+    const patch = { useDefaultImages: event.target.checked };
     run(async () => {
       user = (await api('PATCH', editingKey ? `/api/users/${user.key}/spaces/${changedId}` : `/api/me/spaces/${changedId}`, patch)).user;
       render();
@@ -356,7 +379,27 @@ async function leaveOwnSpace(spaceId) {
   });
   if (left) noticeToast(`You left ${space.name}.`);
 }
+// A role picked for someone else: it goes at once, as the other things here do. A refusal puts the one they have back.
+let levelTurn = 0; // the last pick's number: an earlier answer that comes late draws nothing over it
+async function pickLevel(button) {
+  const group = button.closest('.mf-switch');
+  const spaceId = button.closest('.space-section').dataset.space;
+  if (!editingKey || button.disabled || button.getAttribute('aria-checked') === 'true') return;
+  pickSegment(group, button.dataset.value);
+  levelTurn += 1;
+  const turn = levelTurn;
+  await run(async () => {
+    try {
+      const answer = await api('PATCH', `/api/users/${user.key}/spaces/${spaceId}`, { level: button.dataset.value });
+      if (turn === levelTurn) user = answer.user;
+    } finally {
+      if (turn === levelTurn) render();
+    }
+  });
+}
 $('space-sections').addEventListener('click', async (event) => {
+  const part = event.target.closest('[data-level-slot] .mf-switch-btn');
+  if (part) { pickLevel(part); return; }
   const remove = event.target.closest('[data-action="space-remove"]');
   if (remove && !editingKey) return leaveOwnSpace(remove.closest('.space-section').dataset.space);
   if (remove) {
@@ -1151,7 +1194,8 @@ async function run(fn, statusEl) {
   try {
     await fn();
   } catch (err) {
-    sayField(statusEl, failure(err), true);
+    if (statusEl) sayField(statusEl, failure(err), true);
+    else say(failure(err), true); // no line of its own: the page's
   }
 }
 
@@ -1554,6 +1598,7 @@ async function init() {
   openAddress(location.hash.slice(1));
   // Notices are your own, and not for an account that can have no address (the host admin's, a demo person).
   if (!editingKey && !user.hostAdmin && !user.demo) mountProfileNotices().then(() => showSection('notices', true)).catch(() => {});
+  loadSpaceWords();
   loadThemeChoice();
   loadColumnPlaces();
   loadConnections();
