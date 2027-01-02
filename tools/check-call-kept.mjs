@@ -53,7 +53,7 @@ async function run(browser, S, size) {
     await waitForPage(tab, LOADED, { what: 'Profile over the call' });
   };
   try {
-    await driveScreen(tab, { id: 'kept', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', call: true, steps: [{ click: '#join-call' }] }, S.base, S.cookies, S.ctx);
+    await driveScreen(tab, { id: 'kept', as: 'admin', url: '/#join={trip}', wait: '[data-layout-tab][aria-label^="Working view,"]', call: true, steps: size > 640 ? [{ click: '#join-call' }] : [{ click: '#subnav-more' }, { sleep: 400 }, { click: '.sdk-bottom-sheet-tile', text: 'Call' }, { sleep: 400 }, { click: '#no-call-join' }] }, S.base, S.cookies, S.ctx);
     await waitForPage(tab, `document.querySelectorAll('.tile').length > 0`, { what: 'the call' });
     await tab.eval('window.__callKept = 1');
     await step('on the call', IN_SPACE);

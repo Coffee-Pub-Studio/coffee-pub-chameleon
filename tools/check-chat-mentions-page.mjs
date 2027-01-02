@@ -33,7 +33,7 @@ const HELP = `(() => { const $ = (id) => document.getElementById(id);
   window.__box = () => $('chat-input').value;
   window.__toasts = () => [...document.querySelectorAll('.sdk-toasts .sdk-toast')].map((t) => t.textContent.replace(/\\s+/g, ' ').trim());
   window.__badge = () => { const seen = (e) => e && !e.hidden && e.getClientRects().length; const rail = $('side-column-rail-unread'); if (seen(rail)) return [rail.textContent, $('side-column-rail-chat').getAttribute('aria-label')];
-    const tab = document.querySelector('.sdk-tabbar-tab[data-builtin="chat"]'); const b = tab?.querySelector('.sdk-badge-micro'); return seen(b) ? [b.textContent, tab.getAttribute('aria-label')] : null; };
+    const chat = document.querySelector('.sdk-tabbar-tab[data-builtin="chat"]'); const tab = chat?.getClientRects().length ? chat : $('subnav-more'); const b = tab?.querySelector('.sdk-badge-micro'); return seen(b) ? [b.textContent, tab.getAttribute('aria-label')] : null; };
   window.__top = () => { $('messages').scrollTop = 0; };
   return true; })()`;
 

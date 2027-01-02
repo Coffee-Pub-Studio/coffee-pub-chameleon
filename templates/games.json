@@ -192,5 +192,8 @@
     "joinOnEntry": true,
     "position": "top",
     "layout": "grid"
+  },
+  "phone": {
+    "bar": ["documents", "maps", "research", "calendar"]
   }
 }

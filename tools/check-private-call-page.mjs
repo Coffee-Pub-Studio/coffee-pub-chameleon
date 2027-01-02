@@ -97,11 +97,11 @@ async function main() {
       expect((await read(`words(${JSON.stringify(phone ? '#conference [data-module-name]' : '#call-head-name')}).join()`)).startsWith('Call'), at('the call is called Call'));
       expect((await read(`document.documentElement.scrollWidth <= innerWidth`)), at('nothing scrolls sideways'));
 
-      // On the call.
+      // On the call. `under`: what is between the call bar and the floating tab bar besides that bar's own margin.
       await press('#no-call-join');
       await until(`all('#grid .tile').length === 2`, 'two tiles on the call');
       await sleep(600);
-      const fill = await read(`(() => { const g = box('#grid'); const t = all('#grid .tile').map((e) => e.getBoundingClientRect()); const bar = box('#conference .video-bar'); return { side: Math.max(g.right - Math.max(...t.map((r) => r.right)), Math.min(...t.map((r) => r.left)) - g.left), end: g.bottom - Math.max(...t.map((r) => r.bottom)), under: (box('.sdk-tabbar') || { top: innerHeight }).top - bar.bottom }; })()`);
+      const fill = await read(`(() => { const g = box('#grid'); const t = all('#grid .tile').map((e) => e.getBoundingClientRect()); const bar = box('#conference .video-bar'); return { side: Math.max(g.right - Math.max(...t.map((r) => r.right)), Math.min(...t.map((r) => r.left)) - g.left), end: g.bottom - Math.max(...t.map((r) => r.bottom)), under: (box('.sdk-tabbar') || { top: innerHeight }).top - (parseFloat(getComputedStyle(document.querySelector('.sdk-tabbar') || document.body).marginTop) || 0) - bar.bottom }; })()`);
       expect(fill.side <= 16 && fill.end <= 16, at(`the tiles fill the area (${JSON.stringify(fill)})`));
       expect(Math.abs(fill.under) <= 2, at(`nothing under the call bar (${fill.under})`));
       await shot('2-call');

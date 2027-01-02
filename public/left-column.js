@@ -232,5 +232,6 @@ export function wireLeftColumn(spaceNav, { current = () => '', open = () => '', 
   });
   paint();
   refresh();
-  return { paint, refresh };
+  // `spaces()`: the person's spaces as last painted (columnSpaces), for the phone's More.
+  return { paint, refresh, spaces: () => spacesNow };
 }

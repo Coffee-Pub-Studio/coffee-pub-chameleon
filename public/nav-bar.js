@@ -285,7 +285,7 @@ export function phoneZones(byZone) {
   };
 }
 
-// The space bar on a phone is the tab bar, and the screen's order is the module tabs, the "...", Join, Online, then Leave
+// The space bar on a phone is the tab bar, and the screen's order is the module tabs, the "..." (More), then an aside's Back and Leave
 // (system.css, tabbar block). The "..." is registered in the right zone, before Leave, for the wider bar; a tool that says
 // `afterTabs` moves into the left zone right after the module chooser here, so the keyboard goes in the order the screen
 // shows. Pure, for check-nav.
@@ -603,39 +603,47 @@ export function foldCount({ width, gap = 0, left = 0, right = 0, more = 0, steps
 }
 
 // --- the space bar on a phone (plan-phone-space-bar.md; the Tab bar family, design system step 31) -------------------
-// At 640px and below (the bar's own window: a phone, a narrow window, a narrow pop-out) the bar is the tab bar: the
-// module tabs that fit, the "...", then the pinned call item (Join, Online, Rejoin call) and Leave, every one a tab of
-// the same width (system.css, tabbar block). Every right-zone tool but those that say `phone: 'bar'` goes into the "..."
-// (phoneFold), and the tabs that do not fit go in it too, ahead of the tools (phoneTabs); the tab of the view being
-// shown always stays, and the pinned ones never fold.
+// At 640px and below (the bar's own window: a phone, a narrow window, a narrow pop-out) the bar is the tab bar, every one of
+// its controls a tab of the same width (system.css, tabbar block). In a space (GitHub #2362) it is the space's own four
+// (canvas.js gives the tabs in that order) and More, always there, which holds everything else: the other tabs and every tool of
+// the bar. The page opens it (setPhoneMore). In an aside it is Call, Chat and the tools that say `phone: 'bar'` (Back, Leave),
+// with a "..." only when something does not fit or folds.
 
-// The least width of a tab (decision 7) and the space between two: system.css's --tabbar-min and --tabbar-gap say the
-// same; check-nav holds them equal. A tab takes one slot of TAB_MIN + TAB_GAP of the bar's width (and one gap more).
+// The least width of a tab and the space between two: system.css's --tabbar-min and --tabbar-gap say the same; check-nav holds
+// them equal. A tab takes one slot of TAB_MIN + TAB_GAP of the bar's width (and one gap more). PHONE_BAR_MAX: the places beside
+// More, the most a template's `phone.bar` may name (server/templates.js).
 export const TAB_MIN = 56;
 export const TAB_GAP = 4;
+export const PHONE_BAR_MAX = 4;
 
-// Which tabs show and which fold. `width` is the bar's inner width, `fixed` the width of what always shows (Join when
-// shown, Online, Rejoin call when shown, Leave, and the gaps), `more` the "..."'s, `tabs` the tab ids in order, `shown`
-// the id of the view being shown, `foldsTools` whether a tool is in the "..." already. Every tab shows when nothing
-// folds and they all fit at `tabMin`; else the "..." takes its width and as many tabs as fit show, at least one, the
-// shown view's among them (in the last place when it is past the cut). Pure, for check-nav: { shown, folded }, ids in order.
-export function phoneTabs({ width, fixed = 0, more = 0, tabMin = TAB_MIN, tabs = [], shown = null, foldsTools = false }) {
+// Which tabs show and which fold. `width` is the bar's inner width, `fixed` the width of the tools that always show, `more` the
+// "..."'s, `tabs` the tab ids in order, `foldsTools` whether a tool is in the "..." already, `four` the space's bar: at most
+// PHONE_BAR_MAX tabs, and More always there. Every tab shows when nothing folds and they all fit at `tabMin`; else the "..." takes its
+// width and the first tabs that fit show, at least one. A tab never moves to make room for the view shown, so each keeps its place.
+// Pure, for check-nav: { shown, folded }, ids in order.
+export function phoneTabs({ width, fixed = 0, more = 0, tabMin = TAB_MIN, tabs = [], foldsTools = false, four = false }) {
   const list = [...tabs];
   const spare = width - fixed;
-  if (!foldsTools && list.length * tabMin <= spare + 0.5) return { shown: list, folded: [] };
-  const n = Math.max(1, Math.min(list.length, Math.floor((spare - more + 0.5) / tabMin)));
-  let keep = list.slice(0, n);
-  if (shown !== null && list.includes(shown) && !keep.includes(shown)) keep = [...list.slice(0, n - 1), shown];
-  const kept = new Set(keep);
-  return { shown: list.filter((id) => kept.has(id)), folded: list.filter((id) => !kept.has(id)) };
+  if (!four && !foldsTools && list.length * tabMin <= spare + 0.5) return { shown: list, folded: [] };
+  const n = Math.max(1, Math.min(list.length, four ? PHONE_BAR_MAX : Infinity, Math.floor((spare - more + 0.5) / tabMin)));
+  return { shown: list.slice(0, n), folded: list.slice(n) };
 }
 
-// The right zone's tools that go into the "..." on a phone, in the order given: all but those that say `phone: 'bar'`
-// (Leave, Rejoin call) and the "..." itself (`fold: false`). A tool that says `phone: 'popout'` (Full screen, Pop out)
+// The right zone's tools that go into the "..." on a phone, in the order given: all but the "..." itself (`fold: false`) and, in an
+// aside, those that say `phone: 'bar'` (Leave, Back); the space's bar (`four`) keeps none of them. A tool that says `phone: 'popout'` (Full screen, Pop out)
 // goes in only in a popped-out window (`popped`); elsewhere on a phone the stylesheet hides it. Pure, for check-nav.
-export function phoneFold(list, { popped = false } = {}) {
-  return list.filter((t) => t.phone !== 'bar' && t.fold !== false && (t.phone !== 'popout' || popped)).map((t) => t.id);
+export function phoneFold(list, { popped = false, four = false } = {}) {
+  return list.filter((t) => (four || t.phone !== 'bar') && t.fold !== false && (t.phone !== 'popout' || popped)).map((t) => t.id);
 }
+
+// The page's own More for the space's bar: `open(trigger, { tabs, tools })` shows it (space.js, the bottom sheet), and `four()` says whether
+// the bar is the space's now (false in an aside). Without one, or where it says no, the "..." opens the shared menu.
+let phoneMore = null;
+export function setPhoneMore({ four, open }) {
+  phoneMore = { four, open };
+  scheduleFit('secondary');
+}
+const fourNow = (view) => Boolean(phoneMore && phoneMore.four() && view && view.matchMedia('(max-width: 640px)').matches);
 
 // A folded tool has an entry in the "..." unless it is a companion element with no click of its own (the grid slider).
 const hasEntry = (t) => Boolean(t) && !(t.element && typeof t.onClick !== 'function' && !t.href);
@@ -659,14 +667,14 @@ function attachFold(bar, el) {
   more.setAttribute('aria-label', 'More');
   more.setAttribute('aria-haspopup', 'menu');
   more.setAttribute('aria-expanded', 'false');
-  more.appendChild(iconEl(doc, 'ellipsis-vertical'));
+  more.appendChild(iconEl(doc, bar === 'secondary' ? 'ellipsis' : 'ellipsis-vertical'));
   if (bar === 'secondary') more.appendChild(shortEl(doc, 'More')); // its name under the icon in the phone's tab bar
   more.addEventListener('click', () => openFoldMenu(bar));
   const fold = { el, more, ids: new Set(), tabs: [], showMore: false, picked: null };
   folds[bar] = fold;
   // The space bar's: just before Leave, in its group, so the divider before Leave's group comes before it too. The top
   // bar's: last of the Workspace's run (`more` marks it the bar's own, so setWorkspace never moves it).
-  if (bar === 'secondary') register({ bar, zone: 'right', group: 'leave', id: 'subnav-more', order: 998, afterTabs: true, fold: false, icon: 'ellipsis-vertical', label: 'More', element: more, visible: () => fold.showMore });
+  if (bar === 'secondary') register({ bar, zone: 'right', group: 'leave', id: 'subnav-more', order: 998, afterTabs: true, fold: false, icon: 'ellipsis', label: 'More', element: more, visible: () => fold.showMore });
   else register({ bar, zone: 'right', group: 'more', groupOrder: 999, id: 'topbar-more', order: 998, fold: false, workspace: 'every', more: bar, icon: 'ellipsis-vertical', label: 'More', element: more, visible: () => fold.showMore });
 }
 
@@ -741,24 +749,18 @@ function naturalWidth(zone, skip, { margins = true } = {}) {
   return { w: w + gap * Math.max(0, n - 1), gap, n };
 }
 
-// The phone's fold (plan-phone-space-bar.md, "Where it runs"): the right zone's tools into the "..." (phoneFold), then
-// the tabs that do not fit (phoneTabs). Every tab is one slot of the bar (TAB_MIN, TAB_GAP apart): the tools still
-// shown in it (Join, Online, Rejoin call, Leave) take one each and never fold, the "..." one when it shows, and the
-// module tabs share the rest. Gives the folded tool ids and the folded tab elements.
-function fitPhone(b, el, width) {
+// The phone's fold: the right zone's tools into the "..." (phoneFold), then the tabs past the space's four or those that do
+// not fit (phoneTabs). Every tab is one slot of the bar (TAB_MIN, TAB_GAP apart): the tools still shown in it (an aside's Back
+// and Leave) take one each, the "..." one when it shows, and the module tabs share the rest. Gives the folded tool ids and
+// the folded tab elements.
+function fitPhone(b, el, width, four) {
   const doc = el.ownerDocument;
   const right = b.zones.right;
   const fold = folds.secondary;
-  // Online is its short count here. Drawn again now, in this window's styles: a popped-out window's stylesheet
-  // arrives after the header has moved, and Online kept the words it drew without it (#160).
-  for (const t of tools.values()) {
-    if (t.bar !== 'secondary' || t.zone !== 'left' || typeof t.fit !== 'function' || !els.has(t.id)) continue;
-    try { t.fit(width); } catch { /* keeps its size */ }
-  }
   const inOrder = [...right.children].map((c) => c.dataset && c.dataset.navTool).filter(Boolean).map((id) => tools.get(id))
     .filter((t) => t && t.bar === 'secondary' && t.zone === 'right');
   const shown = inOrder.filter((t) => isShown(t, (x) => Boolean(els.get(x.id)?.hidden)));
-  const ids = new Set(phoneFold(shown, { popped: Boolean(doc.body && doc.body.classList.contains('popout')) }));
+  const ids = new Set(phoneFold(shown, { popped: Boolean(doc.body && doc.body.classList.contains('popout')), four }));
   for (const id of ids) els.get(id).classList.add(FOLDED);
   const strip = b.zones.left ? b.zones.left.querySelector('.sdk-tabbar-tabs') : null;
   const tabEls = strip ? [...strip.querySelectorAll(':scope > .sdk-tabbar-tab')] : [];
@@ -774,7 +776,7 @@ function fitPhone(b, el, width) {
     more: slot,
     tabMin: slot,
     tabs: tabEls.map(tabKey),
-    shown: tabKey(tabEls.find((t) => t.classList.contains('on'))),
+    four,
     foldsTools: [...ids].some((id) => hasEntry(tools.get(id))),
   });
   const out = new Set(answer.folded);
@@ -817,14 +819,14 @@ function fitRight(bar, { width, gap }) {
 }
 
 // On a phone every tool shown in the space bar is a tab (system.css, tabbar block): the tool's button (an element tool's
-// own, Online's toggle in its box) takes the tab's class there and drops it wider. The module tabs are canvas.js's.
+// own) takes the tab's class there and drops it wider. The module tabs are canvas.js's.
 function markTabs(b, phoneNow) {
   const strip = b.zones.left ? b.zones.left.querySelector('.sdk-tabbar-tabs') : null;
   for (const t of tools.values()) {
     const tool = els.get(t.id);
     if (!tool || (strip && tool.contains(strip))) continue;
     const tab = tool.matches('button, a') ? tool : tool.querySelector(':scope > button');
-    // A tool that moved to the top bar (Online, wider than a phone) drops it too.
+    // A tool that moved to the top bar (wider than a phone) drops it too.
     if (tab) tab.classList.toggle('sdk-tabbar-tab', phoneNow && t.bar === 'secondary');
   }
 }
@@ -851,6 +853,7 @@ function fitBar(bar) {
   const cs = view.getComputedStyle(el);
   const width = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
   const phoneNow = view.matchMedia('(max-width: 640px)').matches;
+  const four = phoneNow && bar === 'secondary' && fourNow(view);
   let ids = new Set();
   let tabs = [];
   if (phoneNow && bar === 'primary') {
@@ -867,7 +870,7 @@ function fitBar(bar) {
   }
   if (bar === 'secondary') markTabs(b, phoneNow);
   if (phoneNow) {
-    if (width > 0 && shownEl(el)) ({ ids, tabs } = fitPhone(b, el, width));
+    if (width > 0 && shownEl(el)) ({ ids, tabs } = fitPhone(b, el, width, four));
   } else {
     el.classList.add('nav-measuring');
     if (width > 0 && shownEl(el)) {
@@ -896,7 +899,7 @@ function fitBar(bar) {
   const heldBefore = fold.ids;
   fold.ids = ids;
   fold.tabs = tabs;
-  fold.showMore = tabs.length > 0 || [...ids].some((id) => hasEntry(tools.get(id)));
+  fold.showMore = four || tabs.length > 0 || [...ids].some((id) => hasEntry(tools.get(id)));
   fold.more.hidden = !fold.showMore;
   // No divider with nothing shown before it since the last one (a group that folded away).
   let seen = false;
@@ -909,6 +912,7 @@ function fitBar(bar) {
     }
   }
   paintMoreBadge(bar);
+  if (bar === 'secondary') paintMoreState(fold, { four });
   // A tab picked from the "..." is named by its id: canvas.js draws the tabs afresh as the view changes.
   const picked = typeof fold.picked === 'string' ? (b.zones.left ? [...b.zones.left.querySelectorAll('.sdk-tabbar-tabs > .sdk-tabbar-tab')].find((t) => tabKey(t) === fold.picked) : null) : fold.picked;
   fold.picked = null;
@@ -938,54 +942,88 @@ function paintMoreBadge(bar) {
   for (const id of fold.ids) n += Number(tools.get(id)?.badge) || 0;
   for (const tab of fold.tabs) n += unreadOf(tab);
   paintBadge(fold.more, { badge: n, bar, zone: 'right' });
+  // Something in it is for me by name: "@1", as the tab itself says it.
+  const named = fold.tabs.filter((tab) => tab.dataset.named).reduce((sum, tab) => sum + unreadOf(tab), 0);
+  if (named) fold.more.querySelector(':scope > .sdk-badge-micro').textContent = `@${named > 9 ? '9+' : named}`;
 }
 
-// The folded tabs (on a phone), then the folded tools, in the bar's order, in the page's shared menu under the "...".
-// A tab's entry is its icon and name and shows that module as the tab would. A toggle shows its state (a checkbox
-// item) and a pick is a click on the tool's own element, so it does exactly what the tool does in the bar.
-async function openFoldMenu(bar) {
+// The phone's More says what it holds: it is the one marked while the view shown is one of its own, and it carries the call's mark
+// (`in-call`, and the live microphone's `data-mic`) while the call's own tab is in it, so nobody talks unseen.
+function paintMoreState(fold, { four }) {
+  const { more, tabs } = fold;
+  const here = tabs.find((t) => t.classList.contains('on'));
+  const call = tabs.find((t) => t.classList.contains('in-call'));
+  more.setAttribute('aria-haspopup', four ? 'dialog' : 'menu');
+  more.classList.toggle('on', Boolean(here));
+  more.classList.toggle('in-call', Boolean(call));
+  more.dataset.mic = call?.dataset.mic === 'live' ? 'live' : 'off';
+  const unread = tabs.filter((t) => !t.dataset.named).reduce((n, t) => n + unreadOf(t), 0);
+  const said = ['More', unread ? `${unread} new` : '', here ? `${here.querySelector('.sdk-tabbar-label')?.textContent || ''} shown` : '', call ? `on a call, microphone ${more.dataset.mic === 'live' ? 'on' : 'off'}` : '', ...tabs.map((t) => t.dataset.named || '')];
+  more.setAttribute('aria-label', said.filter(Boolean).join(', '));
+}
+
+// What the "..." holds, in the bar's order: the folded tabs (on a phone), then the folded tools. A pick is a click on the tab's
+// or the tool's own element, so it does exactly what it does in the bar.
+function foldedTabs(bar) {
   const fold = folds[bar];
-  const right = bars[bar] && bars[bar].zones.right;
-  if (!fold || !right) return;
-  const tabItems = [];
-  for (const tab of fold.tabs) {
-    if (!tab.isConnected) continue;
+  return fold.tabs.filter((tab) => tab.isConnected).map((tab) => {
     const key = tabKey(tab);
-    const icon = [...(tab.querySelector('.sdk-tabbar-glyph > i')?.classList || [])].filter((c) => c !== 'fa-fw').join(' ');
-    tabItems.push({
-      icon: icon || undefined,
+    return {
+      key,
+      icon: [...(tab.querySelector('.sdk-tabbar-glyph > i')?.classList || [])].filter((c) => c !== 'fa-fw').join(' '),
       label: tab.querySelector('.sdk-tabbar-label')?.textContent || '',
-      badge: unreadOf(tab),
-      onPick: () => {
+      badge: tab.querySelector('.sdk-badge-micro')?.textContent || '',
+      named: tab.getAttribute('aria-label') || '',
+      current: tab.classList.contains('on'),
+      call: !tab.classList.contains('in-call') ? '' : tab.dataset.mic === 'live' ? 'live' : 'on',
+      count: unreadOf(tab),
+      pick: () => {
         fold.picked = key;
-        tab.click();
+        // Drawn again while the sheet was open: the tab of that name now.
+        const now = tab.isConnected ? tab : [...(bars[bar].zones.left?.querySelectorAll('.sdk-tabbar-tabs > .sdk-tabbar-tab') || [])].find((t) => tabKey(t) === key);
+        now?.click();
         scheduleFit(bar);
       },
-    });
-  }
-  const items = [];
-  for (const c of right.children) {
+    };
+  });
+}
+function foldedTools(bar) {
+  const fold = folds[bar];
+  const out = [];
+  for (const c of bars[bar].zones.right.children) {
     const id = c.dataset && c.dataset.navTool;
     if (!id || !fold.ids.has(id)) continue;
     const t = tools.get(id);
     if (!hasEntry(t)) continue; // the grid slider has no place in a menu
     const on = Boolean(t.toggleable && t.active);
     const relabelled = on && Boolean(t.activeLabel); // "Pop it back in": an action, not a box to tick
-    items.push({
+    out.push({
       icon: on && t.activeIcon ? t.activeIcon : t.icon,
       label: relabelled ? t.activeLabel : t.label,
       checked: t.toggleable && !relabelled ? on : undefined,
       badge: Number(t.badge) || 0,
-      onPick: () => {
+      pick: () => {
         fold.picked = c;
         c.click();
         scheduleFit(bar); // the fit after the pick says where the keyboard goes (fitBar)
       },
     });
   }
-  const { openHostMenu } = await import('/host-menu.js');
-  openHostMenu(fold.more, [...tabItems, ...(tabItems.length && items.length ? [{ divider: true }] : []), ...items]);
+  return out;
 }
 
-export const nav = { attach, register, unregister, unregisterAll, get, elementOf, setActive, setBadge, setWorkspace, draw, has, arrange, isVisible, isShown, phoneZones, wideZones, phoneTabs, phoneFold, TAB_MIN, foldSteps, foldCount, fitWidth, cleanModuleTools, bandOf, BANDS };
+// A press on the "...": the page's own More on the phone's bar in a space (setPhoneMore), else the page's shared menu under it.
+// A toggle shows its state there (a checkbox item).
+async function openFoldMenu(bar) {
+  const fold = folds[bar];
+  if (!fold || !bars[bar] || !bars[bar].zones.right) return;
+  const tabs = foldedTabs(bar);
+  const items = foldedTools(bar);
+  if (bar === 'secondary' && fourNow(fold.more.ownerDocument.defaultView)) { phoneMore.open(fold.more, { tabs, tools: items }); return; }
+  const { openHostMenu } = await import('/host-menu.js');
+  const entry = ({ pick, ...rest }) => ({ ...rest, onPick: pick });
+  openHostMenu(fold.more, [...tabs.map((t) => entry({ icon: t.icon || undefined, label: t.label, badge: t.count, pick: t.pick })), ...(tabs.length && items.length ? [{ divider: true }] : []), ...items.map(entry)]);
+}
+
+export const nav = { attach, register, unregister, unregisterAll, get, elementOf, setActive, setBadge, setWorkspace, draw, has, arrange, isVisible, isShown, phoneZones, wideZones, phoneTabs, phoneFold, setPhoneMore, TAB_MIN, foldSteps, foldCount, fitWidth, cleanModuleTools, bandOf, BANDS };
 export default nav;
