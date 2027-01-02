@@ -2,7 +2,8 @@
 /*
  * check-get-started-page.mjs -- Get started on Today, the page's half (GitHub #2270, public/get-started.js), live in headless Chromium
  * against a throwaway server, at 1280 and 390, for a new owner and a member:
- *   - the card is first in Today with its rows, its groups one under another, their rows in two columns at 1280 and one at 390;
+ *   - the card is first in Today with its rows, its groups one under another, their rows in two columns at 1280 and one at 390, the rows side by side
+ *     one height for one to eight rows with a tall one in either column;
  *     exactly one Start, on the first open row, and it is Today's one Primary button; a done row opens nothing; nothing scrolls sideways;
  *   - Skip folds the row and keeps the focus in the card, Undo opens it again; the count in the head and the menu follow;
  *   - Set up your profile opens Profile over the page, and what was done there is ticked once it is closed;
@@ -167,6 +168,47 @@ async function main() {
     };
     const answer = (tab, sel) => press(tab, `dialog[open] ${sel}`);
 
+    // A group of one to eight rows with a tall one in either column, made from a real row in the first group's list and then put back.
+    // In two columns the rows side by side start and end together; an odd count leaves one empty cell, closed by a line.
+    const grid = (tab) => tab.eval(`(() => {
+      const ul = document.querySelector('[data-gs-group="everyone"] ul');
+      const kept = [...ul.children];
+      const style = ul.getAttribute('style');
+      const out = { set: [...document.querySelectorAll('#get-started .sdk-list')].every((l) => Number(l.style.getPropertyValue('--gs-rows')) === Math.ceil(l.children.length / 2)), bad: [] };
+      const near = (a, b) => Math.abs(a - b) < 1;
+      for (let n = 1; n <= 8; n++) {
+        const half = Math.ceil(n / 2);
+        for (const tall of new Set([0, Math.min(half, n - 1), n - 1])) {
+          ul.replaceChildren(...Array.from({ length: n }, (_, i) => {
+            const li = kept[0].cloneNode(true);
+            li.querySelector('.sdk-row-sub').textContent = i === tall ? 'A second line that goes on and on. '.repeat(8) : '';
+            return li;
+          }));
+          ul.style.setProperty('--gs-rows', half);
+          const box = ul.getBoundingClientRect();
+          const at = [...ul.children].map((e) => ({ li: e.getBoundingClientRect(), row: e.firstElementChild.getBoundingClientRect(), shadow: getComputedStyle(e).boxShadow }));
+          const two = new Set(at.map((a) => Math.round(a.li.left))).size === 2;
+          const fail = (why) => out.bad.push(n + ' rows, tall ' + tall + ': ' + why);
+          if (document.documentElement.scrollWidth > innerWidth) fail('sideways');
+          if (at.some((a) => !near(a.li.height, a.row.height))) fail('a row does not fill its cell');
+          if (innerWidth < 756 || n === 1) {
+            if (two || at.some((a) => !near(a.li.width, box.width - 2))) fail('not one full column');
+            continue;
+          }
+          if (!two) { fail('not two columns'); continue; }
+          for (let i = half; i < n; i++) {
+            const l = at[i - half].li; const r = at[i].li;
+            if (!near(l.top, r.top) || !near(l.height, r.height)) fail('row ' + (i - half) + ' is ' + [l.top, l.height] + ' beside ' + [r.top, r.height]);
+          }
+          if (!near(at[half - 1].li.bottom, box.bottom - 1)) fail('the first column does not reach the foot');
+          if ((n % 2 === 1) !== (at[n - 1].shadow.split('rgb').length + at[n - 1].shadow.split('color(').length > 3)) fail('the line over the empty cell: ' + at[n - 1].shadow);
+        }
+      }
+      ul.replaceChildren(...kept);
+      ul.setAttribute('style', style);
+      return out;
+    })()`);
+
     // A new owner, nothing made yet, at both widths.
     await person('olive', 'Olive Marsh', 'owner');
     for (const size of [1280, 390]) {
@@ -189,6 +231,8 @@ async function main() {
       // The groups one under another at the card's width; a group's rows down one column, then the next (one column on a phone).
       const side = await tab.eval(`(() => { const g = [...document.querySelectorAll('[data-gs-group]')].map((e) => e.getBoundingClientRect()); const rows = [...document.querySelector('[data-gs-group="everyone"] ul').children].map((e) => e.getBoundingClientRect()); const at = rows.map((r) => Math.round(r.left)); return { under: g.every((b, i) => !i || (b.top >= g[i - 1].bottom && Math.abs(b.width - g[0].width) < 1)), cols: new Set(at).size, down: at.every((x, i) => !i || (x === at[i - 1] ? rows[i].top >= rows[i - 1].bottom - 1 : x > at[i - 1] && Math.abs(rows[i].top - rows[0].top) < 1)) }; })()`);
       expect(side.under && side.down && side.cols === (size === 1280 ? 2 : 1), `${size} owner: the lists are ${JSON.stringify(side)}`);
+      const cells = await grid(tab);
+      expect(cells.set && !cells.bad.length, `${size} owner: the rows do not line up: ${JSON.stringify(cells)}`);
       expect(!/terms|your email/i.test(v?.titles.join(' ') || ''), `${size} owner: something is offered that is not there: ${v?.titles}`);
       const mailRow = await tab.eval(`(() => { const r = document.querySelector('[data-gs-row="email"]'); const s = r.querySelector('.sdk-row-sub'); return { sub: s.textContent, wraps: s.getClientRects()[0].height > 1.8 * parseFloat(getComputedStyle(s).lineHeight || 20), skip: !!r.querySelector('[data-gs-skip]'), cut: r.querySelector('.sdk-row-title').scrollWidth > r.querySelector('.sdk-row-title').clientWidth + 1 }; })()`);
       expect(mailRow.sub === 'Connect with an app password' && mailRow.skip && !mailRow.cut && !mailRow.wraps, `${size} owner: the email row is ${JSON.stringify(mailRow)}`);

@@ -120,7 +120,8 @@ export function getStartedHtml() {
       + '<button class="sdk-icon-btn btn-quiet btn-small get-started-close" type="button" id="get-started-close" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></section>';
   }
   const next = view.rows.find((r) => r.state === 'open');
-  const list = (rows) => `<ul class="sdk-list" data-joined>${rows.map((r) => rowHtml(r, r === next)).join('')}</ul>`;
+  // --gs-rows: how many rows each of the two columns has (style.css).
+  const list = (rows) => `<ul class="sdk-list" data-joined style="--gs-rows: ${Math.ceil(rows.length / 2)}">${rows.map((r) => rowHtml(r, r === next)).join('')}</ul>`;
   const groups = groupsNow();
   const groupHtml = ({ id, words, rows }) => {
     const full = settled(rows) === rows.length;

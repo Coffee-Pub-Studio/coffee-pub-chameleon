@@ -7109,7 +7109,7 @@ body.chat-window {
 
 /* Get started (public/get-started.js, GitHub #2270 and #2298): the shared panel with the picture at its head (the title and the steps bar
    beside it, under it where there is no room) and its groups one under another, each a joined list of rows at the card's width, read down
-   one column and then the next: two columns where each has 360px, else one. A done or skipped row is one quiet line. The card and each row
+   one column and then the next: two columns where each has 360px, else one, and rows side by side are one height. A done or skipped row is one quiet line. The card and each row
    measure themselves, so the left nav's width does not matter. */
 .sdk-panel.get-started {
   position: relative;
@@ -7191,8 +7191,9 @@ body.chat-window {
   text-transform: none;
 }
 
-/* Each group's list is read down one column and then the next. Two columns where each has 360px (the card less its padding), each as tall
-   as its own rows, so a Start row stretches nothing beside it; a group of one row takes the whole width. */
+/* Each group's list is read down one column and then the next. Two columns where each has 360px (the card less its padding), on one grid, so
+   the rows side by side share a height and their lines meet; --gs-rows is half the group's rows, rounded up. An odd count leaves the last
+   cell of the second column empty, closed by a line like any other. A group of one row takes the whole width. */
 .get-started .sdk-list {
   position: relative;
   display: block;
@@ -7200,11 +7201,13 @@ body.chat-window {
 
 @container get-started (min-width: 756px) {
   .get-started .sdk-list:has(> li + li) {
-    columns: 2;
-    column-gap: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--gs-rows), auto);
+    grid-auto-flow: column;
   }
 
-  /* The line between them, over the rows: a column rule is painted under them. */
+  /* The line between the columns, over the rows. */
   .get-started .sdk-list:has(> li + li)::after {
     content: "";
     position: absolute;
@@ -7214,12 +7217,18 @@ body.chat-window {
     width: 1px;
     background: var(--edge-hairline);
   }
+
+  /* The line above the empty cell. */
+  .get-started .sdk-list > li:nth-child(odd):last-child:not(:first-child) {
+    box-shadow: 0 -1px 0 var(--edge-hairline), 0 1px 0 var(--edge-hairline);
+  }
 }
 
-/* The line above a row is a shadow, not a border: at the head of either column it falls outside the box and is cut, so none doubles. */
+/* The line above a row is a shadow, not a border: at the head of either column it falls outside the box and is cut, so none doubles.
+   The row fills its cell, however tall the one beside it is. */
 .get-started .sdk-list > li {
   container: get-started-list / inline-size;
-  break-inside: avoid;
+  display: grid;
   position: relative; /* its line paints over the row above */
   overflow: hidden; /* a row that folds is cut at its own edge */
   border-top: 0;
